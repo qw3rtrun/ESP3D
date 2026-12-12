@@ -1,8 +1,8 @@
 {
     "compilerOptions": {
         "target": "ES2020",
-        "jsx": "react-jsx",
-        "jsxImportSource": "preact",
+        "jsx": "preserve",
+        "jsxImportSource": "vue",
         "module": "ES2020",
         "moduleResolution": "bundler",
         "lib": ["ES2020", "DOM", "DOM.Iterable"],

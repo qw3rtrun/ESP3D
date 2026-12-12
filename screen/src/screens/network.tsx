@@ -33,8 +33,8 @@ function Connected() {
                 </span>
             </div>
             <div class="grid-2">
-                <Stat k="Local IP" v={w.ip} onBg />
-                <Stat k="Serial number" v={printer.machine.serial} onBg />
+                <Stat k="Local IP" v={w.ip} dark />
+                <Stat k="Serial number" v={printer.machine.serial} dark />
             </div>
         </div>
     );
@@ -70,12 +70,12 @@ function Networks() {
                             on ? "background:var(--surface-selected);border:1px solid var(--green)" : "background:var(--surface);border:1px solid transparent"
                         }`}
                     >
-                        <Icon name="wifi" size={20} style={`color:${n.quality === "Weak" ? "var(--muted)" : "var(--green)"}`} />
+                        <Icon name="wifi" size={20} css={`color:${n.quality === "Weak" ? "var(--muted)" : "var(--green)"}`} />
                         <span class="ellipsis" style="flex:1;text-align:left;font-size:15px;font-weight:500">
                             {n.name}
                         </span>
                         <span class="cap">{on ? "Connected" : n.quality}</span>
-                        {n.locked && <Icon name="lock" size={16} style="color:var(--muted)" />}
+                        {n.locked && <Icon name="lock" size={16} css="color:var(--muted)" />}
                     </button>
                 );
             })}

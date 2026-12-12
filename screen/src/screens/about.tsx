@@ -1,28 +1,28 @@
-import { ComponentChildren } from "preact";
+import { FunctionalComponent } from "vue";
 import { backOf, confirm, ScreenProps, toast } from "../core/app";
 import { Icon } from "../core/icons";
 import { printer } from "../core/printer";
 import { Header } from "../core/ui";
 
-function Row({ k, v, style = "" }: { k: string; v: string; style?: string }) {
+function Row({ k, v, css = "" }: { k: string; v: string; css?: string }) {
     return (
         <div class="list-row" style="height:48px;justify-content:space-between">
             <span>{k}</span>
-            <span style={`font-family:var(--font-mono);font-size:14px;color:var(--text-2);text-align:right;${style}`}>{v}</span>
+            <span style={`font-family:var(--font-mono);font-size:14px;color:var(--text-2);text-align:right;${css}`}>{v}</span>
         </div>
     );
 }
 
-function Step({ n, children }: { n: number; children: ComponentChildren }) {
+const Step: FunctionalComponent<{ n: number }> = ({ n }, { slots }) => {
     return (
         <div style="display:flex;gap:12px;align-items:center">
             <span style="width:28px;height:28px;border-radius:9px;background:var(--blue-tint-2);color:var(--blue);font-size:13px;font-weight:700;display:grid;place-items:center;flex:none">
                 {n}
             </span>
-            <span style="font-size:14px;color:var(--text-2)">{children}</span>
+            <span style="font-size:14px;color:var(--text-2)">{slots.default?.()}</span>
         </div>
     );
-}
+};
 
 async function restart() {
     const ok = await confirm({
@@ -54,8 +54,8 @@ export function AboutScreen({ params }: ScreenProps) {
                     <Row k="Screen version" v={m.screenVersion} />
                     <Row k="Printer firmware" v={m.firmware} />
                     <Row k="Serial number" v={m.serial} />
-                    <Row k="Maker" v={m.maker} style="font-family:var(--font-ui);font-size:13px" />
-                    <Row k="Updates" v={m.updates} style="color:var(--blue)" />
+                    <Row k="Maker" v={m.maker} css="font-family:var(--font-ui);font-size:13px" />
+                    <Row k="Updates" v={m.updates} css="color:var(--blue)" />
                 </div>
 
                 <div class="card">

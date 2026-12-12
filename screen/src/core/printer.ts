@@ -7,6 +7,7 @@
  * Marlin G-code that DESIGN.md lists for it through `send()`: that is the seam
  * where the real transport (ESP3D HTTP / WebSocket) will plug in later.
  */
+import { reactive } from "vue";
 import { clamp, round } from "./html";
 
 export type HeaterId = "e0" | "e1" | "bed";
@@ -244,7 +245,8 @@ export class Printer {
 
     private listeners = new Set<() => void>();
 
-    constructor() {
+    /** Start the simulation. Call it on the reactive proxy so ticks are tracked. */
+    start() {
         setInterval(() => this.tick(), 1000);
     }
 
@@ -596,4 +598,9 @@ export class Printer {
     }
 }
 
-export const printer = new Printer();
+/*
+ * Vue: the model is a reactive proxy, so any component that reads a field
+ * re-renders when it changes. All mutations must go through this proxy.
+ */
+export const printer = reactive(new Printer()) as unknown as Printer;
+printer.start();

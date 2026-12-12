@@ -70,9 +70,9 @@ function Stepper({ r }: { r: Row }) {
     );
 }
 
-function SwitchTile({ label, sub, on, onClick }: { label: string; sub: string; on: boolean; onClick: () => void }) {
+function SwitchTile({ label, sub, on, toggle }: { label: string; sub: string; on: boolean; toggle: () => void }) {
     return (
-        <button class="tune-tile bg-surface" role="switch" aria-checked={on} style="justify-content:space-between" onClick={onClick}>
+        <button class="tune-tile bg-surface" role="switch" aria-checked={on} style="justify-content:space-between" onClick={toggle}>
             <span class="col">
                 <span style="font-size:14px;font-weight:600">{label}</span>
                 <span class="micro">{sub}</span>
@@ -145,8 +145,8 @@ export function TuningScreen({ params }: ScreenProps) {
                         <span class="micro">Send a command</span>
                     </span>
                 </a>
-                <SwitchTile label="Auto-off" sub="Needs power module" on={o.autoOff} onClick={() => printer.setOption("autoOff", !o.autoOff)} />
-                <SwitchTile label="Autosave" sub="Resume after outage" on={o.autosave} onClick={() => printer.setAutosave(!o.autosave)} />
+                <SwitchTile label="Auto-off" sub="Needs power module" on={o.autoOff} toggle={() => printer.setOption("autoOff", !o.autoOff)} />
+                <SwitchTile label="Autosave" sub="Resume after outage" on={o.autosave} toggle={() => printer.setAutosave(!o.autosave)} />
             </div>
         </div>
     );

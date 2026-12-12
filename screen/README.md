@@ -1,9 +1,11 @@
 # ESP3D screen UI
 
 Touch-screen web UI for a phone, built from the TS35 mobile design in
-[`design/ts35-mobile`](design/ts35-mobile/DESIGN.md). Same toolchain as
-[`../embedded`](../embedded) (webpack, gzip, C header), in TypeScript with
-[Preact](https://preactjs.com) (TSX components, hooks).
+[`design/ts35-mobile`](design/ts35-mobile/DESIGN.md). Same layout and
+outputs as [`../embedded`](../embedded) (one gzipped page plus a C header), built
+with [Vite](https://vite.dev) instead of webpack, in TypeScript with
+[Vue 3](https://vuejs.org) (TSX via `@vue/babel-plugin-jsx`, runtime-only build,
+Options API and devtools compiled out).
 
 **UI only for now.** Printer state is simulated in `src/core/printer.ts`
 (heaters warm up, prints progress, endstops follow the position). Every action
@@ -12,14 +14,18 @@ where the ESP3D transport plugs in later.
 
 ```sh
 npm install
-npm run front      # dev server on http://localhost:8088 (opens the browser)
+npm run front      # Vite dev server on http://localhost:8088 (opens the browser)
 npm run dev        # same + mock ESP3D backend on :8080 (config/server.js)
 npm run typecheck  # tsc --noEmit
-npm run build      # pack -> dist/index.html.gz -> dist/screen.h
+npm run pack       # vite build -> dist/index.html.gz (the only page file)
+npm run build      # typecheck + pack + dist/screen.h
 ```
 
-The production build is a single page with JS and CSS inlined, compressed with
-zopfli (standard gzip format): about 26 KB, of which Preact is roughly 5–7 KB.
+The production build (`config/vite.config.mts`) inlines JS and CSS into
+index.html (`vite-plugin-singlefile`), minifies the HTML and compresses it with
+zopfli (standard gzip format), leaving only `dist/index.html.gz`: about 41 KB,
+most of it the Vue runtime.
+The Preact version of the same UI (branch `3.1-screen`) is about 26 KB.
 
 The build does not touch the firmware sources yet: `config/buildheader.js`
 writes `dist/screen.h` only (set `FIRMWARE_HEADER_PATH` there to copy it into
@@ -31,9 +37,9 @@ writes `dist/screen.h` only (set `FIRMWARE_HEADER_PATH` there to copy it into
 |---|---|
 | `src/index.tsx` | Routes (DESIGN.md §7 navigation map) and app start |
 | `src/core/app.tsx` | App shell: hash router, `toast()`, `confirm()` sheet |
-| `src/core/printer.ts` | Mock printer model + the G-code each action sends |
+| `src/core/printer.ts` | Mock printer model (a Vue `reactive` proxy) + the G-code each action sends |
 | `src/core/ui.tsx`, `icons.tsx` | Shared components (Header, Toggle, Seg, Stat, …) and icons |
-| `src/screens/*.tsx` | One component per screen |
+| `src/screens/*.tsx` | One component per screen (`defineComponent` when it has local state) |
 | `src/style.css` | Design tokens and component styles |
 
 Screens are addressed by hash: `#/main`, `#/preheat`, `#/keypad?h=e0`, `#/files`,

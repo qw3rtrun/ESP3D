@@ -46,7 +46,7 @@ export function SettingsScreen({ params }: ScreenProps) {
                                 <span>{label}</span>
                                 <span class="micro opt">{sub}</span>
                             </span>
-                            <Toggle on={o[k]} label={label} size="sm" onClick={() => flip(k)} />
+                            <Toggle on={o[k]} label={label} size="sm" toggle={() => flip(k)} />
                         </div>
                     ))}
                     <NavRow label="Language" value={o.language} />

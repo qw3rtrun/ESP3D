@@ -22,7 +22,7 @@ function TempCell({ label, h, color }: { label: string; h: Heater; color: string
 function RateCell({ label, value, icon }: { label: string; value: number; icon: IconName }) {
     return (
         <div class="cell" style="flex-direction:row;align-items:center;gap:8px">
-            <Icon name={icon} size={20} style="color:var(--muted)" />
+            <Icon name={icon} size={20} css="color:var(--muted)" />
             <span class="col">
                 <span class="micro">{label}</span>
                 <span class="mono" style="font-size:16px">
@@ -33,9 +33,9 @@ function RateCell({ label, value, icon }: { label: string; value: number; icon: 
     );
 }
 
-function Figure({ k, v, style = "" }: { k: string; v: string; style?: string }) {
+function Figure({ k, v, css = "" }: { k: string; v: string; css?: string }) {
     return (
-        <div style={`display:flex;flex-direction:column;align-items:center;gap:2px;${style}`}>
+        <div style={`display:flex;flex-direction:column;align-items:center;gap:2px;${css}`}>
             <span class="micro">{k}</span>
             <span class="mono" style={`font-size:16px`}>
                 {v}
@@ -120,7 +120,7 @@ export function PrintingScreen() {
                 </div>
                 <div class="grid-3" style="align-self:stretch">
                     <Figure k="Elapsed" v={hms(job.elapsed)} />
-                    <Figure k="Remaining" v={`~${duration(printer.remaining(job))}`} style="border-left:1px solid var(--line);border-right:1px solid var(--line);color:var(--green)" />
+                    <Figure k="Remaining" v={`~${duration(printer.remaining(job))}`} css="border-left:1px solid var(--line);border-right:1px solid var(--line);color:var(--green)" />
                     <Figure k="Z height" v={printer.pos.z.toFixed(2)} />
                 </div>
             </div>

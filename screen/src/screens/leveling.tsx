@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "preact/hooks";
+import { defineComponent, onMounted, ref } from "vue";
 import { backOf, go, ScreenProps, toast } from "../core/app";
 import { Icon } from "../core/icons";
 import { printer } from "../core/printer";
@@ -13,34 +13,41 @@ const POINTS: Array<[x: number, y: number, name: string]> = [
     [50, 50, "centre"],
 ];
 
-export function LevelingScreen({ params }: ScreenProps) {
-    const back = backOf(params, "tools");
-    const [i, setI] = useState(0);
-    const [done, setDone] = useState<number[]>([]);
-    const homed = useRef(false);
+export const LevelingScreen = defineComponent(
+    (props: ScreenProps) => {
+        const back = backOf(props.params, "tools");
+        const i = ref(0);
+        const done = ref<number[]>([]);
+        let homed = false;
 
-    /** G28 once, then for each point: G1 Z5 -> G1 X Y -> G1 Z0. */
-    const moveTo = (n: number) => {
-        if (!homed.current) {
-            printer.home();
-            homed.current = true;
-        }
-        const b = printer.machine.buildSize;
-        const [x, y] = POINTS[n];
-        printer.send("G1 Z5 F600");
-        printer.send(`G1 X${Math.round((x / 100) * b.x)} Y${Math.round(((100 - y) / 100) * b.y)} F3000`);
-        printer.send("G1 Z0 F600");
-    };
+        /** G28 once, then for each point: G1 Z5 -> G1 X Y -> G1 Z0. */
+        const moveTo = (n: number) => {
+            if (!homed) {
+                printer.home();
+                homed = true;
+            }
+            const b = printer.machine.buildSize;
+            const [x, y] = POINTS[n];
+            printer.send("G1 Z5 F600");
+            printer.send(`G1 X${Math.round((x / 100) * b.x)} Y${Math.round(((100 - y) / 100) * b.y)} F3000`);
+            printer.send("G1 Z0 F600");
+        };
 
-    useEffect(() => moveTo(0), []);
+        onMounted(() => moveTo(0));
 
-    const goTo = (n: number) => {
-        if (!done.includes(i)) setDone([...done, i]);
-        setI(n);
-        moveTo(n);
-    };
+        const goTo = (n: number) => {
+            if (!done.value.includes(i.value)) done.value = [...done.value, i.value];
+            i.value = n;
+            moveTo(n);
+        };
+
+        return () => renderLeveling(i.value, done.value, back, goTo);
+    },
+    { props: ["params"] }
+);
+
+function renderLeveling(i: number, done: number[], back: string, goTo: (n: number) => void) {
     const last = i === POINTS.length - 1;
-
     return (
         <div class="screen">
             <Header title="Leveling guide" back={back}>

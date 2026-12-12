@@ -48,7 +48,7 @@ function PrintCard() {
             style={`display:flex;flex-direction:column;justify-content:center;gap:10px;height:80px;padding:0 16px;border-radius:22px;background:var(--surface);border:1px solid ${paused ? "rgba(245,165,36,.4)" : "rgba(52,199,123,.35)"}`}
         >
             <div style="display:flex;align-items:center;gap:10px">
-                <Icon name={paused ? "pause" : "printer"} size={20} style={`color:${color}`} />
+                <Icon name={paused ? "pause" : "printer"} size={20} css={`color:${color}`} />
                 <span class="ellipsis" style="flex:1;font-size:15px;font-weight:600">
                     {job.file.name}
                 </span>

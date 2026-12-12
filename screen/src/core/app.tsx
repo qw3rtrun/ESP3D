@@ -1,20 +1,16 @@
 /*
  * App shell: hash router, app-wide toast and confirm sheet.
  *
- * Screens are components that receive the route's query string as `params`.
- * The whole tree re-renders whenever the printer model changes (it ticks once
- * a second); Preact's diff keeps that cheap and preserves focus and taps.
+ * Screens are Vue components that receive the route's query string as the
+ * `params` prop. They read the reactive printer model directly, so they
+ * re-render on their own when the fields they use change.
  */
-import { ComponentType } from "preact";
-import { useEffect, useReducer, useState } from "preact/hooks";
+import { Component, createApp, h, reactive, ref } from "vue";
 import { Icon } from "./icons";
-import { printer } from "./printer";
 
 export interface ScreenProps {
     params: URLSearchParams;
 }
-
-export type ScreenComponent = ComponentType<ScreenProps>;
 
 /** "#/keypad?h=e0" for route "keypad" and params {h: "e0"}. */
 export function link(route: string, params: Record<string, string> = {}): string {
@@ -45,40 +41,31 @@ interface ConfirmOptions {
     danger?: boolean;
 }
 
-let toastText = "";
+type Dialog = ConfirmOptions & { resolve: (ok: boolean) => void };
+
+const ui = reactive({ toast: "", dialog: null as Dialog | null });
 let toastTimer = 0;
-let dialog: (ConfirmOptions & { resolve: (ok: boolean) => void }) | null = null;
-const overlayListeners = new Set<() => void>();
-const notify = () => overlayListeners.forEach((fn) => fn());
 
 export function toast(text: string) {
-    toastText = text;
+    ui.toast = text;
     clearTimeout(toastTimer);
-    toastTimer = window.setTimeout(() => {
-        toastText = "";
-        notify();
-    }, 2400);
-    notify();
+    toastTimer = window.setTimeout(() => (ui.toast = ""), 2400);
 }
 
 export function confirm(options: ConfirmOptions): Promise<boolean> {
-    dialog?.resolve(false);
-    return new Promise((resolve) => {
-        dialog = { ...options, resolve };
-        notify();
-    });
+    ui.dialog?.resolve(false);
+    return new Promise((resolve) => (ui.dialog = { ...options, resolve }));
 }
 
 function closeDialog(ok: boolean) {
-    const d = dialog;
-    dialog = null;
+    const d = ui.dialog;
+    ui.dialog = null;
     d?.resolve(ok);
-    notify();
 }
 
 function Sheet({ d }: { d: ConfirmOptions }) {
     return (
-        <div class="backdrop" onClick={(e) => e.target === e.currentTarget && closeDialog(false)}>
+        <div class="backdrop" onClick={(e: MouseEvent) => e.target === e.currentTarget && closeDialog(false)}>
             <div class="sheet" role="alertdialog" aria-modal="true" aria-label={d.title}>
                 <span class="sheet-title">{d.title}</span>
                 {d.body && <span class="sheet-body">{d.body}</span>}
@@ -98,38 +85,29 @@ function Sheet({ d }: { d: ConfirmOptions }) {
 
 // --------------------------------------------------------------- shell
 
-export function App({ routes, home }: { routes: Record<string, ScreenComponent>; home: string }) {
-    const [route, setRoute] = useState(currentRoute);
-    const [, bump] = useReducer((n: number) => n + 1, 0);
-    const rerender = () => bump(0);
+export function startApp(el: Element, routes: Record<string, Component>, home: string) {
+    const route = ref(currentRoute());
+    addEventListener("hashchange", () => {
+        if (ui.dialog) closeDialog(false);
+        route.value = currentRoute();
+    });
 
-    useEffect(() => {
-        const onHash = () => {
-            if (dialog) closeDialog(false);
-            setRoute(currentRoute());
-        };
-        addEventListener("hashchange", onHash);
-        overlayListeners.add(rerender);
-        const unsubscribe = printer.subscribe(rerender);
-        return () => {
-            removeEventListener("hashchange", onHash);
-            overlayListeners.delete(rerender);
-            unsubscribe();
-        };
-    }, []);
-
-    const name = routes[route.name] ? route.name : home;
-    const Screen = routes[name];
-    return (
-        <>
-            {/* key: a new route (or query) mounts a fresh screen with fresh state */}
-            <Screen key={name + "?" + route.query} params={new URLSearchParams(route.query)} />
-            {toastText && (
-                <div class="toast" role="status">
-                    {toastText}
-                </div>
-            )}
-            {dialog && <Sheet d={dialog} />}
-        </>
-    );
+    const Root = () => {
+        const { name: wanted, query } = route.value;
+        const name = routes[wanted] ? wanted : home;
+        const Screen = routes[name];
+        return (
+            <>
+                {/* key: a new route (or query) mounts a fresh screen with fresh state */}
+                {h(Screen, { key: name + "?" + query, params: new URLSearchParams(query) })}
+                {ui.toast && (
+                    <div class="toast" role="status">
+                        {ui.toast}
+                    </div>
+                )}
+                {ui.dialog && <Sheet d={ui.dialog} />}
+            </>
+        );
+    };
+    createApp(Root).mount(el);
 }

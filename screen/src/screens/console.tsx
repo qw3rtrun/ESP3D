@@ -1,4 +1,4 @@
-import { useRef, useState } from "preact/hooks";
+import { defineComponent, ref } from "vue";
 import { backOf, ScreenProps } from "../core/app";
 import { Icon } from "../core/icons";
 import { printer } from "../core/printer";
@@ -13,17 +13,19 @@ const CHIPS: Array<[string, string]> = [
     ["M115", "Firmware"],
 ];
 
-export function ConsoleScreen({ params }: ScreenProps) {
-    const [draft, setDraft] = useState("");
-    const input = useRef<HTMLInputElement>(null);
-    // Read the field itself: Enter can arrive before the draft state re-renders.
-    const send = () => {
-        const cmd = input.current?.value ?? draft;
-        if (cmd.trim()) printer.send(cmd);
-        if (input.current) input.current.value = "";
-        setDraft("");
-    };
+export const ConsoleScreen = defineComponent(
+    (props: ScreenProps) => {
+        const draft = ref("");
+        const send = () => {
+            if (draft.value.trim()) printer.send(draft.value);
+            draft.value = "";
+        };
+        return () => renderConsole(props.params, draft, send);
+    },
+    { props: ["params"] }
+);
 
+function renderConsole(params: URLSearchParams, draft: { value: string }, send: () => void) {
     return (
         <div class="screen">
             <Header title="G-code console" back={backOf(params, "tools")}>
@@ -61,11 +63,10 @@ export function ConsoleScreen({ params }: ScreenProps) {
                         &gt;
                     </span>
                     <input
-                        ref={input}
                         aria-label="G-code command"
-                        value={draft}
-                        onInput={(e) => setDraft(e.currentTarget.value)}
-                        onKeyDown={(e) => e.key === "Enter" && send()}
+                        value={draft.value}
+                        onInput={(e: Event) => (draft.value = (e.target as HTMLInputElement).value)}
+                        onKeydown={(e: KeyboardEvent) => e.key === "Enter" && send()}
                         placeholder="Type a command, e.g. G28"
                         autocomplete="off"
                         autocapitalize="characters"

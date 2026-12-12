@@ -56,15 +56,15 @@ export function RecoveryScreen({ params }: ScreenProps) {
                     </div>
                     <ProgressBar pct={pct} color="var(--orange)" />
                     <div class="grid-3">
-                        <Stat k="X" v={r.x.toFixed(2)} onBg />
-                        <Stat k="Y" v={r.y.toFixed(2)} onBg />
-                        <Stat k="Z" v={r.z.toFixed(2)} onBg />
-                        <Stat k="Nozzle" v={`${r.nozzle}°`} onBg color="var(--orange)" />
-                        <Stat k="Bed" v={`${r.bed}°`} onBg color="var(--blue)" />
-                        <Stat k="Fan" v={`${r.fan}%`} onBg />
-                        <Stat k="Speed" v={`${r.speed}%`} onBg />
-                        <Stat k="Flow" v={`${r.flow}%`} onBg />
-                        <Stat k="Elapsed" v={hms(r.elapsed).slice(0, 5)} onBg />
+                        <Stat k="X" v={r.x.toFixed(2)} dark />
+                        <Stat k="Y" v={r.y.toFixed(2)} dark />
+                        <Stat k="Z" v={r.z.toFixed(2)} dark />
+                        <Stat k="Nozzle" v={`${r.nozzle}°`} dark color="var(--orange)" />
+                        <Stat k="Bed" v={`${r.bed}°`} dark color="var(--blue)" />
+                        <Stat k="Fan" v={`${r.fan}%`} dark />
+                        <Stat k="Speed" v={`${r.speed}%`} dark />
+                        <Stat k="Flow" v={`${r.flow}%`} dark />
+                        <Stat k="Elapsed" v={hms(r.elapsed).slice(0, 5)} dark />
                     </div>
                 </div>
             </div>

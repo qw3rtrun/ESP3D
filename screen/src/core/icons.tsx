@@ -60,15 +60,7 @@ const PATHS = {
 
 export type IconName = keyof typeof PATHS;
 
-export function Icon({ name, size = 22, style }: { name: IconName; size?: number; style?: string }) {
-    return (
-        <svg
-            width={size}
-            height={size}
-            viewBox="0 0 24 24"
-            aria-hidden="true"
-            style={style}
-            dangerouslySetInnerHTML={{ __html: PATHS[name] }}
-        />
-    );
+/** Icon. `css` is an inline style (a `style` prop would also fall through to the root). */
+export function Icon({ name, size = 22, css }: { name: IconName; size?: number; css?: string }) {
+    return <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" style={css} innerHTML={PATHS[name]} />;
 }

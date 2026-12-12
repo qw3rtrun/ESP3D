@@ -1,4 +1,4 @@
-import { useEffect } from "preact/hooks";
+import { defineComponent, onMounted, onUnmounted } from "vue";
 import { backOf, link, ScreenProps } from "../core/app";
 import { Icon } from "../core/icons";
 import { Axis, printer } from "../core/printer";
@@ -10,22 +10,27 @@ const AXES: Array<[Axis, string]> = [
     ["z", "blue"],
 ];
 
-function State({ on, style }: { on: boolean; style?: string }) {
+function State({ on, css }: { on: boolean; css?: string }) {
     return (
-        <span class={on ? "es es-on" : "es"} style={style}>
+        <span class={on ? "es es-on" : "es"} style={css}>
             <span class="dot" style={`background:var(--${on ? "on-orange" : "disabled"})`} />
             {on ? "Triggered" : "Open"}
         </span>
     );
 }
 
-export function EndstopsScreen({ params }: ScreenProps) {
-    // Poll the switches (M119) every second while the screen is open.
-    useEffect(() => {
-        const t = setInterval(() => printer.pollEndstops(), 1000);
-        return () => clearInterval(t);
-    }, []);
+export const EndstopsScreen = defineComponent(
+    (props: ScreenProps) => {
+        // Poll the switches (M119) every second while the screen is open.
+        let timer = 0;
+        onMounted(() => (timer = window.setInterval(() => printer.pollEndstops(), 1000)));
+        onUnmounted(() => clearInterval(timer));
+        return () => renderEndstops(props.params);
+    },
+    { props: ["params"] }
+);
 
+function renderEndstops(params: URLSearchParams) {
     const es = printer.endstops();
     return (
         <div class="screen">
@@ -56,7 +61,7 @@ export function EndstopsScreen({ params }: ScreenProps) {
                     {printer.runout.map((t, i) => (
                         <div key={i} style="display:flex;align-items:center;gap:8px">
                             <span style="flex:1;font-size:14px;color:var(--text-2)">Sensor {i + 1}</span>
-                            <State on={t} style="flex:none;width:140px" />
+                            <State on={t} css="flex:none;width:140px" />
                         </div>
                     ))}
                 </div>
