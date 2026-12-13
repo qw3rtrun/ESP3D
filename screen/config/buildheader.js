@@ -6,12 +6,12 @@ const chalk = require("chalk");
  * Converts dist/index.html.gz into a C header (dist/screen.h), the same way
  * embedded/config/buildheader.js builds esp3d/src/modules/http/embedded.h.
  *
- * The screen UI is not wired into the firmware yet, so the header is only
- * written to dist/. Set FIRMWARE_HEADER_PATH to also copy it into the sources
- * once the firmware serves it.
+ * The header is also copied into the firmware sources, where
+ * handlers/handle-screen.cpp serves it at /screen (SCREEN_UI_FEATURE).
  */
-const FIRMWARE_HEADER_PATH = null;
-// e.g. path.normalize(__dirname + "/../../esp3d/src/modules/http/screen.h");
+const FIRMWARE_HEADER_PATH = path.normalize(
+    __dirname + "/../../esp3d/src/modules/http/screen.h"
+);
 
 let distPath = path.normalize(__dirname + "/../dist/");
 let srcPath = path.normalize(__dirname + "/../src/");

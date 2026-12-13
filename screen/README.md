@@ -27,9 +27,18 @@ zopfli (standard gzip format), leaving only `dist/index.html.gz`: about 26 KB,
 of which Preact is roughly 5–7 KB. JSX is compiled by Vite from tsconfig.json
 (`jsxImportSource: "preact"`), so the dev server does full reloads, not hot swaps.
 
-The build does not touch the firmware sources yet: `config/buildheader.js`
-writes `dist/screen.h` only (set `FIRMWARE_HEADER_PATH` there to copy it into
-`esp3d/src/modules/http/`). Format with `python tools/format_sources.py`.
+`config/buildheader.js` turns the page into a C array (`screen_html_gz`) in
+`dist/screen.h` and copies it to `esp3d/src/modules/http/screen.h`, like
+`../embedded` does for `embedded.h`. Commit the regenerated header with the UI
+change. Format with `python tools/format_sources.py`.
+
+## In the firmware
+
+With `SCREEN_UI_FEATURE` defined (in `esp3d/myconfig.h`; it needs
+`HTTP_FEATURE`), the ESP3D web server serves the page at
+`http://<esp-address>/screen` (`handlers/handle-screen.cpp`), gzipped, next to
+the WebUI on `/`. It adds about 27 KB of flash. The page has no other files and
+navigates with `#/...` hashes, so `/screen` is the only route it needs.
 
 ## Layout
 

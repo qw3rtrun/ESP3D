@@ -56,6 +56,10 @@ uint8_t HTTP_Server::_upload_status = UPLOAD_STATUS_NONE;
 
 void HTTP_Server::init_handlers() {
   _webserver->on("/", HTTP_ANY, handle_root);
+#ifdef SCREEN_UI_FEATURE
+  // touch-screen web UI (screen/)
+  _webserver->on("/screen", HTTP_ANY, handle_screen);
+#endif  // SCREEN_UI_FEATURE
   // Page not found handler
   _webserver->onNotFound(handle_not_found);
   // web commands

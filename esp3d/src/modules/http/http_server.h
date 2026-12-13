@@ -71,6 +71,9 @@ class HTTP_Server {
   static void init_handlers();
   static bool StreamFSFile(const char* filename, const char* contentType);
   static void handle_root();
+#ifdef SCREEN_UI_FEATURE
+  static void handle_screen();
+#endif  // SCREEN_UI_FEATURE
   static void handle_login();
   static void handle_not_found();
   static void handle_web_command();

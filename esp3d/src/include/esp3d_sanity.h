@@ -131,6 +131,13 @@
 #endif
 
 /**************************
+ * Touch-screen web UI
+ * ***********************/
+#if defined(SCREEN_UI_FEATURE) && !defined(HTTP_FEATURE)
+#error SCREEN_UI_FEATURE needs HTTP_FEATURE
+#endif  // SCREEN_UI_FEATURE && !HTTP_FEATURE
+
+/**************************
  * Hooks
  * ***********************/
 #if defined(ESP_AUTOSTART_SCRIPT) || defined(ESP_AUTOSTART_SCRIPT_FILE) || \
