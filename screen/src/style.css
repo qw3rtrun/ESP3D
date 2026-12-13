@@ -1,5 +1,20 @@
 /* TS35 mobile screen. Tokens: design/ts35-mobile/tokens.css, spec: DESIGN.md */
 
+/* Fonts are embedded in the page (no internet on the printer's network).
+   Subsets made by tools/subset_fonts.py; SIL Open Font License, see src/fonts/. */
+@font-face {
+    font-family: Inter;
+    src: url("./fonts/inter.woff2") format("woff2");
+    font-weight: 400 700;
+    font-style: normal;
+}
+@font-face {
+    font-family: "JetBrains Mono";
+    src: url("./fonts/jetbrains-mono.woff2") format("woff2");
+    font-weight: 500 700;
+    font-style: normal;
+}
+
 :root {
     /* Surfaces */
     --bg: #0b0d11;
