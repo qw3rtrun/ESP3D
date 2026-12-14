@@ -222,6 +222,15 @@ export class Printer {
     lastPrinted = "model.gcode";
     selectedFile: FileEntry | null = null;
 
+    /** The ESP3D board serving this page (ESP800 answer, mocked). */
+    readonly esp = {
+        version: "3.0.0",
+        hostname: "esp3d",
+        /** Flash filesystem, or "none" */
+        flashFs: "LittleFS",
+        webUpdate: true,
+    };
+
     wifi = {
         connected: "Workshop" as string | null,
         ip: "192.168.1.57",

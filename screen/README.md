@@ -64,7 +64,7 @@ Both fonts are under the SIL Open Font License (`src/fonts/LICENSE-*.txt`).
 | `src/screens/*.tsx` | One component per screen |
 | `src/style.css` | Design tokens and component styles |
 
-Screens are addressed by hash: `#/main`, `#/preheat`, `#/keypad?h=e0`, `#/files`,
+Screens are addressed by hash: `#/main`, `#/preheat`, `#/keypad?h=e0`, `#/esp`, `#/network`, `#/files`,
 `#/printing`, … Each screen gets the query string as `params`; an optional `back=<route>` parameter sets where the header's
 back button goes. On first load with a saved job the app opens `#/recovery`
 (DESIGN.md §7); tap **Not now** to reach Home.

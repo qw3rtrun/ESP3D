@@ -9,7 +9,7 @@ const TILES: Array<[route: string, label: string, sub: string, icon: IconName, a
     ["motion", "Motion", "Jog & home axes", "move", "orange"],
     ["filament", "Filament", "Load / unload", "spool", "blue"],
     ["tools", "Tools", "Level, endstops, G-code", "wrench", "blue"],
-    ["network", "Wi-Fi", "Remote control", "wifi", "green"],
+    ["esp", "ESP3D", "Wi-Fi, files, update", "wifi", "green"],
     ["settings", "Settings", "Sound, language, save", "sliders", "orange"],
 ];
 
@@ -79,7 +79,7 @@ export function MainScreen() {
                     </span>
                     <h1 style="font-size:24px;font-weight:700;letter-spacing:-0.02em">{title()}</h1>
                 </div>
-                <a href={link("network")} class="icon-btn" aria-label="Wi-Fi" style={`color:${printer.wifi.connected ? "var(--green)" : "var(--muted)"}`}>
+                <a href={link("network", { back: "main" })} class="icon-btn" aria-label="Wi-Fi" style={`color:${printer.wifi.connected ? "var(--green)" : "var(--muted)"}`}>
                     <Icon name="wifi" />
                 </a>
             </div>

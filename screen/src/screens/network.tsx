@@ -1,4 +1,4 @@
-import { toast } from "../core/app";
+import { backOf, ScreenProps, toast } from "../core/app";
 import { Icon } from "../core/icons";
 import { printer } from "../core/printer";
 import { Header, Stat } from "../core/ui";
@@ -83,10 +83,10 @@ function Networks() {
     );
 }
 
-export function NetworkScreen() {
+export function NetworkScreen({ params }: ScreenProps) {
     return (
         <div class="screen">
-            <Header title="Wi-Fi" back="main">
+            <Header title="Wi-Fi" back={backOf(params, "esp")}>
                 <button class="icon-btn" aria-label="Scan again" disabled={printer.wifi.scanning} onClick={() => printer.scanWifi()}>
                     <Icon name="refresh" size={20} />
                 </button>

@@ -183,7 +183,14 @@ All values are example data unless they are marked as coming from TS35.
 - Manual extrude card: length 1/5/10/50 mm; speed Slow/Normal/Fast (TS35: Low/Medium/High); Retract / Extrude buttons; running "Extruded this session" counter.
 - Disable Load, Unload and Extrude while the nozzle is below the minimum temperature.
 
+### ESP3D settings
+- Replaces the Wi-Fi tile on Home ("ESP3D", "Wi-Fi, files, update"). Settings of the ESP3D board that serves the page, and the home of what the `embedded` fallback page does.
+- Board card: hostname, "ESP3D v3.0.0", IP address and Flash FS cells.
+- "Network" group: Wi-Fi ▸ (SSID or "Not connected"; opens the Wi-Fi screen).
+- "Board" group: ESP files ▸ (flash filesystem), Firmware update ▸ (current version). Both still to build.
+
 ### Network (Wi-Fi)
+- Sub-screen of ESP3D settings; Back goes there. The Wi-Fi icon in the Home header opens it directly, with Back to Home.
 - Header action: rescan.
 - Connected card (green outline): SSID, "Connected · remote control on", Local IP and Serial number cells.
 - "Available networks" list (flexible, at most 5 rows of 56 px, strongest first): signal icon, name, quality/"Connected", lock. Tapping a row opens the password keyboard (not drawn).
@@ -280,7 +287,7 @@ All values are example data unless they are marked as coming from TS35.
 Main ─┬─ Preheat ── Keypad
       ├─ Motion
       ├─ Filament
-      ├─ Network
+      ├─ ESP3D settings ── Network (Wi-Fi)
       ├─ Settings ── Endstops
       ├─ Tools ─┬─ Leveling
       │         ├─ Endstops ── Settings

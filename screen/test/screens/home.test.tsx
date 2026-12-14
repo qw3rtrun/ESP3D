@@ -1,4 +1,4 @@
-/* Home, Preheat, Keypad, Wi-Fi. */
+/* Home, Preheat, Keypad, ESP3D settings, Wi-Fi. */
 import { fireEvent, screen } from "@testing-library/preact";
 import { describe, expect, it } from "vitest";
 import { button, byLabel, h1, nav, printer, renderApp, route, settle, spySend, tick, update } from "../helpers";
@@ -12,7 +12,7 @@ describe("Home", () => {
         expect(h1()).toBe("Ready to print");
         expect(screen.getByText("JZ-TS35 · Marlin")).toBeTruthy();
         expect(screen.getAllByText("target off")).toHaveLength(3);
-        for (const t of ["Preheat", "Motion", "Filament", "Tools", "Wi-Fi", "Settings"]) {
+        for (const t of ["Preheat", "Motion", "Filament", "Tools", "ESP3D", "Settings"]) {
             expect(screen.getByText(t, { selector: ".tile-label" })).toBeTruthy();
         }
         expect(document.querySelector('a[href="#/files"]')!.textContent).toContain("Print");
@@ -236,10 +236,54 @@ describe("Wi-Fi", () => {
         expect(screen.getByText("Not connected")).toBeTruthy();
     });
 
-    it("links back home", () => {
+    it("goes back to ESP3D settings, or home from the Home header icon", () => {
         renderApp("network");
-        expect(byLabel("Back").getAttribute("href")).toBe("#/main");
+        expect(byLabel("Back").getAttribute("href")).toBe("#/esp");
         nav("main");
-        expect(h1()).toBe("Ready to print");
+        expect(byLabel("Wi-Fi").getAttribute("href")).toBe("#/network?back=main");
+        nav("network?back=main");
+        expect(byLabel("Back").getAttribute("href")).toBe("#/main");
+    });
+});
+
+describe("ESP3D settings", () => {
+    it("opens from the Home tile", () => {
+        renderApp("main");
+        expect(screen.getByText("ESP3D", { selector: ".tile-label" }).closest("a")!.getAttribute("href")).toBe("#/esp");
+        nav("esp");
+        expect(h1()).toBe("ESP3D settings");
+        expect(byLabel("Back").getAttribute("href")).toBe("#/main");
+    });
+
+    it("shows the board and its address", () => {
+        renderApp("esp");
+        expect(screen.getByText("esp3d")).toBeTruthy();
+        expect(screen.getByText("ESP3D v3.0.0")).toBeTruthy();
+        expect(screen.getByText("192.168.1.57")).toBeTruthy();
+    });
+
+    it("opens Wi-Fi as a sub-screen", () => {
+        renderApp("esp");
+        const wifi = screen.getByText("Wi-Fi").closest("a")!;
+        expect(wifi.textContent).toContain("Workshop");
+        expect(wifi.getAttribute("href")).toBe("#/network?back=esp");
+        nav("network?back=esp");
+        expect(h1()).toBe("Wi-Fi");
+        expect(byLabel("Back").getAttribute("href")).toBe("#/esp");
+    });
+
+    it("says when Wi-Fi is not connected", () => {
+        printer.wifi.connected = null;
+        renderApp("esp");
+        expect(screen.getByText("Wi-Fi").closest("a")!.textContent).toContain("Not connected");
+        expect(screen.getByText("—")).toBeTruthy();
+    });
+
+    it("flags the sub-screens that are not built yet", () => {
+        renderApp("esp");
+        fireEvent.click(button(/^ESP files/));
+        expect(screen.getByRole("status").textContent).toBe("ESP files is not built yet");
+        fireEvent.click(button(/^Firmware update/));
+        expect(screen.getByRole("status").textContent).toBe("Firmware update is not built yet");
     });
 });

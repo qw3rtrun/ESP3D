@@ -3,6 +3,7 @@ import { Printer } from "./core/printer";
 import { AboutScreen } from "./screens/about";
 import { ConfirmScreen } from "./screens/confirm";
 import { ConsoleScreen } from "./screens/console";
+import { EspScreen } from "./screens/esp";
 import { EndstopsScreen } from "./screens/endstops";
 import { FilamentScreen } from "./screens/filament";
 import { FilesScreen } from "./screens/files";
@@ -26,6 +27,7 @@ export const routes: Record<string, ScreenComponent> = {
     keypad: KeypadScreen,
     motion: MotionScreen,
     filament: FilamentScreen,
+    esp: EspScreen,
     network: NetworkScreen,
     files: FilesScreen,
     confirm: ConfirmScreen,
