@@ -279,10 +279,13 @@ describe("ESP3D settings", () => {
         expect(screen.getByText("—")).toBeTruthy();
     });
 
+    it("opens ESP files as a sub-screen", () => {
+        renderApp("esp");
+        expect(screen.getByText("ESP files").closest("a")!.getAttribute("href")).toBe("#/espfiles?back=esp");
+    });
+
     it("flags the sub-screens that are not built yet", () => {
         renderApp("esp");
-        fireEvent.click(button(/^ESP files/));
-        expect(screen.getByRole("status").textContent).toBe("ESP files is not built yet");
         fireEvent.click(button(/^Firmware update/));
         expect(screen.getByRole("status").textContent).toBe("Firmware update is not built yet");
     });

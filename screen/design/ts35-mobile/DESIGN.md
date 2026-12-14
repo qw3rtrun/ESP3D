@@ -187,7 +187,16 @@ All values are example data unless they are marked as coming from TS35.
 - Replaces the Wi-Fi tile on Home ("ESP3D", "Wi-Fi, files, update"). Settings of the ESP3D board that serves the page, and the home of what the `embedded` fallback page does.
 - Board card: hostname, "ESP3D v3.0.0", IP address and Flash FS cells.
 - "Network" group: Wi-Fi ▸ (SSID or "Not connected"; opens the Wi-Fi screen).
-- "Board" group: ESP files ▸ (flash filesystem), Firmware update ▸ (current version). Both still to build.
+- "Board" group: ESP files ▸ (flash filesystem; opens ESP files), Firmware update ▸ (current version; still to build).
+
+### ESP files
+- The ESP3D board's own flash files (not the printer's SD card), through the firmware's `/files` endpoint, like the `embedded` page.
+- Header: Back (at the root) or Up one folder; title "ESP files" or the folder name; Refresh.
+- Current path (mono), then a "Flash used" card: used of total · %, bar (red from 90%).
+- List (flexible, 5 rows per page, folders first): icon, name, "Folder" or size, chevron for folders, red trash button. A folder opens; a file opens its URL on the board in a new tab. Delete asks first (danger sheet).
+- Pager as on Files.
+- Footer: **New folder** (sheet with a text field) and **Upload** (blue, picks files). While uploading, the footer is a progress card ("Uploading name", %, blue bar).
+- The firmware's status text ("a.txt deleted", "x already exists!") shows as a toast. If the board does not answer, the list shows an error card and the buttons are disabled; Refresh retries.
 
 ### Network (Wi-Fi)
 - Sub-screen of ESP3D settings; Back goes there. The Wi-Fi icon in the Home header opens it directly, with Back to Home.
@@ -287,7 +296,8 @@ All values are example data unless they are marked as coming from TS35.
 Main ─┬─ Preheat ── Keypad
       ├─ Motion
       ├─ Filament
-      ├─ ESP3D settings ── Network (Wi-Fi)
+      ├─ ESP3D settings ─┬─ Network (Wi-Fi)
+      │                  └─ ESP files
       ├─ Settings ── Endstops
       ├─ Tools ─┬─ Leveling
       │         ├─ Endstops ── Settings

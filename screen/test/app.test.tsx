@@ -1,7 +1,7 @@
-/* App shell: links, router, toast, confirm sheet, job-end redirect. */
+/* App shell: links, router, toast, confirm and ask sheets, job-end redirect. */
 import { act, fireEvent, screen } from "@testing-library/preact";
 import { describe, expect, it } from "vitest";
-import { backOf, confirm, currentRoute, go, link, toast } from "../src/core/app";
+import { ask, backOf, confirm, currentRoute, go, link, toast } from "../src/core/app";
 import { button, h1, nav, printer, renderApp, route, settle, tick, update } from "./helpers";
 
 describe("links and routes", () => {
@@ -75,6 +75,52 @@ describe("toast", () => {
         act(() => toast("Two"));
         tick(2);
         expect(screen.getByRole("status").textContent).toBe("Two");
+    });
+});
+
+describe("ask sheet", () => {
+    const open = () => {
+        let result: Promise<string | null> = Promise.resolve(null);
+        act(() => {
+            result = ask({ title: "New folder", placeholder: "Folder name", confirmLabel: "Create" });
+        });
+        return result;
+    };
+    const field = () => screen.getByRole("textbox") as HTMLInputElement;
+
+    it("resolves with the trimmed text", async () => {
+        renderApp("main");
+        const result = open();
+        expect(field().placeholder).toBe("Folder name");
+        const create = button("Create") as HTMLButtonElement;
+        expect(create.disabled).toBe(true);
+        fireEvent.input(field(), { target: { value: "  " } });
+        expect(create.disabled).toBe(true);
+        fireEvent.input(field(), { target: { value: " parts " } });
+        expect((button("Create") as HTMLButtonElement).disabled).toBe(false);
+        fireEvent.click(button("Create"));
+        await expect(result).resolves.toBe("parts");
+        expect(screen.queryByRole("alertdialog")).toBeNull();
+    });
+
+    it("submits on Enter, but not when empty", async () => {
+        renderApp("main");
+        const result = open();
+        fireEvent.keyDown(field(), { key: "Enter" });
+        expect(screen.queryByRole("alertdialog")).not.toBeNull();
+        fireEvent.input(field(), { target: { value: "gcodes" } });
+        fireEvent.keyDown(field(), { key: "Enter" });
+        await expect(result).resolves.toBe("gcodes");
+    });
+
+    it("resolves null on Cancel and starts empty next time", async () => {
+        renderApp("main");
+        const result = open();
+        fireEvent.input(field(), { target: { value: "draft" } });
+        fireEvent.click(button("Cancel"));
+        await expect(result).resolves.toBeNull();
+        open();
+        expect(field().value).toBe("");
     });
 });
 

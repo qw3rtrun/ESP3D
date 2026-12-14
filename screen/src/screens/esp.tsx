@@ -79,7 +79,7 @@ export function EspScreen({ params }: ScreenProps) {
                     Board
                 </span>
                 <div class="list">
-                    <TodoRow icon="folder" label="ESP files" value={e.flashFs} />
+                    <LinkRow to="espfiles" icon="folder" label="ESP files" value={e.flashFs} />
                     <TodoRow icon="download" label="Firmware update" value={e.webUpdate ? `v${e.version}` : "Off"} />
                 </div>
             </div>

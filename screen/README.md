@@ -6,10 +6,15 @@ outputs as [`../embedded`](../embedded) (one gzipped page plus a C header), buil
 with [Vite](https://vite.dev) instead of webpack, in TypeScript with
 [Preact](https://preactjs.com) (TSX components, hooks).
 
-**UI only for now.** Printer state is simulated in `src/core/printer.ts`
+**Mostly UI only for now.** Printer state is simulated in `src/core/printer.ts`
 (heaters warm up, prints progress, endstops follow the position). Every action
 already calls `printer.send()` with the Marlin G-code from DESIGN.md; that is
 where the ESP3D transport plugs in later.
+
+The ESP files screen is the exception: `src/core/espfs.ts` talks to the
+firmware's `/files` endpoint in the production build, so on the board it
+manages the real flash files. The dev server and the tests use the in-memory
+`MockEspFs`, which answers like the firmware.
 
 ```sh
 npm install
@@ -23,7 +28,7 @@ npm run build      # typecheck + test + pack + dist/screen.h
 
 The production build (`config/vite.config.mts`) inlines JS and CSS into
 index.html (`vite-plugin-singlefile`), minifies the HTML and compresses it with
-zopfli (standard gzip format), leaving only `dist/index.html.gz`: about 57 KB,
+zopfli (standard gzip format), leaving only `dist/index.html.gz`: about 59 KB,
 of which the two embedded fonts are about 30 KB and Preact roughly 5–7 KB. JSX is compiled by Vite from tsconfig.json
 (`jsxImportSource: "preact"`), so the dev server does full reloads, not hot swaps.
 
@@ -37,7 +42,7 @@ change. Format with `python tools/format_sources.py`.
 With `SCREEN_UI_FEATURE` defined (in `esp3d/myconfig.h`; it needs
 `HTTP_FEATURE`), the ESP3D web server serves the page at
 `http://<esp-address>/screen` (`handlers/handle-screen.cpp`), gzipped, next to
-the WebUI on `/`. It adds about 57 KB of flash. The page has no other files and
+the WebUI on `/`. It adds about 59 KB of flash. The page has no other files and
 navigates with `#/...` hashes, so `/screen` is the only route it needs.
 
 ## Fonts
@@ -58,13 +63,14 @@ Both fonts are under the SIL Open Font License (`src/fonts/LICENSE-*.txt`).
 |---|---|
 | `src/index.tsx` | App start |
 | `src/routes.ts` | Routes (DESIGN.md §7 navigation map), job-end redirect |
-| `src/core/app.tsx` | App shell: hash router, `toast()`, `confirm()` sheet |
+| `src/core/app.tsx` | App shell: hash router, `toast()`, `confirm()` and `ask()` sheets |
 | `src/core/printer.ts` | Mock printer model + the G-code each action sends |
+| `src/core/espfs.ts` | ESP flash files: HTTP client for `/files`, and its mock |
 | `src/core/ui.tsx`, `icons.tsx` | Shared components (Header, Toggle, Seg, Stat, …) and icons |
 | `src/screens/*.tsx` | One component per screen |
 | `src/style.css` | Design tokens and component styles |
 
-Screens are addressed by hash: `#/main`, `#/preheat`, `#/keypad?h=e0`, `#/esp`, `#/network`, `#/files`,
+Screens are addressed by hash: `#/main`, `#/preheat`, `#/keypad?h=e0`, `#/esp`, `#/network`, `#/espfiles`, `#/files`,
 `#/printing`, … Each screen gets the query string as `params`; an optional `back=<route>` parameter sets where the header's
 back button goes. On first load with a saved job the app opens `#/recovery`
 (DESIGN.md §7); tap **Not now** to reach Home.
@@ -78,7 +84,8 @@ back button goes. On first load with a saved job the app opens `#/recovery`
 |---|---|
 | `html.test.ts` | Formatting helpers |
 | `printer.test.ts` | Mock printer model: state, the G-code each action sends, the 1 s simulation |
-| `app.test.tsx` | Router, `toast()`, `confirm()` sheet, job-end redirect |
+| `espfs.test.ts` | ESP files client: path helpers, the mock filesystem, the HTTP requests |
+| `app.test.tsx` | Router, `toast()`, `confirm()` and `ask()` sheets, job-end redirect |
 | `screens/*.test.tsx` | Every screen, rendered inside the real app and driven by clicks |
 
 `test/setup.ts` fakes timers before the printer is created, so tests move the

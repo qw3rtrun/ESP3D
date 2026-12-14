@@ -104,6 +104,38 @@ export function ProgressBar({ pct, color }: { pct: number; color: string }) {
     );
 }
 
+/** Page turner under a paged list: ‹ dots + "Page 1 of 3 · 14 items" ›. */
+export function Pager({ page, pages, count, onTurn }: { page: number; pages: number; count: number; onTurn: (delta: number) => void }) {
+    const btn = (d: number, label: string, enabled: boolean) => (
+        <button
+            aria-label={label}
+            disabled={!enabled}
+            onClick={() => onTurn(d)}
+            style={`width:56px;height:52px;border-radius:16px;display:grid;place-items:center;${
+                enabled && d > 0 ? "background:var(--text);color:var(--bg)" : "background:var(--surface-2);color:var(--muted)"
+            }`}
+        >
+            <Icon name={d > 0 ? "chevronRight" : "back"} />
+        </button>
+    );
+    return (
+        <div style="display:flex;align-items:center;gap:12px">
+            {btn(-1, "Previous page", page > 0)}
+            <div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:6px">
+                <span style="display:flex;gap:6px">
+                    {Array.from({ length: pages }, (_, i) => (
+                        <span key={i} style={`width:${i === page ? 18 : 6}px;height:6px;border-radius:3px;background:${i === page ? "var(--text)" : "var(--disabled)"}`} />
+                    ))}
+                </span>
+                <span class="cap">
+                    Page {page + 1} of {pages} · {count} item{count === 1 ? "" : "s"}
+                </span>
+            </div>
+            {btn(1, "Next page", page < pages - 1)}
+        </div>
+    );
+}
+
 /** Card shown when a screen has nothing to show. */
 export function Empty({ icon, title, children }: { icon?: Parameters<typeof Icon>[0]["name"]; title: string; children?: ComponentChildren }) {
     return (

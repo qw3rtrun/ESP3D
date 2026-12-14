@@ -693,6 +693,19 @@ h1 {
     line-height: 1.45;
     margin-bottom: 8px;
 }
+.sheet-input {
+    height: 52px;
+    border-radius: 14px;
+    border: 1px solid var(--line);
+    background: var(--surface-2);
+    padding: 0 14px;
+    font-size: 16px;
+    outline: 0;
+    margin-bottom: 8px;
+}
+.sheet-input:focus {
+    border-color: var(--blue);
+}
 @keyframes rise {
     from {
         transform: translate(var(--tx, 0), 16px);

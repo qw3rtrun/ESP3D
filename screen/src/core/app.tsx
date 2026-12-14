@@ -1,5 +1,5 @@
 /*
- * App shell: hash router, app-wide toast and confirm sheet.
+ * App shell: hash router, app-wide toast, confirm and ask sheets.
  *
  * Screens are components that receive the route's query string as `params`.
  * The whole tree re-renders whenever the printer model changes (it ticks once
@@ -45,9 +45,21 @@ interface ConfirmOptions {
     danger?: boolean;
 }
 
+interface AskOptions extends ConfirmOptions {
+    /** Placeholder of the text field */
+    placeholder?: string;
+}
+
+interface Dialog extends AskOptions {
+    /** Shows a text field; the sheet then resolves with its text. */
+    input: boolean;
+    resolve: (ok: boolean) => void;
+}
+
 let toastText = "";
 let toastTimer = 0;
-let dialog: (ConfirmOptions & { resolve: (ok: boolean) => void }) | null = null;
+let dialog: Dialog | null = null;
+let dialogText = "";
 const overlayListeners = new Set<() => void>();
 const notify = () => overlayListeners.forEach((fn) => fn());
 
@@ -64,7 +76,17 @@ export function toast(text: string) {
 export function confirm(options: ConfirmOptions): Promise<boolean> {
     dialog?.resolve(false);
     return new Promise((resolve) => {
-        dialog = { ...options, resolve };
+        dialog = { ...options, input: false, resolve };
+        notify();
+    });
+}
+
+/** Sheet with a text field. Resolves with the trimmed text, or null on Cancel. */
+export function ask(options: AskOptions): Promise<string | null> {
+    dialog?.resolve(false);
+    dialogText = "";
+    return new Promise((resolve) => {
+        dialog = { ...options, input: true, resolve: (ok) => resolve(ok ? dialogText.trim() : null) };
         notify();
     });
 }
@@ -76,17 +98,34 @@ function closeDialog(ok: boolean) {
     notify();
 }
 
-function Sheet({ d }: { d: ConfirmOptions }) {
+function Sheet({ d }: { d: Dialog }) {
+    const blank = d.input && !dialogText.trim();
     return (
         <div class="backdrop" onClick={(e) => e.target === e.currentTarget && closeDialog(false)}>
             <div class="sheet" role="alertdialog" aria-modal="true" aria-label={d.title}>
                 <span class="sheet-title">{d.title}</span>
                 {d.body && <span class="sheet-body">{d.body}</span>}
+                {d.input && (
+                    <input
+                        class="sheet-input"
+                        aria-label={d.placeholder || d.title}
+                        placeholder={d.placeholder}
+                        value={dialogText}
+                        ref={(el) => el?.focus()}
+                        onInput={(e) => {
+                            dialogText = e.currentTarget.value;
+                            notify();
+                        }}
+                        onKeyDown={(e) => e.key === "Enter" && e.currentTarget.value.trim() && closeDialog(true)}
+                        autocomplete="off"
+                        spellcheck={false}
+                    />
+                )}
                 <div class="row-2">
                     <button class="btn btn-secondary" onClick={() => closeDialog(false)}>
                         Cancel
                     </button>
-                    <button class={`btn ${d.danger ? "btn-red" : "btn-green"}`} onClick={() => closeDialog(true)}>
+                    <button class={`btn ${d.danger ? "btn-red" : "btn-green"}`} disabled={blank} onClick={() => closeDialog(true)}>
                         <Icon name={d.danger ? "trash" : "check"} size={18} />
                         {d.confirmLabel}
                     </button>

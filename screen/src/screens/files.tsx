@@ -4,7 +4,7 @@ import { go, link } from "../core/app";
 import { duration, fileSize } from "../core/html";
 import { Icon } from "../core/icons";
 import { FileEntry, printer, StorageId } from "../core/printer";
-import { Empty, Seg } from "../core/ui";
+import { Empty, Pager, Seg } from "../core/ui";
 
 const PER_PAGE = 6;
 
@@ -84,19 +84,6 @@ export function FilesScreen() {
         );
     }
 
-    const pagerBtn = (d: number, label: string, enabled: boolean) => (
-        <button
-            aria-label={label}
-            disabled={!enabled}
-            onClick={() => turn(d)}
-            style={`width:56px;height:52px;border-radius:16px;display:grid;place-items:center;${
-                enabled && d > 0 ? "background:var(--text);color:var(--bg)" : "background:var(--surface-2);color:var(--muted)"
-            }`}
-        >
-            <Icon name={d > 0 ? "chevronRight" : "back"} />
-        </button>
-    );
-
     return (
         <div
             class="screen"
@@ -163,20 +150,7 @@ export function FilesScreen() {
 
             {list}
 
-            <div style="display:flex;align-items:center;gap:12px">
-                {pagerBtn(-1, "Previous page", p > 0)}
-                <div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:6px">
-                    <span style="display:flex;gap:6px">
-                        {Array.from({ length: pages }, (_, i) => (
-                            <span key={i} style={`width:${i === p ? 18 : 6}px;height:6px;border-radius:3px;background:${i === p ? "var(--text)" : "var(--disabled)"}`} />
-                        ))}
-                    </span>
-                    <span class="cap">
-                        Page {p + 1} of {pages} · {items.length} item{items.length === 1 ? "" : "s"}
-                    </span>
-                </div>
-                {pagerBtn(1, "Next page", p < pages - 1)}
-            </div>
+            <Pager page={p} pages={pages} count={items.length} onTurn={turn} />
         </div>
     );
 }

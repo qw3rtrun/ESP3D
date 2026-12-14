@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/preact";
 import { vi } from "vitest";
 import { App, toast } from "../src/core/app";
+import { espFs, MockEspFs } from "../src/core/espfs";
 import { Printer, printer } from "../src/core/printer";
 import { HOME, routes, watchJobEnd } from "../src/routes";
 
@@ -22,6 +23,7 @@ export function resetApp() {
     const fresh = new Printer();
     vi.clearAllTimers(); // drop the interval the throwaway instance started
     Object.assign(printer, fresh);
+    Object.assign(espFs, new MockEspFs()); // fresh flash files
     // The singleton's own clock, as started by its constructor.
     setInterval(() => (printer as unknown as { tick(): void }).tick(), 1000);
 }
@@ -52,6 +54,13 @@ export function settle() {
 export function tick(seconds = 1) {
     act(() => {
         vi.advanceTimersByTime(seconds * 1000);
+    });
+}
+
+/** Let pending promises (and timers up to ms) settle, then re-render. */
+export async function flush(ms = 0) {
+    await act(async () => {
+        await vi.advanceTimersByTimeAsync(ms);
     });
 }
 
