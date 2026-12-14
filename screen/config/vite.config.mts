@@ -2,7 +2,7 @@
  * Vite build for the screen UI.
  *
  * `npm run front` serves src/ with hot reload on :8088 (firmware endpoints are
- * proxied to the mock backend, config/server.js, on :8080).
+ * proxied to the mock backend, config/server.js, on :8090).
  * `npm run pack` produces ONE file, dist/index.html.gz: JS and CSS are inlined
  * into index.html (vite-plugin-singlefile), the HTML is minified and then
  * compressed with zopfli (standard gzip, smaller than zlib -9). The plain
@@ -53,7 +53,7 @@ export default defineConfig({
         port: 8088,
         open: true,
         // Only the firmware endpoints go to the mock backend.
-        proxy: Object.fromEntries(["/command", "/files", "/sdfiles", "/upload"].map((p) => [p, "http://localhost:8080"])),
+        proxy: Object.fromEntries(["/command", "/files", "/sdfiles", "/upload"].map((p) => [p, "http://localhost:8090"])),
     },
     build: {
         outDir,

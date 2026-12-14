@@ -1,6 +1,6 @@
 const express = require("express");
 const chalk = require("chalk");
-const port = 8080;
+const port = 8090;
 
 /*
  * Mock ESP3D backend for development (npm run server / npm run dev).

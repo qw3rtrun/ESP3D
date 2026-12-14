@@ -19,7 +19,7 @@ manages the real flash files. The dev server and the tests use the in-memory
 ```sh
 npm install
 npm run front      # Vite dev server on http://localhost:8088 (opens the browser)
-npm run dev        # same + mock ESP3D backend on :8080 (config/server.js)
+npm run dev        # same + mock ESP3D backend on :8090 (config/server.js)
 npm run typecheck  # tsc --noEmit
 npm test           # Vitest unit + component tests (test:watch, coverage)
 npm run pack       # vite build -> dist/index.html.gz (the only page file)
