@@ -13,9 +13,11 @@ G-code console (the printer's real output), Home (the printer's
 temperatures, from `M155` reports or `M105` polls, and the link status) and
 Motion (the position from `M114` after every move), Preheat (real
 readings in the chart, the nozzle count from the reports) and Filament (the
-cold-extrusion limit from `M302`, the printer's refusals as toasts). Temperatures and position
-are real on every page; print progress and endstops are still simulated in
-`src/core/printer.ts` until their pages are wired.
+cold-extrusion limit from `M302`, the printer's refusals as toasts) and
+Endstops (the fitted switches and runout sensors from `M119`, polled every
+second). Temperatures, position and
+switches are real on every page; print progress is still simulated in
+`src/core/printer.ts` until its pages are wired.
 
 The printer link is ESP3D's data WebSocket (`WS_DATA_FEATURE`) in plain text:
 `ws://<board>:8282/` (port from `[ESP161]`) with no subprotocol. G-code goes out

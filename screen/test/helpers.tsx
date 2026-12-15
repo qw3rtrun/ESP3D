@@ -105,12 +105,20 @@ export async function printerOnline(): Promise<FakeSocket> {
     return ws;
 }
 
-/** Answer "ok" to everything sent so far, then forget it. */
+/** What Marlin answers to the queries the screen sends by itself (the rest: "ok"). */
+const SETUP_ANSWERS: Record<string, string> = {
+    M302: "echo:Cold extrudes are disabled (min temp 170C)\nok\n",
+    M114: "X:0.00 Y:0.00 Z:0.00 E:0.00 Count X:0 Y:0 Z:0\nok\n",
+    M119: "Reporting endstop status\nx_min: open\ny_min: open\nz_min: open\nok\n",
+};
+
+/** Answer everything sent so far as Marlin would, then forget it. */
 export function answerSetup(ws = FakeSocket.last()) {
     let answered = 0;
     while (ws.sent.length > answered) {
-        answered = ws.sent.length;
-        act(() => ws.receive("ok\n"));
+        const cmd = ws.sent[answered].trim();
+        answered++;
+        act(() => ws.receive(SETUP_ANSWERS[cmd] ?? "ok\n"));
     }
     ws.sent.length = 0;
 }

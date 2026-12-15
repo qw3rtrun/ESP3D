@@ -298,9 +298,10 @@ All values are example data unless they are marked as coming from TS35.
 - Each point: `G28` once, then `G1 Z5` → `G1 X Y` → `G1 Z0`.
 
 ### Endstops
-- Header pill: green "Live · 1 s" (poll `M119` every second).
-- Axis card: columns MIN / MAX; rows X, Y, Z in axis colours. Triggered = solid orange box, open = outlined box with grey dot.
-- Runout card: Sensor 1, Sensor 2.
+- Header pill: green "Live · 1 s" (poll `M119` every second), shown once the first report came.
+- Axis card: columns MIN / MAX; rows X, Y, Z in axis colours. Triggered = solid orange box, open = outlined box with grey dot, "Not fitted" = dashed faded box for a switch the printer does not report (Marlin lists only the fitted ones), "…" before the first report.
+- Runout card: the sensors the printer reports (`filament:` = Sensor 1; `filament1:`, `filament2:`…), or "None reported by the printer". The state is Marlin's raw switch state: whether "Triggered" means filament present depends on the firmware's `FIL_RUNOUT_STATE`.
+- The polls are quiet (not in the console): sent when the page opens, then every second, never two at once; a report more than 5 s late is given up and asked again. `M119` typed in the console is logged and updates the page too.
 - Tip card (flexible area): how to test by hand.
 - Button → Settings endstop setup (MIN/MAX per axis, TS35 2-16).
 

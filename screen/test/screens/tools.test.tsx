@@ -1,7 +1,9 @@
 /* Tools, Leveling, Endstops, Console, Settings, About. */
 import { act, fireEvent, screen } from "@testing-library/preact";
+import { link } from "../../src/core/link";
+import { FakeSocket } from "../mocks";
 import { describe, expect, it, vi } from "vitest";
-import { button, byLabel, connectPrinter, flush, h1, nav, printer, printerSays, renderApp, route, settle, spySend, tick, update } from "../helpers";
+import { button, byLabel, connectPrinter, flush, h1, nav, printer, printerSays, renderApp, route, settle, spySend, tick } from "../helpers";
 
 const toastText = () => screen.getByRole("status").textContent;
 const confirmSheet = () => fireEvent.click(document.querySelector(".sheet .btn-red, .sheet .btn-green")!);
@@ -79,32 +81,67 @@ describe("Leveling", () => {
 describe("Endstops", () => {
     const states = () => [...document.querySelectorAll(".card .es")].map((e) => e.textContent);
 
-    it("shows MIN/MAX per axis and the runout sensors", () => {
-        printer.pos = { x: 0, y: 120.5, z: 10 }; // still simulated from the position until Endstops is wired
-        renderApp("endstops");
-        expect(states()).toEqual(["Triggered", "Open", "Open", "Open", "Open", "Open", "Open", "Open"]);
+    /** The printer's M119 report, as the page polls it. */
+    const report = (lines: string[]) => printerSays("Reporting endstop status", ...lines, "ok");
+
+    it("asks the printer and shows what it reports; switches it does not report are not fitted", async () => {
+        renderApp("endstops", { offline: true });
+        link.start();
+        await flush();
+        const ws = FakeSocket.last();
+        printerSays("Welcome to ESP3D V3.0.0.");
+        expect(states()).toEqual(["…", "…", "…", "…", "…", "…", "…"]);
+        expect(screen.queryByText("Live · 1 s")).toBeNull();
+        printerSays("ok"); // M155
+        printerSays("echo:Cold extrudes are disabled (min temp 170C)", "ok"); // M302
+        expect(ws.sent).toEqual(["M155 S2\n", "M302\n", "M119\n"]); // polled as soon as the page opens
+        report(["x_min: TRIGGERED", "y_min: open", "z_min: open", "filament1: open", "filament2: open"]);
+        expect(states()).toEqual(["Triggered", "Not fitted", "Open", "Not fitted", "Open", "Not fitted", "Open", "Open"]);
         expect(screen.getByText("Live · 1 s")).toBeTruthy();
+        expect(printer.log).toEqual([]); // the polls stay out of the console
     });
 
-    it("follows the switches live", () => {
-        printer.pos = { x: 0, y: 120.5, z: 10 };
+    it("follows the switches live", async () => {
         renderApp("endstops");
-        update(() => (printer.pos = { x: 0, y: 0, z: 0 }));
+        const ws = await connectPrinter(); // the first poll answered
         tick(1);
-        expect(states().slice(0, 6)).toEqual(["Triggered", "Open", "Triggered", "Open", "Triggered", "Open"]);
-        update(() => (printer.runout[1] = true));
+        expect(ws.sent).toEqual(["M119\n"]);
+        report(["x_min: open", "y_min: open", "z_min: open", "filament: open"]);
         tick(1);
-        expect(states()[7]).toBe("Triggered");
+        expect(ws.sent).toEqual(["M119\n", "M119\n"]);
+        report(["x_min: open", "y_min: TRIGGERED", "z_min: open", "filament: TRIGGERED"]);
+        expect(states()).toEqual(["Open", "Not fitted", "Triggered", "Not fitted", "Open", "Not fitted", "Triggered"]);
+    });
+
+    it("says when the printer has no runout sensor", async () => {
+        renderApp("endstops");
+        await connectPrinter();
+        tick(1);
+        report(["x_min: open", "y_min: open", "z_min: open"]);
+    });
+
+    it("polls again when a report never comes", async () => {
+        renderApp("endstops");
+        const ws = await connectPrinter();
+        tick(1);
+        printerSays("ok"); // an ok without its report
+        const polls = () => ws.sent.filter((c) => c === "M119\n").length;
+        tick(4);
+        expect(polls()).toBe(1);
+        tick(4); // 5 s late: polled again (sent once the unanswered M105 before it times out)
+        expect(polls()).toBe(2);
+        expect(screen.getByText("None reported by the printer")).toBeTruthy();
     });
 
     it("stops polling when the screen closes", () => {
-        const { unmount } = renderApp("endstops");
         const poll = spyPoll();
+        const { unmount } = renderApp("endstops");
+        expect(poll()).toBe(1); // at once
         tick(3);
-        expect(poll()).toBe(3);
+        expect(poll()).toBe(4);
         unmount();
         tick(3);
-        expect(poll()).toBe(3);
+        expect(poll()).toBe(4);
     });
 
     it("links to the endstop setup in Settings", () => {

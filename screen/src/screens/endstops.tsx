@@ -1,7 +1,7 @@
 import { useEffect } from "preact/hooks";
 import { backOf, link, ScreenProps } from "../core/app";
 import { Icon } from "../core/icons";
-import { Axis, printer } from "../core/printer";
+import { Axis, printer, SwitchState } from "../core/printer";
 import { Header } from "../core/ui";
 
 const AXES: Array<[Axis, string]> = [
@@ -10,7 +10,15 @@ const AXES: Array<[Axis, string]> = [
     ["z", "blue"],
 ];
 
-function State({ on, style }: { on: boolean; style?: string }) {
+/** A switch box: Triggered (orange), Open, "Not fitted" (absent from M119), "…" (no report yet). */
+function State({ on, known, style }: { on: SwitchState; known: boolean; style?: string }) {
+    if (!known || on === null) {
+        return (
+            <span class="es es-none" style={style}>
+                {known ? "Not fitted" : "…"}
+            </span>
+        );
+    }
     return (
         <span class={on ? "es es-on" : "es"} style={style}>
             <span class="dot" style={`background:var(--${on ? "on-orange" : "disabled"})`} />
@@ -20,20 +28,24 @@ function State({ on, style }: { on: boolean; style?: string }) {
 }
 
 export function EndstopsScreen({ params }: ScreenProps) {
-    // Poll the switches (M119) every second while the screen is open.
+    // Poll the switches (M119) at once, then every second while the screen is open.
     useEffect(() => {
+        printer.pollEndstops();
         const t = setInterval(() => printer.pollEndstops(), 1000);
         return () => clearInterval(t);
     }, []);
 
-    const es = printer.endstops();
+    const sw = printer.switches;
+    const known = sw !== null;
     return (
         <div class="screen">
             <Header title="Endstops" back={backOf(params, "tools")}>
-                <span class="pill" style="background:var(--green-tint);color:var(--green);font-weight:600;gap:6px">
-                    <span class="dot live" style="background:var(--green)" />
-                    Live · 1 s
-                </span>
+                {known && (
+                    <span class="pill" style="background:var(--green-tint);color:var(--green);font-weight:600;gap:6px">
+                        <span class="dot live" style="background:var(--green)" />
+                        Live · 1 s
+                    </span>
+                )}
             </Header>
 
             <div class="fill" style="display:flex;flex-direction:column;justify-content:space-between;gap:10px">
@@ -45,18 +57,19 @@ export function EndstopsScreen({ params }: ScreenProps) {
                     {AXES.map(([a, color]) => (
                         <div key={a} style="display:flex;align-items:center;gap:8px">
                             <span style={`width:44px;font-size:20px;font-weight:700;color:var(--${color})`}>{a.toUpperCase()}</span>
-                            <State on={es[a][0]} />
-                            <State on={es[a][1]} />
+                            <State on={sw ? sw.axes[a][0] : null} known={known} />
+                            <State on={sw ? sw.axes[a][1] : null} known={known} />
                         </div>
                     ))}
                 </div>
 
                 <div class="card">
                     <span class="card-title">Filament runout sensors</span>
-                    {printer.runout.map((t, i) => (
+                    {known && sw!.runout.length === 0 && <span style="font-size:14px;color:var(--muted)">None reported by the printer</span>}
+                    {(known ? sw!.runout : [null]).map((t, i) => (
                         <div key={i} style="display:flex;align-items:center;gap:8px">
                             <span style="flex:1;font-size:14px;color:var(--text-2)">Sensor {i + 1}</span>
-                            <State on={t} style="flex:none;width:140px" />
+                            <State on={t} known={known} style="flex:none;width:140px" />
                         </div>
                     ))}
                 </div>

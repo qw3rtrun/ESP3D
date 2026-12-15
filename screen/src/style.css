@@ -841,6 +841,12 @@ h1 {
     font-weight: 600;
     color: var(--muted);
 }
+.es-none {
+    border-style: dashed;
+    border-color: var(--line);
+    font-weight: 500;
+    opacity: 0.6;
+}
 .es-on {
     background: var(--orange);
     border-color: var(--orange);

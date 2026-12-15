@@ -6,8 +6,8 @@
  * Heater temperatures come from the printer: Marlin's auto-report (M155 S2,
  * asked for on every connect) or, if it has none, M105 every 2 seconds.
  * The position comes from M114, asked for quietly when Motion opens and after
- * every move. Print progress and endstops are still simulated until their
- * pages are wired.
+ * every move; the endstops from M119, polled while Endstops is open. Print
+ * progress is still simulated until its pages are wired.
  */
 import { clamp, round } from "./html";
 import { link } from "./link";
@@ -189,6 +189,17 @@ export function parsePosition(line: string): { x: number; y: number; z: number }
     return m ? { x: Number(m[1]), y: Number(m[2]), z: Number(m[3]) } : null;
 }
 
+/** A switch: true triggered, false open, null not fitted (absent from M119). */
+export type SwitchState = boolean | null;
+
+export interface EndstopReport {
+    axes: Record<Axis, [min: SwitchState, max: SwitchState]>;
+    /** Filament runout sensors, in order ("filament:" or "filament1:", "filament2:"…) */
+    runout: boolean[];
+}
+
+const noSwitches = (): EndstopReport => ({ axes: { x: [null, null], y: [null, null], z: [null, null] }, runout: [] });
+
 /** Why a command was not sent, by link state. */
 function notSent(): string {
     switch (link.state) {
@@ -296,7 +307,14 @@ export class Printer {
         ] as Network[],
     };
 
-    runout: [boolean, boolean] = [false, false];
+    /** The last M119 report; null until one came since the link went online. */
+    switches: EndstopReport | null = null;
+    /** M119 report being read (between "Reporting endstop status" and its last line). */
+    private reading: EndstopReport | null = null;
+    /** Quiet M119 polls whose report is still due; inside one, every line is hidden. */
+    private quietReports = 0;
+    private inQuietReport = false;
+    private lastPollAt = 0;
 
     log: LogLine[] = [];
     /** A temperature came from the printer since the link went online. */
@@ -366,6 +384,9 @@ export class Printer {
             this.history = { e0: [], e1: [], bed: [] }; // a gap is not a flat line
             this.posKnown = false;
             this.quietLines = [];
+            this.switches = this.reading = null;
+            this.quietReports = 0;
+            this.inQuietReport = false;
             if (link.state === "online") {
                 this.sendQuiet(`M155 S${TEMP_INTERVAL}`);
                 this.query("M302", /^(echo:)?\s*Cold extrudes are/); // the cold extrusion limit
@@ -403,6 +424,33 @@ export class Printer {
             if (/(^|\s)T\d?:\s*-?[\d.]+\s*\//.test(line)) this.extruders = /(^|\s)T1:/.test(line) ? 2 : 1;
             this.tempsKnown = true;
         }
+        // M119: "Reporting endstop status", then "x_min: open", "z_max: TRIGGERED",
+        // "filament: open" (or filament1:, filament2:) for what is fitted, then ok.
+        const sw = /^([xyz])_(min|max):\s*(TRIGGERED|open)/i.exec(line);
+        const fil = /^filament(\d*):\s*(TRIGGERED|open)/i.exec(line);
+        if (line.trim() === "Reporting endstop status") {
+            this.reading = noSwitches();
+            if (this.quietReports > 0) {
+                this.quietReports--;
+                this.inQuietReport = true;
+            }
+        } else if (this.reading && sw) {
+            this.reading.axes[sw[1].toLowerCase() as Axis][sw[2].toLowerCase() === "min" ? 0 : 1] = sw[3].toUpperCase() === "TRIGGERED";
+        } else if (this.reading && fil) {
+            this.reading.runout[fil[1] ? Number(fil[1]) - 1 : 0] = fil[2].toUpperCase() === "TRIGGERED";
+        } else if (this.reading && !/^[a-z_\d]+:\s*(TRIGGERED|open)/i.test(line)) {
+            // first line after the report (its ok): the report is complete
+            this.switches = this.reading;
+            this.reading = null;
+            if (this.inQuietReport) {
+                this.inQuietReport = false;
+                if (/^ok\b/.test(line) && this.quietOks > 0) {
+                    this.quietOks--;
+                    return false;
+                }
+            }
+        }
+        if (this.inQuietReport) return false;
         const pos = parsePosition(line);
         if (pos) {
             this.pos = pos;
@@ -509,20 +557,21 @@ export class Printer {
     }
 
     /**
-     * Refresh endstop states. Real printer: send M119 without echoing it to
-     * the console and parse the reply. Mock: states follow the position.
+     * Ask for the switch states (M119), quietly: the report updates switches
+     * and stays out of the console. Skipped while the last poll is unanswered,
+     * so a slow printer does not pile up requests.
      */
     pollEndstops() {
-        this.changed();
-    }
-
-    endstops(): Record<Axis, [boolean, boolean]> {
-        const b = this.machine.buildSize;
-        return {
-            x: [this.pos.x <= 0, this.pos.x >= b.x],
-            y: [this.pos.y <= 0, this.pos.y >= b.y],
-            z: [this.pos.z <= 0, this.pos.z >= b.z],
-        };
+        // A report more than 5 s late will not come (its ok was taken for another): poll again.
+        const waiting = this.quietReports > 0 || this.inQuietReport;
+        if (waiting && Date.now() - this.lastPollAt < 5000) return;
+        this.quietReports = 0;
+        this.inQuietReport = false;
+        this.lastPollAt = Date.now();
+        if (link.send("M119")) {
+            this.quietReports++;
+            this.quietOks++;
+        }
     }
 
     // -------------------------------------------------------------- filament

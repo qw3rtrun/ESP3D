@@ -323,16 +323,52 @@ describe("motion", () => {
         expect(sent()).toEqual(["M84"]);
     });
 
-    it("reports a MIN endstop triggered at 0 and MAX at the build size", () => {
-        p.pos = { x: 0, y: 220, z: 100 };
-        expect(p.endstops()).toEqual({ x: [true, false], y: [false, true], z: [false, false] });
-    });
+    describe("endstops from M119", () => {
+        let off: () => void;
+        beforeEach(() => {
+            off = p.attachLink();
+        });
+        afterEach(() => off());
+        const REPORT_M119 = ["Reporting endstop status", "x_min: TRIGGERED", "y_min: open", "z_min: open", "z_max: open", "filament1: open", "filament2: TRIGGERED", "ok"];
 
-    it("pollEndstops notifies subscribers", () => {
-        const fn = vi.fn();
-        p.subscribe(fn);
-        p.pollEndstops();
-        expect(fn).toHaveBeenCalled();
+        it("polls quietly and reads the switches that are fitted", async () => {
+            const ws = await connectPrinter();
+            p.pollEndstops();
+            expect(ws.sent).toEqual(["M119\n"]);
+            printerSays(...REPORT_M119);
+            expect(p.switches).toEqual({
+                axes: { x: [true, null], y: [false, null], z: [false, false] },
+                runout: [false, true],
+            });
+            expect(p.log).toEqual([]);
+        });
+
+        it("reads a single runout sensor and keeps a console M119 in the log", async () => {
+            await connectPrinter();
+            p.send("M119");
+            printerSays("Reporting endstop status", "x_min: open", "y_min: open", "z_min: TRIGGERED", "filament: open", "ok");
+            expect(p.switches!.runout).toEqual([false]);
+            expect(p.switches!.axes.z).toEqual([true, null]);
+            expect(p.log.map((l) => l.text)).toEqual([">>> M119", "Reporting endstop status", "x_min: open", "y_min: open", "z_min: TRIGGERED", "filament: open", "ok"]);
+        });
+
+        it("does not poll again before the last report came", async () => {
+            const ws = await connectPrinter();
+            p.pollEndstops();
+            p.pollEndstops();
+            expect(ws.sent).toEqual(["M119\n"]);
+            printerSays(...REPORT_M119);
+            p.pollEndstops();
+            expect(ws.sent).toEqual(["M119\n", "M119\n"]);
+        });
+
+        it("forgets the switches when the link drops", async () => {
+            const ws = await connectPrinter();
+            p.pollEndstops();
+            printerSays(...REPORT_M119);
+            ws.drop();
+            expect(p.switches).toBeNull();
+        });
     });
 });
 
