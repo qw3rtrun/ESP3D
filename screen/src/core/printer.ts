@@ -227,6 +227,7 @@ export class Printer {
         updates: "github.com/miblooming",
         /** EXTRUDE_MINTEMP of the firmware: Marlin's default until M302 says (0: cold extrusion allowed) */
         extrudeMinTemp: 170,
+        /** Travel limits: the soft endstop maxima from M211, asked for on connect (220×220×250 until then) */
         buildSize: { x: 220, y: 220, z: 250 },
         kinematics: "Cartesian",
     };
@@ -249,8 +250,6 @@ export class Printer {
     pos = { x: 0, y: 0, z: 0 };
     /** A position came from the printer since the link went online. */
     posKnown = false;
-    /** Answer lines still due for queries the screen sent itself (M114, M302): not logged. */
-    private quietLines: RegExp[] = [];
     rates = { speed: 100, flow: 100, fan: 100 };
     zOffset = 0;
     extrudedSession = 0;
@@ -311,16 +310,13 @@ export class Printer {
     switches: EndstopReport | null = null;
     /** M119 report being read (between "Reporting endstop status" and its last line). */
     private reading: EndstopReport | null = null;
-    /** Quiet M119 polls whose report is still due; inside one, every line is hidden. */
-    private quietReports = 0;
-    private inQuietReport = false;
+    /** An M119 poll whose report has not come yet, and when it was sent. */
+    private pollPending = false;
     private lastPollAt = 0;
 
     log: LogLine[] = [];
     /** A temperature came from the printer since the link went online. */
     tempsKnown = false;
-    /** Answers still due for commands the screen sent itself (not logged). */
-    private quietOks = 0;
     /** The printer sends temperature reports on its own (M155 works). */
     private autoReport = false;
     private onlineSeconds = 0;
@@ -371,25 +367,23 @@ export class Printer {
      * rest. Call once on the shared printer.
      */
     attachLink(): () => void {
-        const offLine = link.onLine((line) => {
-            if (this.receive(line)) this.pushLog({ text: line, kind: /^(error|!!)|TRIGGERED/i.test(line) ? "warn" : "ok" });
+        const offLine = link.onLine((line, quiet) => {
+            if (this.receive(line) && !quiet) this.pushLog({ text: line, kind: /^(error|!!)|TRIGGERED/i.test(line) ? "warn" : "ok" });
             this.changed();
         });
         this.attached = true;
         const offState = link.onState(() => {
-            this.quietOks = 0;
             this.autoReport = false;
             this.onlineSeconds = 0;
             this.tempsKnown = false;
             this.history = { e0: [], e1: [], bed: [] }; // a gap is not a flat line
             this.posKnown = false;
-            this.quietLines = [];
             this.switches = this.reading = null;
-            this.quietReports = 0;
-            this.inQuietReport = false;
+            this.pollPending = false;
             if (link.state === "online") {
                 this.sendQuiet(`M155 S${TEMP_INTERVAL}`);
-                this.query("M302", /^(echo:)?\s*Cold extrudes are/); // the cold extrusion limit
+                this.sendQuiet("M302"); // the cold extrusion limit
+                this.sendQuiet("M211"); // the travel limits
             }
             this.changed();
         });
@@ -400,12 +394,15 @@ export class Printer {
         };
     }
 
-    /** Sends a command of the screen's own: neither it nor its "ok" is logged. */
-    private sendQuiet(cmd: string) {
-        if (link.send(cmd)) this.quietOks++;
+    /** Sends a command of the screen's own: neither it nor what the printer answers is logged. */
+    private sendQuiet(cmd: string): boolean {
+        return link.send(cmd, true);
     }
 
-    /** Takes what the screen needs from a printer line. Returns whether to log it. */
+    /**
+     * Takes what the screen needs from a printer line. Returns false for the
+     * temperature reports the printer sends on its own (not logged).
+     */
     private receive(line: string): boolean {
         const temps = parseTemps(line);
         if (temps) {
@@ -430,10 +427,6 @@ export class Printer {
         const fil = /^filament(\d*):\s*(TRIGGERED|open)/i.exec(line);
         if (line.trim() === "Reporting endstop status") {
             this.reading = noSwitches();
-            if (this.quietReports > 0) {
-                this.quietReports--;
-                this.inQuietReport = true;
-            }
         } else if (this.reading && sw) {
             this.reading.axes[sw[1].toLowerCase() as Axis][sw[2].toLowerCase() === "min" ? 0 : 1] = sw[3].toUpperCase() === "TRIGGERED";
         } else if (this.reading && fil) {
@@ -442,33 +435,21 @@ export class Printer {
             // first line after the report (its ok): the report is complete
             this.switches = this.reading;
             this.reading = null;
-            if (this.inQuietReport) {
-                this.inQuietReport = false;
-                if (/^ok\b/.test(line) && this.quietOks > 0) {
-                    this.quietOks--;
-                    return false;
-                }
-            }
+            this.pollPending = false;
         }
-        if (this.inQuietReport) return false;
         const pos = parsePosition(line);
         if (pos) {
             this.pos = pos;
             this.posKnown = true;
         }
+        // M211: "  Min:  X0.00 Y0.00 Z0.00   Max:  X220.00 Y220.00 Z250.00" (Marlin 2.1),
+        // "echo:Soft endstops: On  Min: ... Max: ..." (older)
+        const soft = /Max:\s*X\s*(-?[\d.]+)\s+Y\s*(-?[\d.]+)\s+Z\s*(-?[\d.]+)/.exec(line);
+        if (soft) this.machine.buildSize = { x: Number(soft[1]), y: Number(soft[2]), z: Number(soft[3]) };
         // M302: "Cold extrudes are disabled (min temp 170C)"; "enabled": no limit
         const cold = /Cold extrudes are (en|dis)abled \(min temp (\d+)C\)/.exec(line);
         if (cold) this.machine.extrudeMinTemp = cold[1] === "en" ? 0 : Number(cold[2]);
-        const q = this.quietLines.findIndex((re) => re.test(line));
-        if (q >= 0) {
-            this.quietLines.splice(q, 1);
-            return false;
-        }
         const ok = /^ok\b/.test(line);
-        if (ok && this.quietOks > 0) {
-            this.quietOks--;
-            return false;
-        }
         // A report the printer sent on its own (M155): read, not logged.
         if (temps && !ok && line.includes("/")) {
             this.autoReport = true;
@@ -528,15 +509,7 @@ export class Printer {
      * it reports where the move ended (soft endstops included).
      */
     queryPosition() {
-        this.query("M114", /^X:/);
-    }
-
-    /** Sends a query of the screen's own; its answer line (answer) and ok stay out of the log. */
-    private query(cmd: string, answer: RegExp) {
-        if (link.send(cmd)) {
-            this.quietLines.push(answer);
-            this.quietOks++;
-        }
+        this.sendQuiet("M114");
     }
 
     home(axes: "" | "XY" | "Z" = "") {
@@ -557,21 +530,35 @@ export class Printer {
     }
 
     /**
+     * Leveling: lift, move over (x, y), lower to Z0, in absolute mode. Then
+     * waits for the moves to finish (M400) and reads the position back (M114),
+     * both quietly: pos reaching (x, y, 0) means the nozzle is there.
+     */
+    moveToPoint(x: number, y: number) {
+        this.send("G90");
+        this.send("G1 Z5 F600");
+        this.send(`G1 X${x} Y${y} F3000`);
+        this.send("G1 Z0 F600");
+        this.sendQuiet("M400");
+        this.queryPosition();
+    }
+
+    /** Whether the last reported position is (x, y, z). */
+    isAt(x: number, y: number, z: number): boolean {
+        const p = this.pos;
+        return this.posKnown && Math.abs(p.x - x) < 0.05 && Math.abs(p.y - y) < 0.05 && Math.abs(p.z - z) < 0.05;
+    }
+
+    /**
      * Ask for the switch states (M119), quietly: the report updates switches
      * and stays out of the console. Skipped while the last poll is unanswered,
      * so a slow printer does not pile up requests.
      */
     pollEndstops() {
         // A report more than 5 s late will not come (its ok was taken for another): poll again.
-        const waiting = this.quietReports > 0 || this.inQuietReport;
-        if (waiting && Date.now() - this.lastPollAt < 5000) return;
-        this.quietReports = 0;
-        this.inQuietReport = false;
+        if (this.pollPending && Date.now() - this.lastPollAt < 5000) return;
         this.lastPollAt = Date.now();
-        if (link.send("M119")) {
-            this.quietReports++;
-            this.quietOks++;
-        }
+        this.pollPending = this.sendQuiet("M119");
     }
 
     // -------------------------------------------------------------- filament
@@ -745,7 +732,7 @@ export class Printer {
         if (this.attached && link.state === "online") {
             this.onlineSeconds++;
             const due = this.onlineSeconds > TEMP_INTERVAL + 1 && this.onlineSeconds % TEMP_INTERVAL === 0;
-            if (due && !this.autoReport && this.quietOks === 0) this.sendQuiet("M105");
+            if (due && !this.autoReport && link.idle) this.sendQuiet("M105");
         }
         if (this.tempsKnown) {
             (Object.keys(this.heaters) as HeaterId[]).forEach((id) => {

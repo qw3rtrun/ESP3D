@@ -110,7 +110,27 @@ const SETUP_ANSWERS: Record<string, string> = {
     M302: "echo:Cold extrudes are disabled (min temp 170C)\nok\n",
     M114: "X:0.00 Y:0.00 Z:0.00 E:0.00 Count X:0 Y:0 Z:0\nok\n",
     M119: "Reporting endstop status\nx_min: open\ny_min: open\nz_min: open\nok\n",
+    M211: "  M211 S1 ; ON\n  Min:  X0.00 Y0.00 Z0.00   Max:  X220.00 Y220.00 Z250.00\nok\n",
 };
+
+/**
+ * A page opened before the printer connects: connect, answer the screen's own
+ * queries (M155, M302, M211) as Marlin would, and stop at the first command
+ * the page itself sends (it opens once the printer is online). Returns the
+ * socket with that command and the rest unanswered in ws.sent.
+ */
+export async function connectBehindPage(): Promise<FakeSocket> {
+    link.start();
+    await flush();
+    const ws = FakeSocket.last();
+    act(() => ws.receive("Welcome to ESP3D V3.0.0.\n"));
+    for (const own of ["M155 S2", "M302", "M211"]) {
+        if (ws.sent[0]?.trim() !== own) throw new Error(`expected ${own}, got ${ws.sent[0]}`);
+        ws.sent.shift();
+        act(() => ws.receive(SETUP_ANSWERS[own] ?? "ok\n"));
+    }
+    return ws;
+}
 
 /** Answer everything sent so far as Marlin would, then forget it. */
 export function answerSetup(ws = FakeSocket.last()) {

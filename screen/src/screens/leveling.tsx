@@ -13,23 +13,27 @@ const POINTS: Array<[x: number, y: number, name: string]> = [
     [50, 50, "centre"],
 ];
 
+/** Printer coordinates of a point on the bed the printer reports (M211). */
+function target(n: number): [number, number] {
+    const b = printer.machine.buildSize;
+    const [x, y] = POINTS[n];
+    return [Math.round((x / 100) * b.x), Math.round(((100 - y) / 100) * b.y)];
+}
+
 export function LevelingScreen({ params }: ScreenProps) {
     const back = backOf(params, "tools");
     const [i, setI] = useState(0);
     const [done, setDone] = useState<number[]>([]);
     const homed = useRef(false);
 
-    /** G28 once, then for each point: G1 Z5 -> G1 X Y -> G1 Z0. */
+    /** G28 once, then for each point: G90, G1 Z5 -> G1 X Y -> G1 Z0, and wait until it is there. */
     const moveTo = (n: number) => {
         if (!homed.current) {
-            printer.home();
+            printer.send("G28");
             homed.current = true;
         }
-        const b = printer.machine.buildSize;
-        const [x, y] = POINTS[n];
-        printer.send("G1 Z5 F600");
-        printer.send(`G1 X${Math.round((x / 100) * b.x)} Y${Math.round(((100 - y) / 100) * b.y)} F3000`);
-        printer.send("G1 Z0 F600");
+        const [x, y] = target(n);
+        printer.moveToPoint(x, y);
     };
 
     useEffect(() => moveTo(0), []);
@@ -40,6 +44,8 @@ export function LevelingScreen({ params }: ScreenProps) {
         moveTo(n);
     };
     const last = i === POINTS.length - 1;
+    const [tx, ty] = target(i);
+    const arrived = printer.isAt(tx, ty, 0);
 
     return (
         <div class="screen">
@@ -95,13 +101,19 @@ export function LevelingScreen({ params }: ScreenProps) {
                 </div>
             </div>
 
-            <div class="tip" style="font-size:14px">
-                <span class="chip-icon" style="background:var(--orange-tint-2);color:var(--orange)">
+            <div class="tip" style="font-size:14px" role="note" aria-live="polite" aria-label="Leveling step">
+                <span class="chip-icon" style={`background:var(--orange-tint-2);color:var(--orange)${arrived ? "" : ";opacity:.5"}`}>
                     <Icon name="note" size={18} />
                 </span>
-                <span>
-                    Slide a sheet of paper under the nozzle. Turn the knob under <strong>the {POINTS[i][2]}</strong> until the paper drags slightly.
-                </span>
+                {arrived ? (
+                    <span>
+                        Slide a sheet of paper under the nozzle. Turn the knob under <strong>the {POINTS[i][2]}</strong> until the paper drags slightly.
+                    </span>
+                ) : (
+                    <span style="color:var(--muted)">
+                        Moving to <strong>the {POINTS[i][2]}</strong>… wait until the nozzle stops.
+                    </span>
+                )}
             </div>
 
             <div style="display:flex;gap:8px">

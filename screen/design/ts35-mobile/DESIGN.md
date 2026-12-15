@@ -295,7 +295,8 @@ All values are example data unless they are marked as coming from TS35.
 - Bed square (flexible, 1:1): dashed inset outline; points back-left, back-right, front-right, front-left, centre. Current = 64 px orange with a halo, done = green ✓, pending = outlined grey. "Front" tag on the bottom edge.
 - Instruction card: "Slide a sheet of paper under the nozzle. Turn the knob under **the back-right corner** until the paper drags slightly."
 - Buttons: Previous + Next point (the last one reads "Finish").
-- Each point: `G28` once, then `G1 Z5` → `G1 X Y` → `G1 Z0`.
+- Each point: `G28` once, then `G90`, `G1 Z5` → `G1 X Y` → `G1 Z0`, then quietly `M400` (wait for the moves) and `M114`. Until the printer reports the nozzle at the point, the instruction card is greyed: "Moving to **the back-right corner**… wait until the nozzle stops."
+- Point positions: 14 % in from each edge of the bed the printer reports with `M211` (soft endstop maxima, asked for quietly on every connect; 220×220 until then). Settings › Build size shows the same values.
 
 ### Endstops
 - Header pill: green "Live · 1 s" (poll `M119` every second), shown once the first report came.

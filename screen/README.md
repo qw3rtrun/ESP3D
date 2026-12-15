@@ -15,7 +15,8 @@ Motion (the position from `M114` after every move), Preheat (real
 readings in the chart, the nozzle count from the reports) and Filament (the
 cold-extrusion limit from `M302`, the printer's refusals as toasts) and
 Endstops (the fitted switches and runout sensors from `M119`, polled every
-second). Temperatures, position and
+second) and Leveling (points on the bed size from `M211`, the instruction shown
+once `M400` + `M114` report the nozzle there). Temperatures, position and
 switches are real on every page; print progress is still simulated in
 `src/core/printer.ts` until its pages are wired.
 
@@ -56,6 +57,14 @@ reports), `M114`, `M115`, `M119`, fan, speed and flow, `M500/M501/M503`; other
 commands get Marlin's `Unknown command`. G-code sent to `/command` reaches it too.
 `ESP3D_PORT` and `ESP3D_STREAM_PORT` move the simulator off 8090 / 8282.
 
+**Real Marlin.** `npm run dev:marlin` puts a real Marlin behind the printer
+socket instead of the emulator: Marlin's own simulator (`MarlinSimulator`, its
+serial port on TCP 127.0.0.1:8099), forwarded line by line like the board's
+serial port (`config/marlin-tcp.js`). Any other address:
+`node config/server.js --marlin=<host:port>` (or `ESP3D_MARLIN=<host:port>`),
+for example a serial-to-TCP bridge to a printer. The simulator reconnects if
+Marlin restarts.
+
 The flash filesystem is the folder `server/flash` (1.38 MB, created with sample
 files on first start, ignored by git; delete it to start over). Run with
 `ESP3D_AUTH=off` to simulate a firmware without `AUTHENTICATION_FEATURE`.
@@ -66,6 +75,7 @@ and a fake WebSocket (`FakeSocket`) for the printer link.
 ```sh
 npm install
 npm run dev        # Vite dev server on http://localhost:8088 + ESP3D simulator on :8090 (printer socket :8282)
+npm run dev:marlin # the same, with the printer socket forwarded to MarlinSimulator on TCP :8099
 npm run front      # the Vite dev server alone (ESP screens then get no answers)
 npm run server     # the ESP3D simulator alone (config/server.js)
 npm run typecheck  # tsc --noEmit

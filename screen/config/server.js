@@ -6,6 +6,7 @@ const fs = require("fs");
 const path = require("path");
 const { WebSocketServer } = require("ws");
 const { Marlin } = require("./marlin");
+const { MarlinTcp } = require("./marlin-tcp");
 
 /*
  * ESP3D simulator for development (npm run server / npm run dev), on :8090.
@@ -20,8 +21,10 @@ const { Marlin } = require("./marlin");
  *                                   other G-code is "forwarded" to the printer
  * and serves the flash files at their path, like the board does.
  *
- * The printer is a Marlin emulator (config/marlin.js) behind the data
- * WebSocket on :8282, in plain text like websocket_server.cpp with no
+ * The printer is a Marlin emulator (config/marlin.js), or with
+ * --marlin=<host:port> (or ESP3D_MARLIN) a real Marlin on TCP (config/marlin-tcp.js), such
+ * as Marlin's own simulator (MarlinSimulator, serial port on TCP 8099). It is
+ * behind the data WebSocket on :8282, in plain text like websocket_server.cpp with no
  * subprotocol: one client at a time, a welcome line, [ESP500] pwd=<password>
  * to log in, G-code lines in, the printer's lines out.
  *
@@ -356,7 +359,9 @@ app.use(express.static(FLASH, { index: false }));
 
 // ------------------------------------------------- printer and data socket
 
-const marlin = new Marlin();
+// The printer: a real Marlin on TCP (--marlin=host:port, or ESP3D_MARLIN), else the emulator.
+const MARLIN_TCP = (process.argv.find((a) => a.startsWith("--marlin=")) || "").slice("--marlin=".length) || process.env.ESP3D_MARLIN;
+const marlin = MARLIN_TCP ? new MarlinTcp(MARLIN_TCP, (msg) => log("marlin", chalk.cyan, msg)) : new Marlin();
 let streamClient = null; // { ws, level }
 
 /** Answers to the socket's client; only it ever talks on the socket. */
@@ -429,4 +434,10 @@ stream.on("connection", (ws) => {
 });
 
 seedFlash();
-app.listen(port, () => log("express", chalk.green, `ESP3D simulator on port ${port}, printer socket on ${STREAM_PORT}, authentication ${AUTH ? "on (admin/admin, user/user)" : "off"}`));
+app.listen(port, () =>
+    log(
+        "express",
+        chalk.green,
+        `ESP3D simulator on port ${port}, printer socket on ${STREAM_PORT} (${MARLIN_TCP ? "Marlin at " + MARLIN_TCP : "Marlin emulator"}), authentication ${AUTH ? "on (admin/admin, user/user)" : "off"}`
+    )
+);

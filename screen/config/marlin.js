@@ -226,7 +226,8 @@ class Marlin extends EventEmitter {
                 this.homed = false;
                 return null;
             case "M211":
-                this.say(`echo:Soft endstops: On  Min:  X0.00 Y0.00 Z0.00   Max:  X${fmt(BUILD.x)} Y${fmt(BUILD.y)} Z${fmt(BUILD.z)}`);
+                // as Marlin 2.1 prints it
+                this.say("  M211 S1 ; ON", `  Min:  X0.00 Y0.00 Z0.00   Max:  X${fmt(BUILD.x)} Y${fmt(BUILD.y)} Z${fmt(BUILD.z)}`);
                 return null;
             case "M302":
                 this.say("echo:Cold extrudes are disabled (min temp 170C)");

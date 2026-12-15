@@ -181,6 +181,36 @@ describe("sending", () => {
         expect(ws.sent).toEqual(["G28\n", "M114\n"]);
     });
 
+    it("tags the lines up to a quiet command's ok as quiet", async () => {
+        const ws = await connectPrinter();
+        const got: Array<[string, boolean]> = [];
+        link.onLine((l, q) => got.push([l, q]));
+        link.send("M211", true);
+        link.send("M114");
+        ws.receive("  M211 S1 ; ON\n  Min:  X0.00 Y0.00 Z0.00   Max:  X200.00 Y200.00 Z200.00\nok P15 B3\n");
+        ws.receive("X:0.00 Y:0.00 Z:0.00 E:0.00\nok\n");
+        expect(got).toEqual([
+            ["  M211 S1 ; ON", true],
+            ["  Min:  X0.00 Y0.00 Z0.00   Max:  X200.00 Y200.00 Z200.00", true],
+            ["ok P15 B3", true],
+            ["X:0.00 Y:0.00 Z:0.00 E:0.00", false],
+            ["ok", false],
+        ]);
+        expect(link.idle).toBe(true);
+    });
+
+    it("keeps waiting while the printer says it is busy", async () => {
+        const ws = await connectPrinter();
+        link.send("G28");
+        link.send("M114");
+        vi.advanceTimersByTime(OK_TIMEOUT - 500);
+        ws.receive("echo:busy: processing\n");
+        vi.advanceTimersByTime(OK_TIMEOUT - 500);
+        expect(ws.sent).toEqual(["G28\n"]); // the wait started over at "busy"
+        vi.advanceTimersByTime(500);
+        expect(ws.sent).toEqual(["G28\n", "M114\n"]);
+    });
+
     it("sends the next command when no ok comes in time", async () => {
         const ws = await connectPrinter();
         link.send("G4 S10");

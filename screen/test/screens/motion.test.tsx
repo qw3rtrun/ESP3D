@@ -2,8 +2,7 @@
 import { fireEvent, screen } from "@testing-library/preact";
 import { describe, expect, it } from "vitest";
 import { FakeSocket } from "../mocks";
-import { link } from "../../src/core/link";
-import { button, byLabel, connectPrinter, flush, printer, printerSays, renderApp, spySend, update } from "../helpers";
+import { button, byLabel, connectBehindPage, connectPrinter, printer, printerSays, renderApp, spySend, update } from "../helpers";
 
 const radio = (name: string) => screen.getByRole("radio", { name });
 const positions = () => [...document.querySelectorAll(".card .mono")].map((e) => e.textContent);
@@ -15,14 +14,9 @@ describe("Motion", () => {
      */
     async function openMotion(x = 0, y = 120.5, z = 10) {
         renderApp("motion", { offline: true });
-        link.start();
-        await flush();
-        const ws = FakeSocket.last();
-        printerSays("Welcome to ESP3D V3.0.0.");
+        const ws = await connectBehindPage();
         expect(positions()).toEqual(["--", "--", "--"]);
-        printerSays("ok"); // M155
-        printerSays("echo:Cold extrudes are disabled (min temp 170C)", "ok"); // M302
-        expect(ws.sent).toEqual(["M155 S2\n", "M302\n", "M114\n"]);
+        expect(ws.sent).toEqual(["M114\n"]);
         printerSays(at(x, y, z), "ok");
         ws.sent.length = 0;
         return ws;

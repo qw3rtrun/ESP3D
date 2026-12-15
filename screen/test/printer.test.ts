@@ -394,9 +394,15 @@ describe("filament", () => {
         ws.receive("echo:Cold extrudes are disabled (min temp 185C)\nok\n");
         expect(p.machine.extrudeMinTemp).toBe(185);
         expect(p.log).toEqual([]);
-        printerSays("echo:Cold extrudes are enabled (min temp 170C)"); // after M302 P1 in the console
+        // M211 (Marlin 2.1 format): read, not logged
+        printerSays("  M211 S1 ; ON", "  Min:  X0.00 Y0.00 Z0.00   Max:  X200.00 Y210.00 Z180.00", "ok P15 B3");
+        expect(p.machine.buildSize).toEqual({ x: 200, y: 210, z: 180 });
+        expect(p.log).toEqual([]);
+        // the same query typed in the console is logged
+        p.send("M302 P1");
+        printerSays("echo:Cold extrudes are enabled (min temp 170C)", "ok P15 B3");
         expect(p.machine.extrudeMinTemp).toBe(0);
-        expect(p.log.map((l) => l.text)).toEqual(["echo:Cold extrudes are enabled (min temp 170C)"]);
+        expect(p.log.map((l) => l.text)).toEqual([">>> M302 P1", "echo:Cold extrudes are enabled (min temp 170C)", "ok P15 B3"]);
         off();
     });
 

@@ -1,9 +1,7 @@
 /* Tools, Leveling, Endstops, Console, Settings, About. */
 import { act, fireEvent, screen } from "@testing-library/preact";
-import { link } from "../../src/core/link";
-import { FakeSocket } from "../mocks";
 import { describe, expect, it, vi } from "vitest";
-import { button, byLabel, connectPrinter, flush, h1, nav, printer, printerSays, renderApp, route, settle, spySend, tick } from "../helpers";
+import { button, byLabel, connectBehindPage, connectPrinter, flush, h1, nav, printer, printerSays, renderApp, route, settle, spySend, tick } from "../helpers";
 
 const toastText = () => screen.getByRole("status").textContent;
 const confirmSheet = () => fireEvent.click(document.querySelector(".sheet .btn-red, .sheet .btn-green")!);
@@ -39,19 +37,49 @@ describe("Tools", () => {
 describe("Leveling", () => {
     const point = (n: number) => document.querySelectorAll(".bed button")[n - 1];
 
+    const step = () => screen.getByRole("note", { name: "Leveling step" }).textContent;
+
     it("homes once and moves to the first point when opened", () => {
         const sent = spySend();
         renderApp("leveling");
-        expect(sent()).toEqual(["G28", "G1 Z5 F600", "G1 X31 Y189 F3000", "G1 Z0 F600"]);
+        expect(sent()).toEqual(["G28", "G90", "G1 Z5 F600", "G1 X31 Y189 F3000", "G1 Z0 F600"]);
         expect(screen.getByText("the back-left corner")).toBeTruthy();
         expect((button("Previous") as HTMLButtonElement).disabled).toBe(true);
+    });
+
+    it("says it is moving until the printer reports the nozzle at the point", async () => {
+        renderApp("leveling", { offline: true });
+        const ws = await connectBehindPage();
+        expect(ws.sent).toEqual(["G28\n"]); // then the moves, one at a time
+        expect(step()).toContain("Moving to the back-left corner");
+        const answer = (cmd: string) => (cmd === "M114" ? ["X:31.00 Y:189.00 Z:0.00 E:0.00 Count X:0 Y:0 Z:0", "ok"] : ["ok"]);
+        const done: string[] = [];
+        for (let n = 0; n < 10 && ws.sent.length; n++) {
+            const cmd = ws.sent.shift()!.trim();
+            done.push(cmd);
+            if (cmd === "M114") expect(step()).toContain("Moving"); // still moving until M114 answers
+            printerSays(...answer(cmd));
+        }
+        expect(done).toEqual(["G28", "G90", "G1 Z5 F600", "G1 X31 Y189 F3000", "G1 Z0 F600", "M400", "M114"]);
+        expect(step()).toContain("Slide a sheet of paper");
+        expect(printer.log.map((l) => l.text)).not.toContain("X:31.00 Y:189.00 Z:0.00 E:0.00 Count X:0 Y:0 Z:0"); // M400 / M114 are quiet
+    });
+
+    it("places the points on the bed the printer reports (M211)", async () => {
+        renderApp("leveling");
+        await connectPrinter();
+        printerSays("echo:Soft endstops: On  Min:  X0.00 Y0.00 Z0.00   Max:  X300.00 Y300.00 Z400.00");
+        expect(printer.machine.buildSize).toEqual({ x: 300, y: 300, z: 400 });
+        const sent = spySend();
+        fireEvent.click(button("Next point"));
+        expect(sent()).toContain("G1 X258 Y258 F3000");
     });
 
     it("walks through the points, marking visited ones done", () => {
         renderApp("leveling");
         const sent = spySend();
         fireEvent.click(button("Next point"));
-        expect(sent()).toEqual(["G1 Z5 F600", "G1 X189 Y189 F3000", "G1 Z0 F600"]); // no second G28
+        expect(sent()).toEqual(["G90", "G1 Z5 F600", "G1 X189 Y189 F3000", "G1 Z0 F600"]); // no second G28
         expect(screen.getByText("the back-right corner")).toBeTruthy();
         expect(point(1).textContent).toBe("✓");
         expect(point(2).textContent).toBe("2");
@@ -86,15 +114,10 @@ describe("Endstops", () => {
 
     it("asks the printer and shows what it reports; switches it does not report are not fitted", async () => {
         renderApp("endstops", { offline: true });
-        link.start();
-        await flush();
-        const ws = FakeSocket.last();
-        printerSays("Welcome to ESP3D V3.0.0.");
+        const ws = await connectBehindPage();
         expect(states()).toEqual(["…", "…", "…", "…", "…", "…", "…"]);
         expect(screen.queryByText("Live · 1 s")).toBeNull();
-        printerSays("ok"); // M155
-        printerSays("echo:Cold extrudes are disabled (min temp 170C)", "ok"); // M302
-        expect(ws.sent).toEqual(["M155 S2\n", "M302\n", "M119\n"]); // polled as soon as the page opens
+        expect(ws.sent).toEqual(["M119\n"]); // polled as soon as the page opens
         report(["x_min: TRIGGERED", "y_min: open", "z_min: open", "filament1: open", "filament2: open"]);
         expect(states()).toEqual(["Triggered", "Not fitted", "Open", "Not fitted", "Open", "Not fitted", "Open", "Open"]);
         expect(screen.getByText("Live · 1 s")).toBeTruthy();
