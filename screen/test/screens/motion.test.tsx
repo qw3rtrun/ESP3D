@@ -21,7 +21,8 @@ describe("Motion", () => {
         printerSays("Welcome to ESP3D V3.0.0.");
         expect(positions()).toEqual(["--", "--", "--"]);
         printerSays("ok"); // M155
-        expect(ws.sent).toEqual(["M155 S2\n", "M114\n"]);
+        printerSays("echo:Cold extrudes are disabled (min temp 170C)", "ok"); // M302
+        expect(ws.sent).toEqual(["M155 S2\n", "M302\n", "M114\n"]);
         printerSays(at(x, y, z), "ok");
         ws.sent.length = 0;
         return ws;
@@ -95,13 +96,20 @@ describe("Motion", () => {
 describe("Filament", () => {
     const btn = (name: RegExp | string) => button(name) as HTMLButtonElement;
 
-    it("is locked while the nozzle is cold, with a Heat shortcut", () => {
+    it("waits for the printer's temperature", () => {
         renderApp("filament");
-        expect(screen.getByText("Nozzle is cold — heat it to at least 180° to extrude")).toBeTruthy();
+        expect(screen.getByText("Waiting for the printer's temperature")).toBeTruthy();
+        expect(btn("Extrude").disabled).toBe(true);
+    });
+
+    it("is locked while the nozzle is cold, with a Heat shortcut", () => {
+        printer.tempsKnown = true;
+        renderApp("filament");
+        expect(screen.getByText("Nozzle is cold — heat it to at least 170° to extrude")).toBeTruthy();
         for (const b of [/^Load/, /^Unload/, "Retract", "Extrude"]) expect(btn(b).disabled).toBe(true);
         fireEvent.click(button("Heat to 200°"));
         expect(printer.heaters.e0.target).toBe(200);
-        expect(screen.getByText("Heating — extrusion unlocks at 180°")).toBeTruthy();
+        expect(screen.getByText("Heating — extrusion unlocks at 170°")).toBeTruthy();
         expect(screen.queryByRole("button", { name: "Heat to 200°" })).toBeNull();
     });
 
@@ -114,12 +122,21 @@ describe("Filament", () => {
         expect(btn(/^Load/).disabled).toBe(false);
     });
 
+    it("says when cold extrusion is allowed", () => {
+        printer.tempsKnown = true;
+        printer.machine.extrudeMinTemp = 0;
+        renderApp("filament");
+        expect(screen.getByText("Cold extrusion is allowed (M302 P1): take care")).toBeTruthy();
+        expect(btn("Extrude").disabled).toBe(false);
+    });
+
     it("loads, unloads and extrudes with the chosen length and speed", () => {
+        printer.tempsKnown = true;
         printer.heaters.e0 = { current: 200, target: 200 };
         renderApp("filament");
         const sent = spySend();
         fireEvent.click(button(/^Load/));
-        expect(screen.getByRole("status").textContent).toBe("Loading 100 mm");
+        expect(screen.getByRole("status").textContent).toBe("Loading filament");
         fireEvent.click(button(/^Unload/));
         fireEvent.click(radio("50 mm"));
         fireEvent.click(radio("Fast"));
@@ -127,11 +144,23 @@ describe("Filament", () => {
         fireEvent.click(radio("5 mm"));
         fireEvent.click(radio("Slow"));
         fireEvent.click(button("Retract"));
-        expect(sent()).toEqual(["M701 T0", "M702 T0", "T0", "M83", "G1 E50 F600", "T0", "M83", "G1 E-5 F60"]);
+        expect(sent()).toEqual(["M701 T0", "M702 T0", "T0", "M83", "G1 E50 F600", "M82", "T0", "M83", "G1 E-5 F60", "M82"]);
         expect(screen.getByText("45 mm")).toBeTruthy();
     });
 
+    it("says when the printer refuses", async () => {
+        printer.tempsKnown = true;
+        printer.heaters.e0 = { current: 200, target: 200 };
+        renderApp("filament");
+        await connectPrinter();
+        printerSays('echo:Unknown command: "M701 T0"');
+        expect(screen.getByRole("status").textContent).toBe("This firmware has no load / unload (M701/M702): use Extrude and Retract");
+        printerSays("echo: cold extrusion prevented");
+        expect(screen.getByRole("status").textContent).toBe("The printer refused: nozzle too cold");
+    });
+
     it("E2 controls the second extruder", () => {
+        printer.tempsKnown = true;
         printer.heaters.e1 = { current: 210, target: 210 };
         renderApp("filament");
         fireEvent.click(radio("E2"));

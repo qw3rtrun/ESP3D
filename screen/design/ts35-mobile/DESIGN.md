@@ -183,10 +183,10 @@ All values are example data unless they are marked as coming from TS35.
 
 ### Filament
 - Header: E1/E2 extruder control.
-- Temperature card: "Nozzle 1 198° / 200°", progress bar, status text: green "Hot enough to extrude" or orange "Heating — extrusion unlocks at 180°". Use the firmware's `EXTRUDE_MINTEMP`.
-- Two large buttons (flexible): **Load** (solid blue, feeds 100 mm) and **Unload** (retracts 100 mm): `M701` / `M702`, or `G1 E±100` relative.
-- Manual extrude card: length 1/5/10/50 mm; speed Slow/Normal/Fast (TS35: Low/Medium/High); Retract / Extrude buttons; running "Extruded this session" counter.
-- Disable Load, Unload and Extrude while the nozzle is below the minimum temperature.
+- Temperature card: "Nozzle 1 198° / 200°", progress bar, status text: green "Hot enough to extrude", orange "Heating — extrusion unlocks at 170°", grey "Nozzle is cold — heat it to at least 170° to extrude" (with **Heat to 200°**), grey "Waiting for the printer's temperature" before the first reading, orange "Cold extrusion is allowed (M302 P1): take care". The limit is the firmware's `EXTRUDE_MINTEMP`, read quietly with `M302` on every connect (170°, Marlin's default, until then).
+- Two large buttons (flexible): **Load** (solid blue, "Feeds filament into the nozzle") and **Unload** ("Pulls it out of the hotend"): `M701` / `M702`, lengths and speeds from the firmware (`FILAMENT_LOAD_UNLOAD_GCODES`). A firmware without them answers `Unknown command`: toast "This firmware has no load / unload (M701/M702): use Extrude and Retract".
+- Manual extrude card: length 1/5/10/50 mm; speed Slow/Normal/Fast (TS35: Low/Medium/High); Retract / Extrude buttons (`T0`/`T1` on two-nozzle printers only, `M83`, `G1 E±len F…`, `M82` back to absolute E); running "Extruded this session" counter. "cold extrusion prevented" from the printer: toast "The printer refused: nozzle too cold".
+- Disable Load, Unload and Extrude while the nozzle is below the minimum temperature or its temperature is not known yet.
 
 ### ESP3D settings
 - Replaces the Wi-Fi tile on Home ("ESP3D", "Wi-Fi, files, update"). Settings of the ESP3D board that serves the page, and the home of what the `embedded` fallback page does.

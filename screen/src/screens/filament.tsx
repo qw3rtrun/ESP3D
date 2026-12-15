@@ -1,6 +1,7 @@
-import { useState } from "preact/hooks";
+import { useEffect, useState } from "preact/hooks";
 import { toast } from "../core/app";
 import { Icon } from "../core/icons";
+import { link } from "../core/link";
 import { printer } from "../core/printer";
 import { Header, ProgressBar, Seg } from "../core/ui";
 
@@ -9,7 +10,12 @@ type Ext = "e0" | "e1";
 const LENGTHS = [1, 5, 10, 50];
 /** mm/min for each speed (TS35 Low / Medium / High) */
 const SPEEDS: Record<string, number> = { Slow: 60, Normal: 180, Fast: 600 };
-const LOAD = 100;
+
+/** What the printer may answer to this page's commands, and what to tell the user. */
+const REFUSALS: Array<[RegExp, string]> = [
+    [/cold extrusion prevented/i, "The printer refused: nozzle too cold"],
+    [/Unknown command:\s*"?M70[12]/, "This firmware has no load / unload (M701/M702): use Extrude and Retract"],
+];
 
 export function FilamentScreen() {
     const [picked, setE] = useState<Ext>("e0");
@@ -18,15 +24,27 @@ export function FilamentScreen() {
     const [speed, setSpeed] = useState("Normal");
 
     const h = printer.heaters[e];
+    useEffect(
+        () =>
+            link.onLine((line) => {
+                const r = REFUSALS.find(([re]) => re.test(line));
+                if (r) toast(r[1]);
+            }),
+        []
+    );
     const minT = printer.machine.extrudeMinTemp;
     const ready = printer.canExtrude(e);
     const heating = h.target >= minT;
-    const goal = h.target > 0 ? h.target : minT;
-    const [noteColor, note] = ready
-        ? ["var(--green)", "Hot enough to extrude"]
-        : heating
-          ? ["var(--orange)", `Heating — extrusion unlocks at ${minT}°`]
-          : ["var(--muted)", `Nozzle is cold — heat it to at least ${minT}° to extrude`];
+    const goal = h.target > 0 ? h.target : Math.max(minT, 1);
+    const [noteColor, note] = !printer.tempsKnown
+        ? ["var(--muted)", "Waiting for the printer's temperature"]
+        : minT === 0
+          ? ["var(--orange)", "Cold extrusion is allowed (M302 P1): take care"]
+          : ready
+            ? ["var(--green)", "Hot enough to extrude"]
+            : heating
+              ? ["var(--orange)", `Heating — extrusion unlocks at ${minT}°`]
+              : ["var(--muted)", `Nozzle is cold — heat it to at least ${minT}° to extrude`];
 
     return (
         <div class="screen">
@@ -47,7 +65,7 @@ export function FilamentScreen() {
                 <div style="display:flex;align-items:baseline;justify-content:space-between;gap:8px">
                     <span style="font-size:14px;font-weight:600">Nozzle{printer.extruders === 2 ? (e === "e0" ? " 1" : " 2") : ""}</span>
                     <span class="mono" style="font-size:20px;color:var(--orange)">
-                        {Math.round(h.current)}° <span style="color:var(--muted);font-size:14px">/ {h.target > 0 ? h.target + "°" : "off"}</span>
+                        {printer.tempsKnown ? Math.round(h.current) : "--"}° <span style="color:var(--muted);font-size:14px">/ {h.target > 0 ? h.target + "°" : "off"}</span>
                     </span>
                 </div>
                 <ProgressBar pct={Math.round((h.current / goal) * 100)} color="var(--orange)" />
@@ -71,7 +89,7 @@ export function FilamentScreen() {
                     disabled={!ready}
                     onClick={() => {
                         printer.loadFilament(e);
-                        toast(`Loading ${LOAD} mm`);
+                        toast("Loading filament");
                     }}
                 >
                     <span class="big-icon" style="background:var(--on-blue);color:var(--blue)">
@@ -80,7 +98,7 @@ export function FilamentScreen() {
                     <span class="col" style="gap:4px">
                         <span style="font-size:20px;font-weight:700">Load</span>
                         <span class="opt" style="font-size:13px;font-weight:500">
-                            Feeds {LOAD} mm into the nozzle
+                            Feeds filament into the nozzle
                         </span>
                     </span>
                 </button>
@@ -89,7 +107,7 @@ export function FilamentScreen() {
                     disabled={!ready}
                     onClick={() => {
                         printer.unloadFilament(e);
-                        toast(`Unloading ${LOAD} mm`);
+                        toast("Unloading filament");
                     }}
                 >
                     <span class="big-icon" style="background:var(--blue-tint-2);color:var(--blue)">
@@ -98,7 +116,7 @@ export function FilamentScreen() {
                     <span class="col" style="gap:4px">
                         <span style="font-size:20px;font-weight:700">Unload</span>
                         <span class="opt" style="font-size:13px;color:var(--muted);font-weight:500">
-                            Retracts {LOAD} mm out of the hotend
+                            Pulls it out of the hotend
                         </span>
                     </span>
                 </button>

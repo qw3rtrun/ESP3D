@@ -337,18 +337,44 @@ describe("motion", () => {
 });
 
 describe("filament", () => {
-    it("allows extrusion only above EXTRUDE_MINTEMP", () => {
-        p.heaters.e1.current = 179;
+    it("allows extrusion only above the firmware's limit (170° until M302 says), with a known temperature", () => {
+        p.heaters.e1.current = 200;
+        expect(p.canExtrude("e1")).toBe(false); // no reading yet
+        p.tempsKnown = true;
+        p.heaters.e1.current = 169;
         expect(p.canExtrude("e1")).toBe(false);
-        p.heaters.e1.current = 180;
+        p.heaters.e1.current = 170;
         expect(p.canExtrude("e1")).toBe(true);
     });
 
-    it("extrudes and retracts with relative E moves and counts the session", () => {
+    it("reads the limit from M302, asked for quietly on connect", async () => {
+        const off = p.attachLink();
+        link.start();
+        await vi.advanceTimersByTimeAsync(0);
+        const ws = FakeSocket.last();
+        ws.receive("Welcome to ESP3D V3.0.0.\n");
+        ws.receive("ok\n"); // M155
+        expect(ws.sent).toEqual(["M155 S2\n", "M302\n"]);
+        ws.receive("echo:Cold extrudes are disabled (min temp 185C)\nok\n");
+        expect(p.machine.extrudeMinTemp).toBe(185);
+        expect(p.log).toEqual([]);
+        printerSays("echo:Cold extrudes are enabled (min temp 170C)"); // after M302 P1 in the console
+        expect(p.machine.extrudeMinTemp).toBe(0);
+        expect(p.log.map((l) => l.text)).toEqual(["echo:Cold extrudes are enabled (min temp 170C)"]);
+        off();
+    });
+
+    it("extrudes and retracts in relative E, then back to absolute, and counts the session", () => {
         p.extrude("e1", 10, 180);
         p.extrude("e1", -5, 180);
-        expect(sent()).toEqual(["T1", "M83", "G1 E10 F180", "T1", "M83", "G1 E-5 F180"]);
+        expect(sent()).toEqual(["T1", "M83", "G1 E10 F180", "M82", "T1", "M83", "G1 E-5 F180", "M82"]);
         expect(p.extrudedSession).toBe(5);
+    });
+
+    it("selects no nozzle on a single-nozzle printer", () => {
+        p.extruders = 1;
+        p.extrude("e0", 10, 180);
+        expect(sent()).toEqual(["M83", "G1 E10 F180", "M82"]);
     });
 
     it("loads and unloads with M701 / M702", () => {

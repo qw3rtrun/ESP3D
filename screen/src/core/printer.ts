@@ -214,8 +214,8 @@ export class Printer {
         serial: "123456",
         maker: "ShenZhen JiZhi Technology",
         updates: "github.com/miblooming",
-        /** EXTRUDE_MINTEMP of the firmware */
-        extrudeMinTemp: 180,
+        /** EXTRUDE_MINTEMP of the firmware: Marlin's default until M302 says (0: cold extrusion allowed) */
+        extrudeMinTemp: 170,
         buildSize: { x: 220, y: 220, z: 250 },
         kinematics: "Cartesian",
     };
@@ -238,8 +238,8 @@ export class Printer {
     pos = { x: 0, y: 0, z: 0 };
     /** A position came from the printer since the link went online. */
     posKnown = false;
-    /** M114 the screen sent itself whose position line is still due (not logged). */
-    private quietPositions = 0;
+    /** Answer lines still due for queries the screen sent itself (M114, M302): not logged. */
+    private quietLines: RegExp[] = [];
     rates = { speed: 100, flow: 100, fan: 100 };
     zOffset = 0;
     extrudedSession = 0;
@@ -365,8 +365,11 @@ export class Printer {
             this.tempsKnown = false;
             this.history = { e0: [], e1: [], bed: [] }; // a gap is not a flat line
             this.posKnown = false;
-            this.quietPositions = 0;
-            if (link.state === "online") this.sendQuiet(`M155 S${TEMP_INTERVAL}`);
+            this.quietLines = [];
+            if (link.state === "online") {
+                this.sendQuiet(`M155 S${TEMP_INTERVAL}`);
+                this.query("M302", /^(echo:)?\s*Cold extrudes are/); // the cold extrusion limit
+            }
             this.changed();
         });
         return () => {
@@ -404,10 +407,14 @@ export class Printer {
         if (pos) {
             this.pos = pos;
             this.posKnown = true;
-            if (this.quietPositions > 0) {
-                this.quietPositions--;
-                return false;
-            }
+        }
+        // M302: "Cold extrudes are disabled (min temp 170C)"; "enabled": no limit
+        const cold = /Cold extrudes are (en|dis)abled \(min temp (\d+)C\)/.exec(line);
+        if (cold) this.machine.extrudeMinTemp = cold[1] === "en" ? 0 : Number(cold[2]);
+        const q = this.quietLines.findIndex((re) => re.test(line));
+        if (q >= 0) {
+            this.quietLines.splice(q, 1);
+            return false;
         }
         const ok = /^ok\b/.test(line);
         if (ok && this.quietOks > 0) {
@@ -473,8 +480,13 @@ export class Printer {
      * it reports where the move ended (soft endstops included).
      */
     queryPosition() {
-        if (link.send("M114")) {
-            this.quietPositions++;
+        this.query("M114", /^X:/);
+    }
+
+    /** Sends a query of the screen's own; its answer line (answer) and ok stay out of the log. */
+    private query(cmd: string, answer: RegExp) {
+        if (link.send(cmd)) {
+            this.quietLines.push(answer);
             this.quietOks++;
         }
     }
@@ -516,17 +528,23 @@ export class Printer {
     // -------------------------------------------------------------- filament
 
     canExtrude(id: "e0" | "e1"): boolean {
-        return this.heaters[id].current >= this.machine.extrudeMinTemp;
+        return this.tempsKnown && this.heaters[id].current >= this.machine.extrudeMinTemp;
     }
 
+    /**
+     * Extrude (or retract, mm < 0) in relative E, then back to Marlin's
+     * default absolute E (M82). Selects the nozzle only on a two-nozzle printer.
+     */
     extrude(id: "e0" | "e1", mm: number, feed: number) {
-        this.send(`T${id === "e0" ? 0 : 1}`);
+        if (this.extruders === 2) this.send(`T${id === "e0" ? 0 : 1}`);
         this.send("M83");
         this.send(`G1 E${mm} F${feed}`);
+        this.send("M82");
         this.extrudedSession += mm;
         this.changed();
     }
 
+    /** M701 / M702: lengths and speeds from the firmware (needs FILAMENT_LOAD_UNLOAD_GCODES). */
     loadFilament(id: "e0" | "e1") {
         this.send(`M701 T${id === "e0" ? 0 : 1}`);
     }
