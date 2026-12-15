@@ -1,14 +1,15 @@
 /*
  * Vite build for the screen UI.
  *
- * `npm run front` serves src/ with hot reload on :8088 (firmware endpoints are
- * proxied to the mock backend, config/server.js, on :8090).
+ * `npm run front` serves src/ with hot reload on :8088. Every other request
+ * (/login, /files, /updatefw, the flash files, ...) goes to the ESP3D
+ * simulator, config/server.js, on :8090, as if the page came from the board.
  * `npm run pack` produces ONE file, dist/index.html.gz: JS and CSS are inlined
  * into index.html (vite-plugin-singlefile), the HTML is minified and then
  * compressed with zopfli (standard gzip, smaller than zlib -9). The plain
  * index.html is removed, like the webpack build of ../embedded does.
  */
-import { readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { minify } from "html-minifier-terser";
 import { defineConfig, Plugin } from "vite";
@@ -18,6 +19,14 @@ import zopfli from "@gfx/zopfli";
 
 const root = fileURLToPath(new URL("../src", import.meta.url));
 const outDir = fileURLToPath(new URL("../dist", import.meta.url));
+
+/** Requests Vite answers itself: the page, its modules and Vite's own URLs. */
+function isVite(url: string): boolean {
+    const p = decodeURIComponent(url.split("?")[0]);
+    if (p === "/" || p === "/index.html" || p.startsWith("/@") || p.startsWith("/node_modules/")) return true;
+    const file = root + p;
+    return existsSync(file) && statSync(file).isFile();
+}
 
 function gzipPage(): Plugin {
     return {
@@ -52,8 +61,13 @@ export default defineConfig({
     server: {
         port: 8088,
         open: true,
-        // Only the firmware endpoints go to the mock backend.
-        proxy: Object.fromEntries(["/command", "/files", "/sdfiles", "/upload"].map((p) => [p, "http://localhost:8090"])),
+        // Everything that is not Vite's goes to the ESP3D simulator.
+        proxy: {
+            "^/.+": {
+                target: "http://localhost:8090",
+                bypass: (req) => (isVite(req.url ?? "/") ? req.url : undefined),
+            },
+        },
     },
     build: {
         outDir,

@@ -1,6 +1,7 @@
 /* Firmware update: pick a .bin, confirm, progress, restart countdown, errors. */
 import { fireEvent, screen } from "@testing-library/preact";
 import { describe, expect, it, vi } from "vitest";
+import { AuthError } from "../../src/core/espauth";
 import { espFirmware } from "../../src/core/espfw";
 import { button, byLabel, flush, h1, printer, renderApp } from "../helpers";
 
@@ -102,6 +103,13 @@ describe("Firmware update", () => {
         vi.spyOn(espFirmware, "update").mockRejectedValue(new Error("Not allowed: log in as admin"));
         await startUpdate();
         expect(screen.getByRole("alert").textContent).toBe("Not allowed: log in as admin");
+    });
+
+    it("offers an admin login when the board refuses", async () => {
+        vi.spyOn(espFirmware, "update").mockRejectedValue(new AuthError());
+        await startUpdate();
+        expect(screen.getByRole("alert").textContent).toBe("Only admin can update the firmware");
+        expect(screen.getByText("Log in as admin").closest("a")!.getAttribute("href")).toBe("#/login?back=espupdate%3Fback%3Desp&as=admin");
     });
 
     it("explains when web update is off", () => {

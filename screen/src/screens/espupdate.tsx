@@ -3,7 +3,8 @@
  * restart, reload. The firmware updater of ../embedded.
  */
 import { useEffect, useRef, useState } from "preact/hooks";
-import { backOf, confirm, ScreenProps, toast } from "../core/app";
+import { backOf, confirm, loginLink, ScreenProps, toast } from "../core/app";
+import { AuthError } from "../core/espauth";
 import { espFirmware, RESTART_SECONDS } from "../core/espfw";
 import { formatBytes } from "../core/espfs";
 import { Icon } from "../core/icons";
@@ -43,6 +44,7 @@ export function EspUpdateScreen({ params }: ScreenProps) {
     const [file, setFile] = useState<File | null>(null);
     const [phase, setPhase] = useState<Phase>({ kind: "idle" });
     const [error, setError] = useState("");
+    const [needLogin, setNeedLogin] = useState(false);
     const picker = useRef<HTMLInputElement>(null);
 
     // Count down while the board restarts, then reload the page.
@@ -69,13 +71,15 @@ export function EspUpdateScreen({ params }: ScreenProps) {
         });
         if (!ok) return;
         setError("");
+        setNeedLogin(false);
         setPhase({ kind: "sending", pct: 0 });
         try {
             const status = await espFirmware.update(file, (pct) => setPhase({ kind: "sending", pct }));
             if (status !== "ok") throw new Error(`Update failed: ${status}`);
             setPhase({ kind: "restarting", left: RESTART_SECONDS });
         } catch (e) {
-            setError((e as Error).message);
+            setNeedLogin(e instanceof AuthError);
+            setError(e instanceof AuthError ? "Only admin can update the firmware" : (e as Error).message);
             setPhase({ kind: "idle" });
         }
     };
@@ -125,6 +129,12 @@ export function EspUpdateScreen({ params }: ScreenProps) {
                         <span role="alert" style="color:var(--red);font-size:14px;padding:0 4px">
                             {error}
                         </span>
+                    )}
+                    {needLogin && (
+                        <a href={loginLink("admin")} class="btn btn-secondary">
+                            <Icon name="lock" size={20} />
+                            Log in as admin
+                        </a>
                     )}
                 </div>
             )}

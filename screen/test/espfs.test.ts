@@ -1,6 +1,7 @@
 /* ESP flash filesystem: path helpers, the mock, and the HTTP client's requests. */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { EspListing, formatBytes, HttpEspFs, joinPath, MockEspFs, parentPath, sortFiles } from "../src/core/espfs";
+import { EspListing, formatBytes, HttpEspFs, joinPath, parentPath, sortFiles } from "../src/core/espfs";
+import { MockEspFs } from "./mocks";
 
 describe("helpers", () => {
     it("joins and splits paths", () => {
@@ -109,7 +110,9 @@ describe("HTTP client", () => {
 
     it("fails on an HTTP error", async () => {
         stubFetch(401);
-        await expect(new HttpEspFs().list("/")).rejects.toThrow("The board answered 401");
+        await expect(new HttpEspFs().list("/")).rejects.toThrow("Log in to do this");
+        stubFetch(500);
+        await expect(new HttpEspFs().list("/")).rejects.toThrow("The board answered 500");
     });
 
     it("uploads as multipart form data with sizes first", async () => {

@@ -1,6 +1,7 @@
 /* ESP files: browse, delete, new folder, upload, errors. */
 import { fireEvent, screen } from "@testing-library/preact";
 import { describe, expect, it, vi } from "vitest";
+import { AuthError } from "../../src/core/espauth";
 import { espFs } from "../../src/core/espfs";
 import { button, byLabel, flush, h1, renderApp } from "../helpers";
 
@@ -133,6 +134,13 @@ describe("ESP files", () => {
         await flush();
         expect(list).toHaveBeenCalledTimes(2);
         expect(rows()).toContain("www");
+    });
+
+    it("offers a login when the board refuses", async () => {
+        vi.spyOn(espFs, "list").mockRejectedValue(new AuthError());
+        await open("espfiles?back=esp");
+        expect(screen.getByText("Log in to see the ESP files")).toBeTruthy();
+        expect(screen.getByText("Log in").closest("a")!.getAttribute("href")).toBe("#/login?back=espfiles%3Fback%3Desp&as=user");
     });
 
     it("pages long folders", async () => {

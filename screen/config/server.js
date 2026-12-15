@@ -1,21 +1,238 @@
 const express = require("express");
+const fileUpload = require("express-fileupload");
 const chalk = require("chalk");
-const port = 8090;
+const crypto = require("crypto");
+const fs = require("fs");
+const path = require("path");
 
 /*
- * Mock ESP3D backend for development (npm run server / npm run dev).
- * The screen UI does not talk to it yet: printer state is simulated in
- * src/core/printer.ts. This is the place to grow the firmware endpoints
- * (see embedded/config/server.js) when the UI gets wired to ESP3D.
+ * ESP3D simulator for development (npm run server / npm run dev), on :8090.
+ * The Vite dev server forwards the firmware's URLs here (config/vite.config.mts).
+ *
+ * It answers like the firmware's HTTP handlers (esp3d/src/modules/http/handlers):
+ *   /login     handle-login.cpp     admin/admin and user/user, ESPSESSIONID cookie
+ *   /files     handle-files.cpp     list, delete, deletedir, createdir; upload-files.cpp
+ *   /updatefw  upload-updatefw.cpp  admin only; "restarts" (forgets the sessions)
+ *   /command   handle-command.cpp   logged in only; answers "ok"
+ * and serves the flash files at their path, like the board does.
+ *
+ * The flash filesystem is the folder server/flash (created with sample files
+ * on first start, ignored by git). Set ESP3D_AUTH=off to simulate a firmware
+ * built without AUTHENTICATION_FEATURE (everyone is admin).
  */
-const app = express();
+const port = 8090;
+const AUTH = process.env.ESP3D_AUTH !== "off";
+const FLASH = path.resolve(__dirname, "../server/flash");
+const FLASH_SIZE = 1441792; // 1.38 MB: a 1.5 MB LittleFS partition
+const ACCOUNTS = { admin: "admin", user: "user" }; // DEFAULT_ADMIN_PWD, DEFAULT_USER_PWD
 
-app.get("/command", (req, res) => {
-    const cmd = String(req.query.cmd || req.query.commandText || "");
-    console.log(chalk.white("[command] " + cmd));
-    res.send("ok\n");
+const log = (tag, color, text) => console.log(color(`[${tag}] ${text}`));
+
+// ------------------------------------------------------------- flash
+
+function seedFlash() {
+    if (fs.existsSync(FLASH)) return;
+    const files = {
+        "index.html.gz": 118420,
+        "favicon.ico": 1150,
+        "preferences.json": 2310,
+        "macros/home_all.gco": 64,
+        "macros/level_bed.gco": 212,
+        "www/logo.png": 9870,
+    };
+    for (const [name, size] of Object.entries(files)) {
+        const file = path.join(FLASH, name);
+        fs.mkdirSync(path.dirname(file), { recursive: true });
+        fs.writeFileSync(file, Buffer.alloc(size, 32));
+    }
+    log("flash", chalk.yellow, `created ${FLASH} with sample files`);
+}
+
+/** Flash path ("/www/a.txt") to a disk path inside FLASH, or null if it escapes. */
+function onDisk(p) {
+    const full = path.resolve(FLASH, "." + path.posix.normalize("/" + p));
+    return full === FLASH || full.startsWith(FLASH + path.sep) ? full : null;
+}
+
+function usedBytes(dir = FLASH) {
+    let sum = 0;
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+        const p = path.join(dir, e.name);
+        sum += e.isDirectory() ? usedBytes(p) : fs.statSync(p).size;
+    }
+    return sum;
+}
+
+/** esp3d_string::formatBytes */
+function formatBytes(bytes) {
+    if (bytes < 1024) return `${bytes} B`;
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(2)} KB`;
+    if (bytes < 1024 * 1024 * 1024) return `${(bytes / 1024 / 1024).toFixed(2)} MB`;
+    return `${(bytes / 1024 / 1024 / 1024).toFixed(2)} GB`;
+}
+
+/** The JSON every /files request answers with. */
+function listing(p, status = "ok") {
+    const dir = onDisk(p);
+    const files = [];
+    if (dir && fs.existsSync(dir) && fs.statSync(dir).isDirectory()) {
+        for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+            files.push({ name: e.name, size: e.isDirectory() ? "-1" : formatBytes(fs.statSync(path.join(dir, e.name)).size) });
+        }
+    } else {
+        status = status === "ok" ? `${p} does not exists!` : `${status}, ${p} does not exists!`;
+    }
+    const used = usedBytes();
+    return { files, path: p, occupation: String(Math.round((100 * used) / FLASH_SIZE)), status, total: formatBytes(FLASH_SIZE), used: formatBytes(used) };
+}
+
+/** "path" argument, cleaned like handle-files.cpp: trimmed, no "//", trailing "/". */
+function cleanPath(p) {
+    p = String(p || "/").trim().replace(/\/\/+/g, "/");
+    return p.endsWith("/") ? p : p + "/";
+}
+
+// ----------------------------------------------------------- sessions
+
+const sessions = new Map(); // ESPSESSIONID -> "admin" | "user"
+
+function sessionId(req) {
+    const m = /(?:^|;\s*)ESPSESSIONID=([^;]*)/.exec(req.headers.cookie || "");
+    return m ? m[1] : "";
+}
+
+/** AuthenticationService::getAuthenticatedLevel */
+function levelOf(req) {
+    if (!AUTH) return "admin";
+    return sessions.get(sessionId(req)) || "guest";
+}
+
+function refuse(res) {
+    res.status(401).type("text/plain").send("Wrong authentication!");
+}
+
+// ---------------------------------------------------------------- app
+
+const app = express();
+app.use(fileUpload({ preserveExtension: true, preservePath: true })); // keep "/www/a.txt": the firmware names files by path
+app.use((req, res, next) => {
+    res.set("Cache-Control", "no-cache");
+    next();
 });
 
-app.listen(port, () =>
-    console.log(chalk.green(`[express] Mock ESP3D listening on port ${port}`))
-);
+app.get("/login", (req, res) => {
+    const q = req.query;
+    if (!AUTH) return res.json({ status: "ok", authentication_lvl: "admin" });
+    if (q.DISCONNECT === "YES") {
+        sessions.delete(sessionId(req));
+        log("login", chalk.magenta, "disconnected");
+        res.set("Set-Cookie", "ESPSESSIONID=0");
+        return res.status(401).json({ status: "disconnected", authentication_lvl: "guest" });
+    }
+    const level = levelOf(req); // the answer reports the level from before a login
+    let code = 401;
+    let status = "Wrong authentication!";
+    if (q.SUBMIT !== undefined) {
+        const user = String(q.USER || "");
+        if (ACCOUNTS[user] !== undefined && ACCOUNTS[user] === String(q.PASSWORD)) {
+            code = 200;
+            status = "ok";
+            if (level !== user) {
+                const id = crypto.randomBytes(8).toString("hex");
+                sessions.delete(sessionId(req));
+                sessions.set(id, user);
+                res.set("Set-Cookie", `ESPSESSIONID=${id}`);
+            }
+            log("login", chalk.magenta, `logged in as ${user}`);
+        } else {
+            log("login", chalk.red, `wrong password for "${user}"`);
+        }
+    } else if (level !== "guest") {
+        code = 200;
+        status = "Identified";
+    }
+    res.status(code).json({ status, authentication_lvl: level });
+});
+
+app.get("/files", (req, res) => {
+    if (levelOf(req) === "guest") return refuse(res);
+    const p = cleanPath(req.query.path);
+    const name = String(req.query.filename || "");
+    const target = onDisk(p + name);
+    let status = "ok";
+    const exists = target && fs.existsSync(target);
+    switch (req.query.action) {
+        case "delete":
+            if (!exists || fs.statSync(target).isDirectory()) status = `${name} does not exists!`;
+            else (fs.rmSync(target), (status = `${name} deleted`));
+            break;
+        case "deletedir":
+            if (!exists || !fs.statSync(target).isDirectory()) status = `Cannot deleted ${name}`;
+            else (fs.rmSync(target, { recursive: true }), (status = `${name} deleted`));
+            break;
+        case "createdir":
+            if (!target) status = `Cannot create ${name}`;
+            else if (exists) status = `${name} already exists!`;
+            else (fs.mkdirSync(target), (status = `${name} created`));
+            break;
+    }
+    if (req.query.action && req.query.action !== "list") log("files", chalk.blue, `${req.query.action} ${p}${name}: ${status}`);
+    res.json(listing(p, status));
+});
+
+/** The uploaded files: req.files.myfiles is one file or an array. */
+function uploaded(req) {
+    const f = req.files && req.files.myfiles;
+    return f ? (Array.isArray(f) ? f : [f]) : [];
+}
+
+app.post("/files", (req, res) => {
+    if (levelOf(req) === "guest") return refuse(res);
+    const p = cleanPath(req.body.path);
+    let status = "ok";
+    const files = uploaded(req);
+    const incoming = files.reduce((s, f) => s + f.size, 0);
+    if (usedBytes() + incoming > FLASH_SIZE) status = "Upload failed";
+    for (const f of status === "ok" ? files : []) {
+        // The form names each file by its full flash path, its size by that path + "S".
+        const expected = Number(req.body[f.name + "S"]);
+        const target = onDisk(f.name);
+        if (!target || (expected && expected !== f.size)) {
+            status = "Upload failed";
+            continue;
+        }
+        fs.mkdirSync(path.dirname(target), { recursive: true });
+        fs.writeFileSync(target, f.data);
+    }
+    log("files", chalk.blue, `upload ${files.map((f) => f.name).join(", ")}: ${status}`);
+    res.json(listing(p, status));
+});
+
+app.post("/updatefw", (req, res) => {
+    if (levelOf(req) !== "admin") return refuse(res);
+    const [fw] = uploaded(req);
+    let status = "no file";
+    if (fw) {
+        const expected = Number(req.body[fw.name + "S"]);
+        status = fw.size > 0 && (!expected || expected === fw.size) ? "ok" : "error";
+    }
+    log("update", status === "ok" ? chalk.green : chalk.red, `${fw ? `${fw.name} (${formatBytes(fw.size)})` : "no file"}: ${status}`);
+    res.json({ status });
+    if (status === "ok") {
+        // The real board restarts and forgets every session.
+        sessions.clear();
+        log("update", chalk.green, "restarted: sessions cleared");
+    }
+});
+
+app.get("/command", (req, res) => {
+    if (levelOf(req) === "guest") return refuse(res);
+    log("command", chalk.white, String(req.query.cmd || req.query.commandText || ""));
+    res.type("text/plain").send("ok\n");
+});
+
+// The board serves its flash files at their path.
+app.use(express.static(FLASH, { index: false }));
+
+seedFlash();
+app.listen(port, () => log("express", chalk.green, `ESP3D simulator on port ${port}, authentication ${AUTH ? "on (admin/admin, user/user)" : "off"}`));

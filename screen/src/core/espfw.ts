@@ -1,4 +1,3 @@
-/// <reference types="vite/client" />
 /*
  * Firmware update of the ESP3D board, through the firmware's `/updatefw`
  * endpoint (http/handlers/upload-updatefw.cpp, handle-updatefw.cpp): the same
@@ -33,24 +32,9 @@ export class HttpEspFirmware implements EspFirmware {
     }
 }
 
-/** Sends in ten steps of 300 ms; an empty file fails like a broken one. */
-export class MockEspFirmware implements EspFirmware {
-    update(file: File, onProgress: (pct: number) => void): Promise<string> {
-        return new Promise((resolve) => {
-            let pct = 0;
-            const step = () => {
-                pct += 10;
-                onProgress(pct);
-                if (pct < 100) return void setTimeout(step, 300);
-                resolve(file.size > 0 ? "ok" : "error");
-            };
-            setTimeout(step, 300);
-        });
-    }
+export let espFirmware: EspFirmware = new HttpEspFirmware();
 
-    reload() {
-        location.reload();
-    }
+/** Swap the client, e.g. for a mock in tests. */
+export function setEspFirmware(fw: EspFirmware) {
+    espFirmware = fw;
 }
-
-export const espFirmware: EspFirmware = import.meta.env.PROD ? new HttpEspFirmware() : new MockEspFirmware();

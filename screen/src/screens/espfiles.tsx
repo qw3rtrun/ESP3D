@@ -3,7 +3,8 @@
  * folders, upload, create folders, delete. The file manager of ../embedded.
  */
 import { useEffect, useRef, useState } from "preact/hooks";
-import { ask, backOf, confirm, link, ScreenProps, toast } from "../core/app";
+import { ask, backOf, confirm, link, loginLink, ScreenProps, toast } from "../core/app";
+import { AuthError } from "../core/espauth";
 import { EspFile, EspListing, espFs, isFolder, joinPath, parentPath, sortFiles } from "../core/espfs";
 import { Icon } from "../core/icons";
 import { Empty, Pager, ProgressBar } from "../core/ui";
@@ -76,6 +77,7 @@ export function EspFilesScreen({ params }: ScreenProps) {
     const [path, setPath] = useState("/");
     const [listing, setListing] = useState<EspListing | null>(null);
     const [error, setError] = useState("");
+    const [needLogin, setNeedLogin] = useState(false);
     const [page, setPage] = useState(0);
     const [upload, setUpload] = useState<{ label: string; pct: number } | null>(null);
     const picker = useRef<HTMLInputElement>(null);
@@ -89,12 +91,14 @@ export function EspFilesScreen({ params }: ScreenProps) {
                 if (id !== latest.current) return;
                 setListing(l);
                 setError("");
+                setNeedLogin(false);
                 if (l.status !== "ok") toast(l.status);
                 else done?.(l);
             },
             (e: Error) => {
                 if (id !== latest.current) return;
                 setError(e.message);
+                setNeedLogin(e instanceof AuthError);
             }
         );
     };
@@ -140,7 +144,16 @@ export function EspFilesScreen({ params }: ScreenProps) {
     const atRoot = path === "/";
 
     let list;
-    if (error) {
+    if (needLogin) {
+        list = (
+            <Empty icon="lock" title="Log in to see the ESP files">
+                <a href={loginLink("user")} class="btn btn-blue" style="margin-top:12px;padding:0 24px">
+                    <Icon name="lock" size={20} />
+                    Log in
+                </a>
+            </Empty>
+        );
+    } else if (error) {
         list = (
             <Empty icon="info" title="Cannot read the ESP files">
                 {error}

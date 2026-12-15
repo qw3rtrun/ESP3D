@@ -4,6 +4,8 @@
  * firmware can check the upload is complete.
  */
 
+import { AuthError } from "./espauth";
+
 /** Builds the form: path, then "<dir><name>S" = size and "myfiles" per file. */
 export function uploadForm(path: string, dir: string, files: File[]): FormData {
     const form = new FormData();
@@ -23,7 +25,7 @@ export function postForm<T>(url: string, form: FormData, onProgress: (pct: numbe
         xhr.open("POST", url);
         xhr.upload.onprogress = (e) => e.lengthComputable && onProgress((e.loaded / e.total) * 100);
         xhr.onload = () => {
-            if (xhr.status === 401) return reject(new Error("Not allowed: log in as admin"));
+            if (xhr.status === 401) return reject(new AuthError());
             if (xhr.status !== 200) return reject(new Error(`Upload failed (${xhr.status})`));
             try {
                 resolve(JSON.parse(xhr.responseText) as T);

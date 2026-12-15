@@ -187,6 +187,7 @@ All values are example data unless they are marked as coming from TS35.
 - Replaces the Wi-Fi tile on Home ("ESP3D", "Wi-Fi, files, update"). Settings of the ESP3D board that serves the page, and the home of what the `embedded` fallback page does.
 - Board card: hostname, "ESP3D v3.0.0", IP address and Flash FS cells.
 - "Network" group: Wi-Fi ▸ (SSID or "Not connected"; opens the Wi-Fi screen).
+- "Access" group: Login ▸ ("Not logged in", "admin", "user" or "No login needed"; opens Log in).
 - "Board" group: ESP files ▸ (flash filesystem; opens ESP files), Firmware update ▸ (current version; opens Firmware update).
 
 ### ESP files
@@ -206,6 +207,14 @@ All values are example data unless they are marked as coming from TS35.
 - Footer: **Choose .bin** / **Change file** and **Update** (blue, disabled until a file is chosen). Only `.bin` files are accepted. Update asks first.
 - While sending: no Back button; the footer is a progress card ("Sending firmware · keep the board powered", %, blue bar).
 - After `{"status":"ok"}` the board restarts: a card counts down 40 s ("This page reloads in 40 s") and then reloads the page; **Reload now** skips the wait.
+
+### Log in
+- Logs in to the ESP3D board through the firmware's `/login` endpoint, like the `embedded` page. The firmware has two accounts, so the account is a segmented control (**Admin** / **User**, with what each may do), not a name field.
+- Password field ("Password of admin"); Enter or **Log in** (blue, footer) submits. A wrong password shows "Wrong password" in red and clears the field.
+- On success: toast "Logged in as admin" and back to the screen that asked (`?back=`). `?as=user` preselects User.
+- When logged in the screen is titled "Account": green card "Logged in as admin" + what the account may do, and **Log out**.
+- Firmware built without authentication: an empty card "No login needed".
+- Screens the board refuses (HTTP 401) offer the login: ESP files shows "Log in to see the ESP files" with **Log in**; Firmware update says "Only admin can update the firmware" with **Log in as admin**.
 ### Network (Wi-Fi)
 - Sub-screen of ESP3D settings; Back goes there. The Wi-Fi icon in the Home header opens it directly, with Back to Home.
 - Header action: rescan.
@@ -305,6 +314,7 @@ Main ─┬─ Preheat ── Keypad
       ├─ Motion
       ├─ Filament
       ├─ ESP3D settings ─┬─ Network (Wi-Fi)
+      │                  ├─ Log in
       │                  ├─ ESP files
       │                  └─ Firmware update
       ├─ Settings ── Endstops

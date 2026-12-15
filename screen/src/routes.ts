@@ -11,6 +11,7 @@ import { FilamentScreen } from "./screens/filament";
 import { FilesScreen } from "./screens/files";
 import { FinishedScreen } from "./screens/finished";
 import { KeypadScreen } from "./screens/keypad";
+import { LoginScreen } from "./screens/login";
 import { LevelingScreen } from "./screens/leveling";
 import { MainScreen } from "./screens/main";
 import { MotionScreen } from "./screens/motion";
@@ -45,6 +46,7 @@ export const routes: Record<string, ScreenComponent> = {
     console: ConsoleScreen,
     settings: SettingsScreen,
     about: AboutScreen,
+    login: LoginScreen,
 };
 
 export const HOME = "main";

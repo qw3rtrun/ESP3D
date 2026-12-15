@@ -36,6 +36,12 @@ export function currentRoute(): { name: string; query: string } {
     return { name, query };
 }
 
+/** Link to the login screen that comes back to the current route afterwards. */
+export function loginLink(as: "admin" | "user" = "admin"): string {
+    const { name, query } = currentRoute();
+    return link("login", { back: name + (query ? "?" + query : ""), as });
+}
+
 // ------------------------------------------------------------ overlays
 
 interface ConfirmOptions {

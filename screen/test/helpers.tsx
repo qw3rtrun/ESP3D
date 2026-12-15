@@ -1,7 +1,10 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/preact";
 import { vi } from "vitest";
 import { App, toast } from "../src/core/app";
-import { espFs, MockEspFs } from "../src/core/espfs";
+import { resetSession, setEspAuth } from "../src/core/espauth";
+import { setEspFs } from "../src/core/espfs";
+import { setEspFirmware } from "../src/core/espfw";
+import { MockEspAuth, MockEspFirmware, MockEspFs } from "./mocks";
 import { Printer, printer } from "../src/core/printer";
 import { HOME, routes, watchJobEnd } from "../src/routes";
 
@@ -23,7 +26,11 @@ export function resetApp() {
     const fresh = new Printer();
     vi.clearAllTimers(); // drop the interval the throwaway instance started
     Object.assign(printer, fresh);
-    Object.assign(espFs, new MockEspFs()); // fresh flash files
+    // The board: fresh flash files, logged out.
+    setEspFs(new MockEspFs());
+    setEspFirmware(new MockEspFirmware());
+    setEspAuth(new MockEspAuth());
+    resetSession();
     // The singleton's own clock, as started by its constructor.
     setInterval(() => (printer as unknown as { tick(): void }).tick(), 1000);
 }

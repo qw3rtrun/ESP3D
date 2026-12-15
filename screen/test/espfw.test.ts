@@ -1,6 +1,7 @@
 /* ESP firmware update client: the mock, and the HTTP request. */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { HttpEspFirmware, MockEspFirmware } from "../src/core/espfw";
+import { HttpEspFirmware } from "../src/core/espfw";
+import { MockEspFirmware } from "./mocks";
 
 /** Minimal XMLHttpRequest stand-in: records the request and answers at once. */
 function fakeXhr(status: number, body: string) {
@@ -66,7 +67,7 @@ describe("HTTP firmware update", () => {
 
     it("explains a 401, other HTTP errors, bad answers and no answer", async () => {
         fakeXhr(401, "Wrong authentication!");
-        await expect(new HttpEspFirmware().update(bin(), () => {})).rejects.toThrow("Not allowed: log in as admin");
+        await expect(new HttpEspFirmware().update(bin(), () => {})).rejects.toThrow("Log in to do this");
         fakeXhr(500, "");
         await expect(new HttpEspFirmware().update(bin(), () => {})).rejects.toThrow("Upload failed (500)");
         fakeXhr(200, "<html>");
