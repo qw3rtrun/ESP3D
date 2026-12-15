@@ -86,8 +86,8 @@ npm run build      # typecheck + test + pack + dist/screen.h
 
 The production build (`config/vite.config.mts`) inlines JS and CSS into
 index.html (`vite-plugin-singlefile`), minifies the HTML and compresses it with
-zopfli (standard gzip format), leaving only `dist/index.html.gz`: about 62 KB,
-of which the two embedded fonts are about 30 KB and Preact roughly 5–7 KB. JSX is compiled by Vite from tsconfig.json
+zopfli (standard gzip format), leaving only `dist/index.html.gz`: about 57 KB,
+of which the two embedded fonts are about 23 KB and Preact roughly 5–7 KB. JSX is compiled by Vite from tsconfig.json
 (`jsxImportSource: "preact"`), so the dev server does full reloads, not hot swaps.
 
 `config/buildheader.js` turns the page into a C array (`screen_html_gz`) in
@@ -109,8 +109,10 @@ The page must work without internet (the printer's network usually has none),
 so it loads nothing from outside: the Inter and JetBrains Mono fonts are inlined
 from `src/fonts/`. Those files are small subsets made by
 `tools/subset_fonts.py` from the `inter-ui` and `@fontsource-variable/jetbrains-mono`
-packages: only the weights and characters the UI uses (Inter: ASCII, Latin-1
-and the UI's symbols; JetBrains Mono: ASCII and a few symbols). After adding a
+packages: only the weights and characters the UI uses (Inter: ASCII and the
+UI's symbols; JetBrains Mono: ASCII and a few symbols) and only kerning as
+OpenType feature. Accented letters in file or network names are drawn with
+a system font. After adding a
 new symbol to the UI, regenerate them (`pip install fonttools brotli`, then
 `python tools/subset_fonts.py`); the script lists characters a font lacks.
 Both fonts are under the SIL Open Font License (`src/fonts/LICENSE-*.txt`).

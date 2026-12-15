@@ -6,10 +6,12 @@ The page is served by the ESP without internet access, so the fonts are
 inlined into index.html. To keep that small (flash is tight on 1 MB boards),
 each font is cut down to:
   - the weights the design uses (variable font, wght axis limited),
-  - the characters the UI can show: Inter gets printable ASCII, Latin-1
-    (file and network names) and the symbols found in src/; JetBrains Mono
-    (numbers, units, G-code) gets ASCII and a few symbols,
-  - only the OpenType features the UI needs,
+  - the characters the UI can show: printable ASCII and the symbols found
+    in src/ for Inter; ASCII and a few symbols for JetBrains Mono (numbers,
+    units, G-code). Accented letters (a file or network name with "ö") are
+    left out: the browser draws those few with a system font,
+  - only kerning as OpenType feature: the others (case, mark, ccmp, locl)
+    serve accents and forms the UI does not use or turn on,
   - no hinting (browsers on phones do not need it).
 
 Run after changing fonts, weights or adding new symbols to the UI:
@@ -22,6 +24,7 @@ fonttools. Fonts are under the SIL Open Font License 1.1 (see src/fonts/).
 
 import glob
 import os
+import sys
 
 from fontTools import subset
 from fontTools.ttLib import TTFont
@@ -32,8 +35,6 @@ NODE = os.path.join(ROOT, "node_modules")
 OUT = os.path.join(ROOT, "src", "fonts")
 
 ASCII = set(range(0x20, 0x7F))
-# Latin-1 adds accented letters for file names and network names.
-LATIN1 = ASCII | set(range(0xA0, 0x100))
 # The mono font only shows numbers, units and G-code.
 MONO_SYMBOLS = {ord(c) for c in "°·×−–—…"}
 
@@ -51,8 +52,8 @@ FONTS = [
     {
         "src": os.path.join(NODE, "inter-ui", "variable", "InterVariable.woff2"),
         "out": "inter.woff2",
-        "chars": lambda: LATIN1 | ui_symbols(),
-        "features": ["kern", "ccmp", "locl", "mark", "mkmk", "case"],
+        "chars": lambda: ASCII | ui_symbols(),
+        "features": ["kern"],
         # opsz pinned to the text size (what Google Fonts serves by default)
         "axes": {"wght": (400, 700), "opsz": 14},
     },
@@ -60,14 +61,15 @@ FONTS = [
         "src": os.path.join(NODE, "@fontsource-variable", "jetbrains-mono", "files", "jetbrains-mono-latin-wght-normal.woff2"),
         "out": "jetbrains-mono.woff2",
         "chars": lambda: ASCII | MONO_SYMBOLS,
-        # no programming ligatures (-> != ...) in a printer UI
-        "features": ["ccmp", "locl", "mark", "mkmk"],
+        # monospaced: no kerning; no programming ligatures (-> != ...) in a printer UI
+        "features": [],
         "axes": {"wght": (500, 700)},
     },
 ]
 
 
 def main():
+    sys.stdout.reconfigure(encoding="utf-8")  # the symbols, also on a Windows console
     os.makedirs(OUT, exist_ok=True)
     for spec in FONTS:
         wanted = spec["chars"]()
