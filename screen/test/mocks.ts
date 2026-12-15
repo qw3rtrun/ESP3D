@@ -163,3 +163,45 @@ export class MockEspCommands implements EspCommands {
         }
     }
 }
+
+// ----------------------------------------------------------- socket
+
+/**
+ * Stand-in for the browser's WebSocket, installed as the global one by
+ * test/setup.ts. Tests play the board: receive() delivers a TEXT frame, drop()
+ * closes the connection from the board's side; sent holds what the page sent.
+ */
+export class FakeSocket {
+    static all: FakeSocket[] = [];
+    static last(): FakeSocket {
+        const ws = FakeSocket.all[FakeSocket.all.length - 1];
+        if (!ws) throw new Error("no socket opened");
+        return ws;
+    }
+
+    sent: string[] = [];
+    closed = false;
+    onmessage: ((e: { data: unknown }) => void) | null = null;
+    onclose: ((e: object) => void) | null = null;
+
+    constructor(readonly url: string) {
+        FakeSocket.all.push(this);
+    }
+
+    send(data: string) {
+        this.sent.push(data);
+    }
+
+    close() {
+        this.closed = true;
+    }
+
+    receive(data: unknown) {
+        this.onmessage?.({ data });
+    }
+
+    drop() {
+        this.closed = true;
+        this.onclose?.({});
+    }
+}

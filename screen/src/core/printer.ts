@@ -1,13 +1,13 @@
 /*
  * Printer model used by every screen.
  *
- * The UI is not connected to ESP3D or a printer yet. Everything here is local
- * mock data with a small simulation (heaters, print progress, endstops), so
- * the screens behave realistically in a browser. Each action already emits the
- * Marlin G-code that DESIGN.md lists for it through `send()`: that is the seam
- * where the real transport (ESP3D HTTP / WebSocket) will plug in later.
+ * Being moved to the real printer page by page. `send()` already goes to the
+ * printer through the link (core/link.ts), and the printer's lines fill the
+ * console log. The state the other pages show (heaters, position, print
+ * progress, endstops) is still a local simulation until each page is wired.
  */
 import { clamp, round } from "./html";
+import { link } from "./link";
 
 export type HeaterId = "e0" | "e1" | "bed";
 export type Axis = "x" | "y" | "z";
@@ -155,6 +155,20 @@ function mockUsb(): FileEntry[] {
     ];
 }
 
+/** Why a command was not sent, by link state. */
+function notSent(): string {
+    switch (link.state) {
+        case "login":
+            return "Not sent: log in to use the printer";
+        case "busy":
+            return "Not sent: another client is using the printer link";
+        case "online":
+            return "Not sent: too many commands waiting";
+        default:
+            return "Not sent: printer not connected";
+    }
+}
+
 function flatHistory(v: number): number[] {
     return new Array<number>(HISTORY_LENGTH).fill(v);
 }
@@ -246,10 +260,7 @@ export class Printer {
 
     runout: [boolean, boolean] = [false, false];
 
-    log: LogLine[] = [
-        { text: ">>> M115", kind: "cmd" },
-        { text: "FIRMWARE_NAME:Marlin 2.1 PROTOCOL_VERSION:1.0", kind: "ok" },
-    ];
+    log: LogLine[] = [];
 
     private listeners = new Set<() => void>();
 
@@ -272,14 +283,15 @@ export class Printer {
     // ---------------------------------------------------------------- G-code
 
     /**
-     * Send a G-code line to the printer. Mock: logs it to the console and
-     * answers with a canned reply.
+     * Send a G-code line to the printer through the link (core/link.ts), and
+     * log it. The answers come back as lines from the link (attachLink).
      */
     send(command: string): void {
-        const cmd = command.trim().toUpperCase();
+        // Upper-case the code only: parameters such as file names keep their case.
+        const cmd = command.trim().replace(/^\S+/, (c) => c.toUpperCase());
         if (!cmd) return;
         this.pushLog({ text: ">>> " + cmd, kind: "cmd" });
-        for (const line of this.mockReply(cmd)) this.pushLog(line);
+        if (!link.send(cmd)) this.pushLog({ text: notSent(), kind: "warn" });
         this.changed();
     }
 
@@ -288,47 +300,22 @@ export class Printer {
         this.changed();
     }
 
+    /** Listen to the printer: its lines go to the log. Call once on the shared printer. */
+    attachLink(): () => void {
+        const offLine = link.onLine((line) => {
+            this.pushLog({ text: line, kind: /^(error|!!)|TRIGGERED/i.test(line) ? "warn" : "ok" });
+            this.changed();
+        });
+        const offState = link.onState(() => this.changed());
+        return () => {
+            offLine();
+            offState();
+        };
+    }
+
     private pushLog(line: LogLine) {
         this.log.push(line);
         if (this.log.length > LOG_LENGTH) this.log.splice(0, this.log.length - LOG_LENGTH);
-    }
-
-    private mockReply(cmd: string): LogLine[] {
-        const ok = (text: string): LogLine => ({ text, kind: "ok" });
-        const h = this.heaters;
-        const t = (n: number) => n.toFixed(1);
-        switch (cmd.split(" ")[0]) {
-            case "M105":
-                return [
-                    ok(
-                        `ok T:${t(h.e0.current)} /${t(h.e0.target)} B:${t(h.bed.current)} /${t(h.bed.target)} ` +
-                            `T0:${t(h.e0.current)} /${t(h.e0.target)} T1:${t(h.e1.current)} /${t(h.e1.target)}`
-                    ),
-                ];
-            case "M114":
-                return [ok(`X:${this.pos.x.toFixed(2)} Y:${this.pos.y.toFixed(2)} Z:${this.pos.z.toFixed(2)} E:0.00`)];
-            case "M115":
-                return [ok("FIRMWARE_NAME:Marlin 2.1 PROTOCOL_VERSION:1.0")];
-            case "M119": {
-                const lines: LogLine[] = [ok("Reporting endstop status")];
-                const es = this.endstops();
-                (["x", "y", "z"] as Axis[]).forEach((a) => {
-                    lines.push(
-                        es[a][0]
-                            ? { text: `${a}_min: TRIGGERED`, kind: "warn" }
-                            : ok(`${a}_min: open`)
-                    );
-                    lines.push(ok(`${a}_max: open`));
-                });
-                return lines;
-            }
-            case "M503":
-                return [ok("echo: Steps per unit: M92 X80.00 Y80.00 Z400.00 E93.00"), ok("ok")];
-            case "G28":
-                return [ok("ok")];
-            default:
-                return [ok("ok")];
-        }
     }
 
     // --------------------------------------------------------------- heaters

@@ -9,10 +9,15 @@
 import { cleanup } from "@testing-library/preact";
 import { afterEach, beforeEach, vi } from "vitest";
 import { resetApp } from "./helpers";
+import { FakeSocket } from "./mocks";
 
 vi.hoisted(() => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"] });
 });
 
-beforeEach(() => resetApp());
+beforeEach(() => {
+    resetApp();
+    FakeSocket.all = [];
+    vi.stubGlobal("WebSocket", FakeSocket); // the printer link's socket
+});
 afterEach(() => cleanup());

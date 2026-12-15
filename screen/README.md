@@ -6,10 +6,21 @@ outputs as [`../embedded`](../embedded) (one gzipped page plus a C header), buil
 with [Vite](https://vite.dev) instead of webpack, in TypeScript with
 [Preact](https://preactjs.com) (TSX components, hooks).
 
-**Mostly UI only for now.** Printer state is simulated in `src/core/printer.ts`
-(heaters warm up, prints progress, endstops follow the position). Every action
-already calls `printer.send()` with the Marlin G-code from DESIGN.md; that is
-where the ESP3D transport plugs in later.
+**Being wired to the printer page by page.** Every action calls
+`printer.send()` with the Marlin G-code from DESIGN.md, and that G-code now goes
+to the printer over the printer link (`src/core/link.ts`). The G-code console
+shows the printer's real output. The other printer pages still show state
+simulated in `src/core/printer.ts` (heaters warm up, prints progress, endstops
+follow the position) until each is wired.
+
+The printer link is ESP3D's data WebSocket (`WS_DATA_FEATURE`) in plain text:
+`ws://<board>:8282/` (port from `[ESP161]`) with no subprotocol. G-code goes out
+as text lines and the printer's lines come back as text. One command is out at
+a time; the next leaves on Marlin's `ok` (or after 3 s). When the board needs a
+login, the link logs in with `[ESP500] pwd=` using the password typed on the
+Log in screen, kept for the browser tab (`sessionStorage`). The socket takes
+one client at a time; the console says so when another client holds it.
+ESP3D's own commands (`[ESPxxx]`) stay on HTTP `/command`.
 
 The ESP files, ESP terminal, Firmware update and Log in screens are the
 exception: `src/core/espfs.ts`, `espcmd.ts`, `espfw.ts` and `espauth.ts` talk to
@@ -31,16 +42,24 @@ like the firmware's HTTP handlers:
 | `/updatefw` | `upload-updatefw.cpp` | admin only; on success "restarts", which logs everybody out |
 | `/command` | `handle-command.cpp`, `core/commands/ESPxxx.cpp` | refuses guests; `[ESP]` (help read from `ESP0.cpp`), `[ESP111]`, `[ESP112]`, `[ESP420]`, `[ESP800]`, plain or `json`; other `[ESPxxx]` say they are not simulated, unknown ones are `Invalid Command`; G-code is "forwarded" |
 | other paths | | the flash files, served at their path |
+| `ws://…:8282/` | `websocket_server.cpp` (data socket, no subprotocol) | one client; welcome line; `[ESP500] pwd=` login, guests refused; G-code to the Marlin emulator (`config/marlin.js`), its lines back |
+
+The Marlin emulator answers what the screens use: moves (`G0/G1`, `G90/G91`,
+`G92`), `G28` (with `busy:`), heaters (`M104/M109/M140/M190`, `M105`, `M155`
+reports), `M114`, `M115`, `M119`, fan, speed and flow, `M500/M501/M503`; other
+commands get Marlin's `Unknown command`. G-code sent to `/command` reaches it too.
+`ESP3D_PORT` and `ESP3D_STREAM_PORT` move the simulator off 8090 / 8282.
 
 The flash filesystem is the folder `server/flash` (1.38 MB, created with sample
 files on first start, ignored by git; delete it to start over). Run with
 `ESP3D_AUTH=off` to simulate a firmware without `AUTHENTICATION_FEATURE`.
 The tests do not use the simulator: they swap in the in-memory stand-ins of
-`test/mocks.ts` (`setEspFs`, `setEspFirmware`, `setEspAuth`, `setEspCommands`).
+`test/mocks.ts` (`setEspFs`, `setEspFirmware`, `setEspAuth`, `setEspCommands`)
+and a fake WebSocket (`FakeSocket`) for the printer link.
 
 ```sh
 npm install
-npm run dev        # Vite dev server on http://localhost:8088 + ESP3D simulator on :8090
+npm run dev        # Vite dev server on http://localhost:8088 + ESP3D simulator on :8090 (printer socket :8282)
 npm run front      # the Vite dev server alone (ESP screens then get no answers)
 npm run server     # the ESP3D simulator alone (config/server.js)
 npm run typecheck  # tsc --noEmit
@@ -87,7 +106,8 @@ Both fonts are under the SIL Open Font License (`src/fonts/LICENSE-*.txt`).
 | `src/index.tsx` | App start |
 | `src/routes.ts` | Routes (DESIGN.md §7 navigation map), job-end redirect |
 | `src/core/app.tsx` | App shell: hash router, `toast()`, `confirm()` and `ask()` sheets |
-| `src/core/printer.ts` | Mock printer model + the G-code each action sends |
+| `src/core/printer.ts` | Printer model: the G-code each action sends, the console log; simulated state for pages not yet wired |
+| `src/core/link.ts` | Printer link: the data WebSocket in plain text, its login, `ok` pacing, reconnects |
 | `src/core/espfs.ts` | ESP flash files: HTTP client for `/files` |
 | `src/core/espfw.ts` | ESP firmware update: HTTP client for `/updatefw` |
 | `src/core/espcmd.ts` | ESP commands: HTTP client for `/command`, the terminal log |
@@ -110,14 +130,16 @@ back button goes. On first load with a saved job the app opens `#/recovery`
 | File | Covers |
 |---|---|
 | `html.test.ts` | Formatting helpers |
-| `printer.test.ts` | Mock printer model: state, the G-code each action sends, the 1 s simulation |
+| `printer.test.ts` | Printer model: the console log from the link, state, the G-code each action sends, the 1 s simulation |
+| `link.test.ts` | Printer link: port, welcome, login, line splitting, `ok` pacing, reconnects |
+| `marlin.test.ts` | The simulator's Marlin emulator |
 | `espfs.test.ts` | ESP files client: path helpers, the mock filesystem, the HTTP requests |
 | `espcmd.test.ts` | ESP commands client: the request, errors, answer formatting, the log cap |
 | `espauth.test.ts` | ESP login client: the HTTP requests and answers, the mock |
 | `espfw.test.ts` | ESP firmware update client: the mock, the HTTP request and its errors |
 | `app.test.tsx` | Router, `toast()`, `confirm()` and `ask()` sheets, job-end redirect |
 | `screens/*.test.tsx` | Every screen, rendered inside the real app and driven by clicks |
-| `mocks.ts` | In-memory ESP3D board (files, firmware update, login, commands) for the tests |
+| `mocks.ts` | In-memory ESP3D board (files, firmware update, login, commands) and `FakeSocket` for the tests |
 
 `test/setup.ts` fakes timers before the printer is created, so tests move the
 printer clock explicitly (`tick()` in `test/helpers.tsx`) and each test starts

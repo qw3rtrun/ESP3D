@@ -4,6 +4,8 @@ const chalk = require("chalk");
 const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
+const { WebSocketServer } = require("ws");
+const { Marlin } = require("./marlin");
 
 /*
  * ESP3D simulator for development (npm run server / npm run dev), on :8090.
@@ -15,14 +17,20 @@ const path = require("path");
  *   /updatefw  upload-updatefw.cpp  admin only; "restarts" (forgets the sessions)
  *   /command   handle-command.cpp   logged in only; [ESP], [ESP111], [ESP112],
  *                                   [ESP420], [ESP800] like core/commands/ESPxxx.cpp;
- *                                   other G-code is "forwarded"
+ *                                   other G-code is "forwarded" to the printer
  * and serves the flash files at their path, like the board does.
+ *
+ * The printer is a Marlin emulator (config/marlin.js) behind the data
+ * WebSocket on :8282, in plain text like websocket_server.cpp with no
+ * subprotocol: one client at a time, a welcome line, [ESP500] pwd=<password>
+ * to log in, G-code lines in, the printer's lines out.
  *
  * The flash filesystem is the folder server/flash (created with sample files
  * on first start, ignored by git). Set ESP3D_AUTH=off to simulate a firmware
  * built without AUTHENTICATION_FEATURE (everyone is admin).
  */
-const port = 8090;
+const port = Number(process.env.ESP3D_PORT) || 8090;
+const STREAM_PORT = Number(process.env.ESP3D_STREAM_PORT) || 8282; // [ESP161], DEFAULT_WEBSOCKET_PORT
 const AUTH = process.env.ESP3D_AUTH !== "off";
 const FLASH = path.resolve(__dirname, "../server/flash");
 const FLASH_SIZE = 1441792; // 1.38 MB: a 1.5 MB LittleFS partition
@@ -115,7 +123,10 @@ const helpId = (h) => Number((/^\[ESP(\d*)\]/.exec(h) || [])[1] || 0);
 /** Answer of the firmware for one command line (esp3d_commands.cpp). */
 function runCommand(line) {
     const m = /^\[ESP(\d*)\](.*)$/.exec(line.trim());
-    if (!m) return "ESP3D says: command forwarded";
+    if (!m) {
+        if (line.trim()) marlin.process(line);
+        return "ESP3D says: command forwarded";
+    }
     const id = Number(m[1] || 0);
     const args = m[2].trim();
     const json = /(^|\s)json(=(yes|true|1))?(\s|$)/i.test(args);
@@ -137,6 +148,8 @@ function runCommand(line) {
             const all = { ip: BOARD.ip, gw: BOARD.gw, msk: BOARD.msk, dns: BOARD.dns };
             return json ? ok(all) : `IP: ${all.ip}\nGW: ${all.gw}\nMSK: ${all.msk}\nDNS: ${all.dns}\n`;
         }
+        case 161:
+            return json ? ok(String(STREAM_PORT)) : STREAM_PORT + "\n";
         case 112:
             return json ? ok(BOARD.hostname) : BOARD.hostname + "\n";
         case 420: {
@@ -341,5 +354,79 @@ app.get("/command", (req, res) => {
 // The board serves its flash files at their path.
 app.use(express.static(FLASH, { index: false }));
 
+// ------------------------------------------------- printer and data socket
+
+const marlin = new Marlin();
+let streamClient = null; // { ws, level }
+
+/** Answers to the socket's client; only it ever talks on the socket. */
+const reply = (ws, text) => ws.readyState === ws.OPEN && ws.send(text + "\n");
+
+// The printer's lines go to the authenticated client (all_clients in the firmware).
+marlin.on("line", (line) => {
+    if (streamClient && streamClient.level !== "guest") reply(streamClient.ws, line);
+});
+
+const stream = new WebSocketServer({
+    port: STREAM_PORT,
+    // No subprotocol: plain text. Offered ones are refused, as this simulator only speaks text.
+    handleProtocols: () => false,
+});
+
+stream.on("connection", (ws) => {
+    if (streamClient) {
+        reply(ws, "error: another client is already connected");
+        log("stream", chalk.red, "refused: another client is connected");
+        return ws.close();
+    }
+    const client = { ws, level: AUTH ? "guest" : "admin" };
+    streamClient = client;
+    log("stream", chalk.green, "client connected");
+    reply(ws, AUTH ? `Welcome to ESP3D V${BOARD.version}, please enter a command with credentials.` : `Welcome to ESP3D V${BOARD.version}.`);
+
+    let rx = "";
+    ws.on("message", (data, binary) => {
+        if (binary) return; // file transfer is not simulated
+        rx += data.toString();
+        const lines = rx.split("\n");
+        rx = lines.pop();
+        for (const raw of lines) {
+            const line = raw.replace(/\r$/, "").trim();
+            if (!line) continue;
+            const m = /^\[ESP(\d*)\](.*)$/.exec(line);
+            const pwd = m ? (/(?:^|\s)pwd=(\S*)/.exec(m[2]) || [])[1] : undefined;
+            if (pwd !== undefined && AUTH) {
+                const user = Object.keys(ACCOUNTS).find((u) => ACCOUNTS[u] === pwd);
+                if (!user) {
+                    reply(ws, "Wrong password");
+                    log("stream", chalk.red, "wrong password");
+                    continue;
+                }
+                client.level = user;
+                log("stream", chalk.green, `logged in as ${user}`);
+            }
+            if (m && Number(m[1]) === 500) {
+                if (/LOGOUT/i.test(m[2])) client.level = AUTH ? "guest" : "admin";
+                reply(ws, client.level);
+                continue;
+            }
+            if (client.level === "guest") {
+                reply(ws, "error: authentication required, use [ESP500] pwd=<password>");
+                continue;
+            }
+            if (m) {
+                reply(ws, runCommand(line).replace(/\n$/, ""));
+                continue;
+            }
+            log("stream", chalk.white, line);
+            marlin.process(line);
+        }
+    });
+    ws.on("close", () => {
+        if (streamClient === client) streamClient = null;
+        log("stream", chalk.yellow, "client disconnected");
+    });
+});
+
 seedFlash();
-app.listen(port, () => log("express", chalk.green, `ESP3D simulator on port ${port}, authentication ${AUTH ? "on (admin/admin, user/user)" : "off"}`));
+app.listen(port, () => log("express", chalk.green, `ESP3D simulator on port ${port}, printer socket on ${STREAM_PORT}, authentication ${AUTH ? "on (admin/admin, user/user)" : "off"}`));

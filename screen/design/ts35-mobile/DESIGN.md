@@ -302,7 +302,10 @@ All values are example data unless they are marked as coming from TS35.
 - Header action: Clear.
 - Log (flexible): black panel, mono 13/1.6; **only the newest lines show** (`justify-content: flex-end; overflow: hidden`), with no scrolling. Sent commands in orange with a `>>>` prefix, replies in light green, warnings (TRIGGERED, errors) in light red. Keep the last 18 lines.
 - Quick chips 3×2: G28 Home all, M114 Position, M105 Temps, M119 Endstops, M503 Settings, M115 Firmware.
-- Input row: `>` prompt + text field (mono, placeholder "Type a command, e.g. G28") + orange send button. Upper-case the command before sending.
+- Input row: `>` prompt + text field (mono, placeholder "Type a command, e.g. G28") + orange send button. Upper-case the G-code word before sending (`m23 Benchy.gco` → `M23 Benchy.gco`: file names keep their case).
+- Talks to the real printer over the printer link (ESP3D data WebSocket, plain text). Every line the printer prints goes to the log, also lines it sends on its own (temperature reports, `busy:`). One command is out at a time; chips tapped quickly queue up.
+- Link status card above the log while the printer cannot be used: "Connecting to the printer…", "Printer not connected, retrying", "Another client is using the printer link", or "Log in to use the printer" with a **Log in** link (→ Log in as User, back to the console). Hidden when connected.
+- A command that cannot be sent is logged in light red with the reason ("Not sent: printer not connected", "Not sent: log in to use the printer", …).
 
 ### Settings
 - "Screen" group card: Warning sound, Finish sound, Autosave, Auto power off (switches with sub-labels) + Language ▸ (opens a list of the 11 languages).

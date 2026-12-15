@@ -2,7 +2,7 @@ import { useRef, useState } from "preact/hooks";
 import { backOf, ScreenProps } from "../core/app";
 import { Icon } from "../core/icons";
 import { printer } from "../core/printer";
-import { Header } from "../core/ui";
+import { Header, LinkStatus } from "../core/ui";
 
 const CHIPS: Array<[string, string]> = [
     ["G28", "Home all"],
@@ -31,6 +31,8 @@ export function ConsoleScreen({ params }: ScreenProps) {
                     Clear
                 </button>
             </Header>
+
+            <LinkStatus />
 
             <div class="fill console-log" role="log" aria-live="polite">
                 {printer.log.map((l, i) => (

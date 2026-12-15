@@ -1,7 +1,7 @@
 /* Tools, Leveling, Endstops, Console, Settings, About. */
 import { fireEvent, screen } from "@testing-library/preact";
 import { describe, expect, it, vi } from "vitest";
-import { button, byLabel, h1, printer, renderApp, route, settle, spySend, tick, update } from "../helpers";
+import { button, byLabel, connectPrinter, flush, h1, nav, printer, printerSays, renderApp, route, settle, spySend, tick, update } from "../helpers";
 
 const toastText = () => screen.getByRole("status").textContent;
 const confirmSheet = () => fireEvent.click(document.querySelector(".sheet .btn-red, .sheet .btn-green")!);
@@ -116,17 +116,24 @@ describe("Endstops", () => {
 describe("Console", () => {
     const input = () => byLabel("G-code command") as HTMLInputElement;
     const lines = () => [...document.querySelectorAll(".console-log span")].map((e) => e.textContent);
+    const linkBanner = () => screen.queryByRole("status", { name: "Printer link" });
 
-    it("shows the log", () => {
+    it("shows the printer's lines", async () => {
         renderApp("console");
-        expect(lines()).toEqual([">>> M115", "FIRMWARE_NAME:Marlin 2.1 PROTOCOL_VERSION:1.0"]);
+        await connectPrinter();
+        expect(lines()).toEqual([]);
+        printerSays("FIRMWARE_NAME:Marlin 2.1.2.1", "ok");
+        expect(lines()).toEqual(["FIRMWARE_NAME:Marlin 2.1.2.1", "ok"]);
     });
 
-    it("sends a typed command with Enter and clears the field", () => {
+    it("sends a typed command with Enter and clears the field", async () => {
         renderApp("console");
+        const ws = await connectPrinter();
         fireEvent.input(input(), { target: { value: "m114" } });
         fireEvent.keyDown(input(), { key: "Enter" });
-        expect(lines().slice(-2)).toEqual([">>> M114", "X:0.00 Y:120.50 Z:10.00 E:0.00"]);
+        expect(ws.sent).toEqual(["M114\n"]);
+        printerSays("X:0.00 Y:120.50 Z:10.00 E:0.00 Count X:0 Y:9640 Z:4000", "ok");
+        expect(lines()).toEqual([">>> M114", "X:0.00 Y:120.50 Z:10.00 E:0.00 Count X:0 Y:9640 Z:4000", "ok"]);
         expect(input().value).toBe("");
     });
 
@@ -140,13 +147,53 @@ describe("Console", () => {
         expect(sent()).toEqual(["g28"]);
     });
 
-    it("sends quick chips and clears the log", () => {
+    it("sends quick chips one at a time, and clears the log", async () => {
         renderApp("console");
+        const ws = await connectPrinter();
         fireEvent.click(button(/^M119/));
-        expect(lines()).toContain("x_min: TRIGGERED");
-        expect(document.querySelector(".console-log span:last-child")!.getAttribute("style")).toContain("--log-ok");
+        fireEvent.click(button(/^M105/));
+        expect(ws.sent).toEqual(["M119\n"]);
+        printerSays("Reporting endstop status", "x_min: TRIGGERED", "ok");
+        expect(ws.sent).toEqual(["M119\n", "M105\n"]);
+        expect(document.querySelector(".console-log span:nth-child(4)")!.getAttribute("style")).toContain("--log-warn");
         fireEvent.click(button("Clear"));
         expect(lines()).toEqual([]);
+    });
+
+    it("says when the printer is not connected and why a command was not sent", async () => {
+        renderApp("console");
+        expect(linkBanner()!.textContent).toContain("Printer not connected");
+        fireEvent.click(button(/^G28/));
+        expect(lines()).toEqual([">>> G28", "Not sent: printer not connected"]);
+        await connectPrinter();
+        expect(linkBanner()).toBeNull();
+    });
+
+    it("offers a login when the board asks for credentials", async () => {
+        renderApp("console?back=tools");
+        await connectPrinter("Welcome to ESP3D V3.0.0, please enter a command with credentials.\n");
+        expect(linkBanner()!.textContent).toContain("Log in to use the printer");
+        expect(screen.getByText("Log in", { selector: "a" }).getAttribute("href")).toBe("#/login?back=console%3Fback%3Dtools&as=user");
+    });
+
+    it("logs the printer link in with the login screen's password", async () => {
+        renderApp("console");
+        const ws = await connectPrinter("Welcome to ESP3D V3.0.0, please enter a command with credentials.\n");
+        nav("login?back=console");
+        await flush();
+        (byLabel("Password") as HTMLInputElement).value = "admin";
+        fireEvent.click(button(/Log in/));
+        await flush();
+        expect(ws.sent).toEqual(["[ESP500] pwd=admin\n"]);
+        printerSays("admin");
+        settle();
+        expect(linkBanner()).toBeNull();
+    });
+
+    it("says when another client holds the link", async () => {
+        renderApp("console");
+        await connectPrinter("error: another client is already connected\n");
+        expect(linkBanner()!.textContent).toContain("Another client is using the printer link");
     });
 
     it("goes back to where it was opened from", () => {

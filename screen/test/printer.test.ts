@@ -1,9 +1,13 @@
 /*
- * The mock printer model: state changes, the G-code each action emits, and
- * the one-second simulation (heaters, print progress).
+ * The printer model: the console log fed by the printer link, state changes,
+ * the G-code each action emits, and the one-second simulation (heaters, print
+ * progress) the pages not yet wired still use.
  */
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { link, QUEUE_MAX } from "../src/core/link";
 import { FileEntry, HISTORY_LENGTH, Printer } from "../src/core/printer";
+import { connectPrinter, printerSays } from "./helpers";
+import { FakeSocket } from "./mocks";
 
 let p: Printer;
 let sent: () => string[];
@@ -20,62 +24,79 @@ const last = (n = 1) => p.log[p.log.length - n];
 const file = (name: string) => p.storage.sd.find((f) => f.name === name)!;
 
 describe("console log", () => {
-    it("upper-cases, trims and echoes commands with a reply", () => {
-        p.send("  m115 ");
-        expect(p.log.slice(-2)).toEqual([
-            { text: ">>> M115", kind: "cmd" },
-            { text: "FIRMWARE_NAME:Marlin 2.1 PROTOCOL_VERSION:1.0", kind: "ok" },
-        ]);
+    // The shared link, played by FakeSocket; this printer listens to it.
+    let off: () => void;
+    beforeEach(async () => {
+        off = p.attachLink();
+        await connectPrinter();
+    });
+    afterEach(() => off());
+
+    it("upper-cases the code, trims, logs and sends the command", () => {
+        p.send("  m23 Benchy.gco ");
+        expect(last()).toEqual({ text: ">>> M23 Benchy.gco", kind: "cmd" });
+        expect(FakeSocket.last().sent).toEqual(["M23 Benchy.gco\n"]);
     });
 
     it("ignores empty commands", () => {
-        const before = p.log.length;
         p.send("   ");
-        expect(p.log).toHaveLength(before);
+        expect(p.log).toEqual([]);
+        expect(FakeSocket.last().sent).toEqual([]);
     });
 
-    it("answers M105 with the heater temperatures", () => {
-        p.heaters.e0 = { current: 199.5, target: 200 };
-        p.send("M105");
-        expect(last().text).toMatch(/^ok T:199\.5 \/200\.0 B:/);
+    it("logs the printer's lines, errors and triggered switches as warnings", () => {
+        printerSays("ok T:20.0 /0.0", "Error:Printer halted", "x_min: TRIGGERED", "y_min: open", "!! cold extrusion");
+        expect(p.log).toEqual([
+            { text: "ok T:20.0 /0.0", kind: "ok" },
+            { text: "Error:Printer halted", kind: "warn" },
+            { text: "x_min: TRIGGERED", kind: "warn" },
+            { text: "y_min: open", kind: "ok" },
+            { text: "!! cold extrusion", kind: "warn" },
+        ]);
     });
 
-    it("answers M114 with the position", () => {
-        p.pos = { x: 1, y: 2.5, z: 0.2 };
-        p.send("M114");
-        expect(last().text).toBe("X:1.00 Y:2.50 Z:0.20 E:0.00");
-    });
-
-    it("answers M119 and flags triggered switches as warnings", () => {
-        p.pos = { x: 0, y: 50, z: 50 };
-        p.send("M119");
-        expect(p.log).toContainEqual({ text: "x_min: TRIGGERED", kind: "warn" });
-        expect(p.log).toContainEqual({ text: "y_min: open", kind: "ok" });
-    });
-
-    it("answers M503 and unknown commands", () => {
-        p.send("M503");
-        expect(last(2).text).toMatch(/^echo: Steps per unit/);
-        p.send("G4 P0");
-        expect(last()).toEqual({ text: "ok", kind: "ok" });
+    it("says why a command was not sent", () => {
+        link.stop();
+        p.send("G28");
+        expect(last()).toEqual({ text: "Not sent: printer not connected", kind: "warn" });
     });
 
     it("keeps only the newest 18 lines and can be cleared", () => {
-        for (let i = 0; i < 20; i++) p.send(`G4 P${i}`);
+        for (let i = 0; i < 20; i++) printerSays(`echo:${i}`);
         expect(p.log).toHaveLength(18);
-        expect(last(2).text).toBe(">>> G4 P19");
+        expect(last().text).toBe("echo:19");
         p.clearLog();
         expect(p.log).toEqual([]);
     });
 
     it("notifies subscribers until they unsubscribe", () => {
         const fn = vi.fn();
-        const off = p.subscribe(fn);
-        p.send("M115");
+        const unsubscribe = p.subscribe(fn);
+        printerSays("ok");
         expect(fn).toHaveBeenCalledTimes(1);
-        off();
-        p.send("M115");
+        unsubscribe();
+        printerSays("ok");
         expect(fn).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe("why a command was not sent", () => {
+    it("depends on the link state", async () => {
+        const reason = () => {
+            p.send("G28");
+            return last().text;
+        };
+        expect(reason()).toBe("Not sent: printer not connected");
+        await connectPrinter("Welcome to ESP3D V3.0.0, please enter a command with credentials.\n");
+        expect(reason()).toBe("Not sent: log in to use the printer");
+        printerSays("error: another client is already connected");
+        expect(reason()).toBe("Not sent: another client is using the printer link");
+    });
+
+    it("says when too many commands are waiting", async () => {
+        await connectPrinter();
+        for (let i = 0; i <= QUEUE_MAX; i++) link.send("G4 P1");
+        expect((p.send("G28"), last().text)).toBe("Not sent: too many commands waiting");
     });
 });
 

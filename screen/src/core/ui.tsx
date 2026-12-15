@@ -1,6 +1,7 @@
 /* Shared building blocks (DESIGN.md §5). */
 import { ComponentChildren } from "preact";
-import { link } from "./app";
+import { link, loginLink } from "./app";
+import { link as printerLink, LinkState } from "./link";
 import { cls } from "./html";
 import { Icon } from "./icons";
 
@@ -144,6 +145,30 @@ export function Step({ n, children }: { n: number; children: ComponentChildren }
                 {n}
             </span>
             <span style="font-size:14px;color:var(--text-2)">{children}</span>
+        </div>
+    );
+}
+
+const LINK_TEXT: Record<Exclude<LinkState, "online">, string> = {
+    connecting: "Connecting to the printer…",
+    offline: "Printer not connected, retrying",
+    login: "Log in to use the printer",
+    busy: "Another client is using the printer link",
+};
+
+/** Says why the printer cannot be used, if it cannot; nothing when online. */
+export function LinkStatus() {
+    const s = printerLink.state;
+    if (s === "online") return null;
+    return (
+        <div class="card" role="status" aria-label="Printer link" style="flex-direction:row;align-items:center;gap:12px;padding:10px 14px">
+            <Icon name={s === "login" ? "lock" : "printer"} size={20} style={`color:var(${s === "connecting" ? "--muted" : "--orange"})`} />
+            <span style="flex:1;font-size:14px">{LINK_TEXT[s]}</span>
+            {s === "login" && (
+                <a href={loginLink("user")} class="text-btn" style="display:grid;place-items:center">
+                    Log in
+                </a>
+            )}
         </div>
     );
 }

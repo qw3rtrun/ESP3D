@@ -6,7 +6,8 @@ import { setEspCommands } from "../src/core/espcmd";
 import { setEspFs } from "../src/core/espfs";
 import { setEspFirmware } from "../src/core/espfw";
 import { resetTerminal } from "../src/screens/espterm";
-import { MockEspAuth, MockEspCommands, MockEspFirmware, MockEspFs } from "./mocks";
+import { FakeSocket, MockEspAuth, MockEspCommands, MockEspFirmware, MockEspFs } from "./mocks";
+import { link } from "../src/core/link";
 import { Printer, printer } from "../src/core/printer";
 import { HOME, routes, watchJobEnd } from "../src/routes";
 
@@ -24,6 +25,7 @@ export function resetApp() {
         toast("");
     });
     vi.restoreAllMocks(); // spies are own properties of the singleton
+    link.reset();
     vi.clearAllTimers();
     const fresh = new Printer();
     vi.clearAllTimers(); // drop the interval the throwaway instance started
@@ -35,6 +37,7 @@ export function resetApp() {
     setEspCommands(new MockEspCommands());
     resetTerminal();
     resetSession();
+    printer.attachLink();
     // The singleton's own clock, as started by its constructor.
     setInterval(() => (printer as unknown as { tick(): void }).tick(), 1000);
 }
@@ -66,6 +69,23 @@ export function tick(seconds = 1) {
     act(() => {
         vi.advanceTimersByTime(seconds * 1000);
     });
+}
+
+/**
+ * Start the printer link and play the board's side up to "online" (or up to
+ * the login prompt with a welcome that asks for credentials).
+ */
+export async function connectPrinter(welcome = "Welcome to ESP3D V3.0.0.\n"): Promise<FakeSocket> {
+    link.start();
+    await flush(); // the [ESP161] port request
+    const ws = FakeSocket.last();
+    act(() => ws.receive(welcome));
+    return ws;
+}
+
+/** The printer prints these lines on the link. */
+export function printerSays(...lines: string[]) {
+    act(() => FakeSocket.last().receive(lines.map((l) => l + "\n").join("")));
 }
 
 /** Let pending promises (and timers up to ms) settle, then re-render. */

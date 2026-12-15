@@ -6,6 +6,7 @@ import { useRef, useState } from "preact/hooks";
 import { backOf, go, ScreenProps, toast } from "../core/app";
 import { Account, AuthError, espAuth, setSession, useSession } from "../core/espauth";
 import { Icon } from "../core/icons";
+import { link } from "../core/link";
 import { Empty, Header, Seg } from "../core/ui";
 
 const ROLE: Record<Account, string> = {
@@ -28,6 +29,7 @@ export function LoginScreen({ params }: ScreenProps) {
         setError("");
         try {
             setSession(await espAuth.login(account, password));
+            link.login(password); // the printer link logs in with it too
             toast(`Logged in as ${account}`);
             go(back);
         } catch (e) {
@@ -42,6 +44,7 @@ export function LoginScreen({ params }: ScreenProps) {
     const logout = async () => {
         try {
             setSession(await espAuth.logout());
+            link.logout();
             toast("Logged out");
         } catch (e) {
             toast((e as Error).message);
