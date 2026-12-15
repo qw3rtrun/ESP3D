@@ -9,10 +9,11 @@ with [Vite](https://vite.dev) instead of webpack, in TypeScript with
 **Being wired to the printer page by page.** Every action calls
 `printer.send()` with the Marlin G-code from DESIGN.md, and that G-code now goes
 to the printer over the printer link (`src/core/link.ts`). Wired so far: the
-G-code console (the printer's real output) and Home (the printer's
-temperatures, from `M155` reports or `M105` polls, and the link status). The
-heater values are real on every page; position, print progress and endstops are
-still simulated in `src/core/printer.ts` until their pages are wired.
+G-code console (the printer's real output), Home (the printer's
+temperatures, from `M155` reports or `M105` polls, and the link status) and
+Motion (the position from `M114` after every move). Temperatures and position
+are real on every page; print progress and endstops are still simulated in
+`src/core/printer.ts` until their pages are wired.
 
 The printer link is ESP3D's data WebSocket (`WS_DATA_FEATURE`) in plain text:
 `ws://<board>:8282/` (port from `[ESP161]`) with no subprotocol. G-code goes out

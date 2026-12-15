@@ -5,7 +5,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { link, QUEUE_MAX } from "../src/core/link";
-import { FileEntry, HISTORY_LENGTH, parseTemps, Printer, TEMP_INTERVAL } from "../src/core/printer";
+import { FileEntry, HISTORY_LENGTH, parsePosition, parseTemps, Printer, TEMP_INTERVAL } from "../src/core/printer";
 import { connectPrinter, printerSays } from "./helpers";
 import { FakeSocket } from "./mocks";
 
@@ -248,26 +248,41 @@ describe("heaters", () => {
 });
 
 describe("motion", () => {
-    it("homes all axes, XY or Z", () => {
+    it("homes all axes, XY or Z, and leaves the position to the printer", () => {
         p.pos = { x: 10, y: 20, z: 30 };
         p.home("Z");
-        expect(p.pos).toEqual({ x: 10, y: 20, z: 0 });
         p.home("XY");
-        expect(p.pos).toEqual({ x: 0, y: 0, z: 0 });
-        p.pos = { x: 5, y: 5, z: 5 };
         p.home();
-        expect(p.pos).toEqual({ x: 0, y: 0, z: 0 });
         expect(sent()).toEqual(["G28 Z", "G28 X Y", "G28"]);
+        expect(p.pos).toEqual({ x: 10, y: 20, z: 30 }); // until the printer answers M114
     });
 
-    it("jogs in relative mode and clamps to the build volume", () => {
-        p.pos = { x: 0, y: 0, z: 0 };
+    it("jogs in relative mode", () => {
         p.jog("x", 10);
         p.jog("z", 0.1);
         p.jog("y", -50);
-        p.jog("x", 500);
-        expect(p.pos).toEqual({ x: 220, y: 0, z: 0.1 });
-        expect(sent().slice(0, 6)).toEqual(["G91", "G1 X10 F3000", "G90", "G91", "G1 Z0.1 F600", "G90"]);
+        expect(sent()).toEqual(["G91", "G1 X10 F3000", "G90", "G91", "G1 Z0.1 F600", "G90", "G91", "G1 Y-50 F3000", "G90"]);
+    });
+
+    it("parses positions", () => {
+        expect(parsePosition("X:10.00 Y:-2.50 Z:0.20 E:3.00 Count X:800 Y:-200 Z:80")).toEqual({ x: 10, y: -2.5, z: 0.2 });
+        expect(parsePosition("X:0 Y:0 Z:0")).toEqual({ x: 0, y: 0, z: 0 });
+        expect(parsePosition("echo:  M92 X80.00 Y80.00 Z400.00 E93.00")).toBeNull();
+        expect(parsePosition("ok")).toBeNull();
+    });
+
+    it("reads the position from M114 after a move; its own M114 stays out of the log", async () => {
+        const off = p.attachLink();
+        const ws = await connectPrinter();
+        p.jog("x", 10);
+        for (const reply of [["ok"], ["ok"], ["ok"], ["X:10.00 Y:0.00 Z:0.00 E:0.00 Count X:800 Y:0 Z:0", "ok"]]) printerSays(...reply);
+        expect(ws.sent).toEqual(["G91\n", "G1 X10 F3000\n", "G90\n", "M114\n"]);
+        expect(p.pos).toEqual({ x: 10, y: 0, z: 0 });
+        expect(p.posKnown).toBe(true);
+        expect(p.log.map((l) => l.text)).toEqual([">>> G91", ">>> G1 X10 F3000", ">>> G90", "ok", "ok", "ok"]);
+        ws.drop();
+        expect(p.posKnown).toBe(false);
+        off();
     });
 
     it("turns motors off with M84", () => {

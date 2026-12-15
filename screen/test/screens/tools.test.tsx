@@ -80,14 +80,16 @@ describe("Endstops", () => {
     const states = () => [...document.querySelectorAll(".card .es")].map((e) => e.textContent);
 
     it("shows MIN/MAX per axis and the runout sensors", () => {
+        printer.pos = { x: 0, y: 120.5, z: 10 }; // still simulated from the position until Endstops is wired
         renderApp("endstops");
         expect(states()).toEqual(["Triggered", "Open", "Open", "Open", "Open", "Open", "Open", "Open"]);
         expect(screen.getByText("Live · 1 s")).toBeTruthy();
     });
 
     it("follows the switches live", () => {
+        printer.pos = { x: 0, y: 120.5, z: 10 };
         renderApp("endstops");
-        update(() => printer.home());
+        update(() => (printer.pos = { x: 0, y: 0, z: 0 }));
         tick(1);
         expect(states().slice(0, 6)).toEqual(["Triggered", "Open", "Triggered", "Open", "Triggered", "Open"]);
         update(() => (printer.runout[1] = true));

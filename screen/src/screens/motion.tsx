@@ -1,4 +1,4 @@
-import { useState } from "preact/hooks";
+import { useEffect, useState } from "preact/hooks";
 import { toast } from "../core/app";
 import { Icon, IconName } from "../core/icons";
 import { Axis, printer } from "../core/printer";
@@ -28,8 +28,8 @@ function Pos({ axis, first }: { axis: Axis; first?: boolean }) {
     return (
         <div class="col" style={first ? "gap:2px" : "gap:2px;border-left:1px solid var(--line);padding-left:14px"}>
             <span style={`font-size:12px;color:var(--${AXIS_COLOR[axis]});font-weight:600`}>{axis.toUpperCase()}</span>
-            <span class="mono" style="font-size:24px">
-                {printer.pos[axis].toFixed(2)}
+            <span class="mono" style={`font-size:24px${printer.posKnown ? "" : ";color:var(--muted)"}`}>
+                {printer.posKnown ? printer.pos[axis].toFixed(2) : "--"}
             </span>
         </div>
     );
@@ -37,6 +37,7 @@ function Pos({ axis, first }: { axis: Axis; first?: boolean }) {
 
 export function MotionScreen() {
     const [step, setStep] = useState(10);
+    useEffect(() => printer.queryPosition(), []); // where the printer is now
     return (
         <div class="screen">
             <Header title="Motion" back="main" />

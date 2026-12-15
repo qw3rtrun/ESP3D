@@ -5,8 +5,9 @@
  * through the link (core/link.ts); the printer's lines fill the console log.
  * Heater temperatures come from the printer: Marlin's auto-report (M155 S2,
  * asked for on every connect) or, if it has none, M105 every 2 seconds.
- * Position, print progress and endstops are still simulated until their pages
- * are wired.
+ * The position comes from M114, asked for quietly when Motion opens and after
+ * every move. Print progress and endstops are still simulated until their
+ * pages are wired.
  */
 import { clamp, round } from "./html";
 import { link } from "./link";
@@ -182,6 +183,12 @@ export function parseTemps(line: string): Partial<Record<HeaterId, { current: nu
     return Object.keys(out).length ? out : null;
 }
 
+/** Position in an M114 answer (or M154 report): "X:10.00 Y:0.00 Z:0.20 E:0.00 Count X:...". */
+export function parsePosition(line: string): { x: number; y: number; z: number } | null {
+    const m = /^X:\s*(-?\d+(?:\.\d+)?)\s+Y:\s*(-?\d+(?:\.\d+)?)\s+Z:\s*(-?\d+(?:\.\d+)?)/.exec(line.trim());
+    return m ? { x: Number(m[1]), y: Number(m[2]), z: Number(m[3]) } : null;
+}
+
 /** Why a command was not sent, by link state. */
 function notSent(): string {
     switch (link.state) {
@@ -230,7 +237,11 @@ export class Printer {
         bed: flatHistory(24),
     };
 
-    pos = { x: 0, y: 120.5, z: 10 };
+    pos = { x: 0, y: 0, z: 0 };
+    /** A position came from the printer since the link went online. */
+    posKnown = false;
+    /** M114 the screen sent itself whose position line is still due (not logged). */
+    private quietPositions = 0;
     rates = { speed: 100, flow: 100, fan: 100 };
     zOffset = 0;
     extrudedSession = 0;
@@ -354,6 +365,8 @@ export class Printer {
             this.autoReport = false;
             this.onlineSeconds = 0;
             this.tempsKnown = false;
+            this.posKnown = false;
+            this.quietPositions = 0;
             if (link.state === "online") this.sendQuiet(`M155 S${TEMP_INTERVAL}`);
             this.changed();
         });
@@ -381,6 +394,15 @@ export class Printer {
                 if (t.target !== undefined && now - this.targetSetAt[id] >= TARGET_HOLD_MS) h.target = Math.round(t.target);
             }
             this.tempsKnown = true;
+        }
+        const pos = parsePosition(line);
+        if (pos) {
+            this.pos = pos;
+            this.posKnown = true;
+            if (this.quietPositions > 0) {
+                this.quietPositions--;
+                return false;
+            }
         }
         const ok = /^ok\b/.test(line);
         if (ok && this.quietOks > 0) {
@@ -436,25 +458,29 @@ export class Printer {
 
     // ---------------------------------------------------------------- motion
 
+    /**
+     * Ask the printer where it is (M114), quietly: the answer updates pos and
+     * stays out of the console. Queued behind earlier commands, so after a move
+     * it reports where the move ended (soft endstops included).
+     */
+    queryPosition() {
+        if (link.send("M114")) {
+            this.quietPositions++;
+            this.quietOks++;
+        }
+    }
+
     home(axes: "" | "XY" | "Z" = "") {
         this.send(axes === "" ? "G28" : axes === "XY" ? "G28 X Y" : "G28 Z");
-        if (axes !== "Z") {
-            this.pos.x = 0;
-            this.pos.y = 0;
-        }
-        if (axes !== "XY") this.pos.z = 0;
-        this.changed();
+        this.queryPosition();
     }
 
     jog(axis: Axis, distance: number) {
-        const max = this.machine.buildSize[axis];
-        const next = round(clamp(this.pos[axis] + distance, 0, max), 2);
         const feed = axis === "z" ? 600 : 3000;
         this.send("G91");
         this.send(`G1 ${axis.toUpperCase()}${distance} F${feed}`);
         this.send("G90");
-        this.pos[axis] = next;
-        this.changed();
+        this.queryPosition();
     }
 
     motorsOff() {

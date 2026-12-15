@@ -177,6 +177,7 @@ All values are example data unless they are marked as coming from TS35.
 - Jog area (flexible): 3×3 XY pad (+Y top, −X left, Home XY centre, +X right, −Y bottom) + 84 px Z column (+Z, Home Z, −Z).
 - Bottom: Home all (red primary) + Motors off.
 - Commands: `G91` + `G1 X±step F…` + `G90`; `G28 X Y`, `G28 Z`, `G28`; `M84`.
+- The position is the printer's: `M114`, sent quietly (not in the console) when the page opens and after every jog or home, queued behind the move so it reports where the printer stopped (soft endstops included). Grey "--" until the first answer. The numbers change when the printer answers, not on the tap.
 
 ### Filament
 - Header: E1/E2 extruder control.
