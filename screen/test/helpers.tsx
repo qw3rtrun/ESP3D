@@ -173,7 +173,10 @@ export const route = () => location.hash.replace(/^#\/?/, "").split("?")[0];
 export function spySend() {
     const spy = vi.spyOn(printer, "send");
     spy.mockClear();
-    return () => spy.mock.calls.map((c) => c[0]);
+    return () => sentLines(spy.mock.calls);
 }
+
+/** The lines printer.send() was asked for, one per command (send takes several; "" sends nothing). */
+export const sentLines = (calls: string[][]) => calls.flat().map((c) => c.trim()).filter(Boolean);
 
 export { printer, screen };

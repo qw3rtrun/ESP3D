@@ -2,7 +2,7 @@ import { useEffect, useState } from "preact/hooks";
 import { toast } from "../core/app";
 import { Icon } from "../core/icons";
 import { link } from "../core/link";
-import { printer } from "../core/printer";
+import { printer, tool } from "../core/printer";
 import { Header, ProgressBar, Seg } from "../core/ui";
 
 type Ext = "e0" | "e1";
@@ -88,7 +88,7 @@ export function FilamentScreen() {
                     class="big-btn fill-blue"
                     disabled={!ready}
                     onClick={() => {
-                        printer.loadFilament(e);
+                        printer.send("M701 " + tool(e)); // lengths and speeds from the firmware (FILAMENT_LOAD_UNLOAD_GCODES)
                         toast("Loading filament");
                     }}
                 >
@@ -106,7 +106,7 @@ export function FilamentScreen() {
                     class="big-btn bg-surface"
                     disabled={!ready}
                     onClick={() => {
-                        printer.unloadFilament(e);
+                        printer.send("M702 " + tool(e));
                         toast("Unloading filament");
                     }}
                 >

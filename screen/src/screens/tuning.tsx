@@ -124,7 +124,7 @@ export function TuningScreen({ params }: ScreenProps) {
                 <button
                     class="tune-tile bg-blue-tint"
                     onClick={() => {
-                        printer.swapFilament();
+                        printer.send("M600");
                         toast("Filament change started (M600)");
                     }}
                 >

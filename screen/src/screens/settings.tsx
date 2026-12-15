@@ -78,7 +78,7 @@ export function SettingsScreen({ params }: ScreenProps) {
                         class="btn btn-secondary"
                         style="width:110px"
                         onClick={() => {
-                            printer.revertSettings();
+                            printer.send("M501");
                             toast("Settings reverted from EEPROM");
                         }}
                     >
@@ -88,7 +88,7 @@ export function SettingsScreen({ params }: ScreenProps) {
                         class="btn btn-green"
                         style="flex:1;font-size:16px"
                         onClick={() => {
-                            printer.saveSettings();
+                            printer.send("M500");
                             toast("Saved to EEPROM");
                         }}
                     >

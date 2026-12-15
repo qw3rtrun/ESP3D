@@ -146,7 +146,7 @@ export function MainScreen() {
                     class="quick-btn"
                     disabled={!online}
                     onClick={() => {
-                        printer.motorsOff();
+                        printer.send("M84");
                         toast("Motors off");
                     }}
                 >

@@ -8,9 +8,13 @@
  * The position comes from M114, asked for quietly when Motion opens and after
  * every move; the endstops from M119, polled while Endstops is open. Print
  * progress is still simulated until its pages are wired.
+ *
+ * G-code lives here when the screen reads the answer or sends a sequence;
+ * single commands it only fires (M84, M500, M600, M701...) are sent by
+ * their screens with send().
  */
 import { clamp, round } from "./html";
-import { link } from "./link";
+import { link, LinkState } from "./link";
 
 export type HeaterId = "e0" | "e1" | "bed";
 export type Axis = "x" | "y" | "z";
@@ -200,21 +204,25 @@ export interface EndstopReport {
 
 const noSwitches = (): EndstopReport => ({ axes: { x: [null, null], y: [null, null], z: [null, null] }, runout: [] });
 
-/** Why a command was not sent, by link state. */
-function notSent(): string {
-    switch (link.state) {
-        case "login":
-            return "Not sent: log in to use the printer";
-        case "busy":
-            return "Not sent: another client is using the printer link";
-        case "online":
-            return "Not sent: too many commands waiting";
-        case "off":
-            return "Not sent: offline mode, connect the printer first";
-        default:
-            return "Not sent: printer not connected";
-    }
-}
+/**
+ * A line of an M119 report: "x_min: open", "z_max: TRIGGERED", "filament: open"
+ * (or filament1:, filament2:), and any other switch ("z_probe: open").
+ */
+const SWITCH_LINE = /^(?:([xyz])_(min|max)|filament(\d*)|\w+):\s*(TRIGGERED|open)/i;
+
+/** Why a command was not sent, by link state (default: printer not connected). */
+const NOT_SENT: Partial<Record<LinkState, string>> = {
+    login: "log in to use the printer",
+    busy: "another client is using the printer link",
+    online: "too many commands waiting",
+    off: "offline mode, connect the printer first",
+};
+
+/** The tool (T0, T1) of a nozzle. */
+export const tool = (id: HeaterId) => (id === "e1" ? "T1" : "T0");
+
+/** What each Tuning rate sends: the value follows (the fan in 0..255). */
+const RATE_CODES = { speed: "M220 S", flow: "M221 S", fan: "M106 S" } as const;
 
 export class Printer {
     readonly machine = {
@@ -345,16 +353,31 @@ export class Printer {
     // ---------------------------------------------------------------- G-code
 
     /**
-     * Send a G-code line to the printer through the link (core/link.ts), and
-     * log it. The answers come back as lines from the link (attachLink).
+     * Send G-code lines to the printer through the link (core/link.ts), in
+     * order, and log them. The answers come back as lines from the link
+     * (attachLink). One that cannot be sent stops the rest: half a sequence
+     * (G91 without its G90) must not run.
      */
-    send(command: string): void {
-        // Upper-case the code only: parameters such as file names keep their case.
-        const cmd = command.trim().replace(/^\S+/, (c) => c.toUpperCase());
-        if (!cmd) return;
-        this.pushLog({ text: ">>> " + cmd, kind: "cmd" });
-        if (!link.send(cmd)) this.pushLog({ text: notSent(), kind: "warn" });
+    send(...commands: string[]): void {
+        for (const command of commands) {
+            // Upper-case the code only: parameters such as file names keep their case.
+            const cmd = command.trim().replace(/^\S+/, (c) => c.toUpperCase());
+            if (!cmd) continue;
+            this.pushLog({ text: ">>> " + cmd, kind: "cmd" });
+            if (!link.send(cmd)) {
+                this.pushLog({ text: "Not sent: " + (NOT_SENT[link.state] ?? "printer not connected"), kind: "warn" });
+                break;
+            }
+        }
         this.changed();
+    }
+
+    /**
+     * Send the screen's own commands (queries, waits): neither they nor what
+     * the printer answers are logged. Returns whether all of them left.
+     */
+    ask(...commands: string[]): boolean {
+        return commands.every((cmd) => link.send(cmd, true));
     }
 
     clearLog() {
@@ -380,11 +403,8 @@ export class Printer {
             this.posKnown = false;
             this.switches = this.reading = null;
             this.pollPending = false;
-            if (link.state === "online") {
-                this.sendQuiet(`M155 S${TEMP_INTERVAL}`);
-                this.sendQuiet("M302"); // the cold extrusion limit
-                this.sendQuiet("M211"); // the travel limits
-            }
+            // temperature reports, the cold extrusion limit, the travel limits
+            if (link.state === "online") this.ask(`M155 S${TEMP_INTERVAL}`, "M302", "M211");
             this.changed();
         });
         return () => {
@@ -392,11 +412,6 @@ export class Printer {
             offLine();
             offState();
         };
-    }
-
-    /** Sends a command of the screen's own: neither it nor what the printer answers is logged. */
-    private sendQuiet(cmd: string): boolean {
-        return link.send(cmd, true);
     }
 
     /**
@@ -421,17 +436,15 @@ export class Printer {
             if (/(^|\s)T\d?:\s*-?[\d.]+\s*\//.test(line)) this.extruders = /(^|\s)T1:/.test(line) ? 2 : 1;
             this.tempsKnown = true;
         }
-        // M119: "Reporting endstop status", then "x_min: open", "z_max: TRIGGERED",
-        // "filament: open" (or filament1:, filament2:) for what is fitted, then ok.
-        const sw = /^([xyz])_(min|max):\s*(TRIGGERED|open)/i.exec(line);
-        const fil = /^filament(\d*):\s*(TRIGGERED|open)/i.exec(line);
+        // M119: "Reporting endstop status", then a line per fitted switch, then ok.
+        const sw = SWITCH_LINE.exec(line);
         if (line.trim() === "Reporting endstop status") {
             this.reading = noSwitches();
         } else if (this.reading && sw) {
-            this.reading.axes[sw[1].toLowerCase() as Axis][sw[2].toLowerCase() === "min" ? 0 : 1] = sw[3].toUpperCase() === "TRIGGERED";
-        } else if (this.reading && fil) {
-            this.reading.runout[fil[1] ? Number(fil[1]) - 1 : 0] = fil[2].toUpperCase() === "TRIGGERED";
-        } else if (this.reading && !/^[a-z_\d]+:\s*(TRIGGERED|open)/i.test(line)) {
+            const on = sw[4].length > 4; // TRIGGERED, not open
+            if (sw[1]) this.reading.axes[sw[1].toLowerCase() as Axis][/min/i.test(sw[2]) ? 0 : 1] = on;
+            else if (sw[3] !== undefined) this.reading.runout[sw[3] ? Number(sw[3]) - 1 : 0] = on;
+        } else if (this.reading) {
             // first line after the report (its ok): the report is complete
             this.switches = this.reading;
             this.reading = null;
@@ -470,8 +483,7 @@ export class Printer {
         this.heaters[id].target = v;
         this.targetSetAt[id] = Date.now();
         if (v > 0) this.heatMemory[id] = v;
-        if (id === "bed") this.send(`M140 S${v}`);
-        else this.send(`M104 S${v} T${id === "e0" ? 0 : 1}`);
+        this.send(id === "bed" ? `M140 S${v}` : `M104 S${v} ${tool(id)}`);
     }
 
     setHeaterOn(id: HeaterId, on: boolean) {
@@ -503,44 +515,28 @@ export class Printer {
 
     // ---------------------------------------------------------------- motion
 
-    /**
-     * Ask the printer where it is (M114), quietly: the answer updates pos and
-     * stays out of the console. Queued behind earlier commands, so after a move
-     * it reports where the move ended (soft endstops included).
-     */
-    queryPosition() {
-        this.sendQuiet("M114");
-    }
+    // After a move the screen asks where the printer is (M114, queued behind the
+    // move, so it reports where the move ended, soft endstops included).
 
-    home(axes: "" | "XY" | "Z" = "") {
-        this.send(axes === "" ? "G28" : axes === "XY" ? "G28 X Y" : "G28 Z");
-        this.queryPosition();
+    /** Home all axes, or "X Y", or "Z". */
+    home(axes: "" | "X Y" | "Z" = "") {
+        this.send(("G28 " + axes).trim());
+        this.ask("M114");
     }
 
     jog(axis: Axis, distance: number) {
-        const feed = axis === "z" ? 600 : 3000;
-        this.send("G91");
-        this.send(`G1 ${axis.toUpperCase()}${distance} F${feed}`);
-        this.send("G90");
-        this.queryPosition();
-    }
-
-    motorsOff() {
-        this.send("M84");
+        this.send("G91", `G1 ${axis.toUpperCase()}${distance} F${axis === "z" ? 600 : 3000}`, "G90");
+        this.ask("M114");
     }
 
     /**
      * Leveling: lift, move over (x, y), lower to Z0, in absolute mode. Then
-     * waits for the moves to finish (M400) and reads the position back (M114),
-     * both quietly: pos reaching (x, y, 0) means the nozzle is there.
+     * waits for the moves to finish (M400) and reads the position back (M114):
+     * pos reaching (x, y, 0) means the nozzle is there.
      */
     moveToPoint(x: number, y: number) {
-        this.send("G90");
-        this.send("G1 Z5 F600");
-        this.send(`G1 X${x} Y${y} F3000`);
-        this.send("G1 Z0 F600");
-        this.sendQuiet("M400");
-        this.queryPosition();
+        this.send("G90", "G1 Z5 F600", `G1 X${x} Y${y} F3000`, "G1 Z0 F600");
+        this.ask("M400", "M114");
     }
 
     /** Whether the last reported position is (x, y, z). */
@@ -558,7 +554,7 @@ export class Printer {
         // A report more than 5 s late will not come (its ok was taken for another): poll again.
         if (this.pollPending && Date.now() - this.lastPollAt < 5000) return;
         this.lastPollAt = Date.now();
-        this.pollPending = this.sendQuiet("M119");
+        this.pollPending = this.ask("M119");
     }
 
     // -------------------------------------------------------------- filament
@@ -572,21 +568,8 @@ export class Printer {
      * default absolute E (M82). Selects the nozzle only on a two-nozzle printer.
      */
     extrude(id: "e0" | "e1", mm: number, feed: number) {
-        if (this.extruders === 2) this.send(`T${id === "e0" ? 0 : 1}`);
-        this.send("M83");
-        this.send(`G1 E${mm} F${feed}`);
-        this.send("M82");
         this.extrudedSession += mm;
-        this.changed();
-    }
-
-    /** M701 / M702: lengths and speeds from the firmware (needs FILAMENT_LOAD_UNLOAD_GCODES). */
-    loadFilament(id: "e0" | "e1") {
-        this.send(`M701 T${id === "e0" ? 0 : 1}`);
-    }
-
-    unloadFilament(id: "e0" | "e1") {
-        this.send(`M702 T${id === "e0" ? 0 : 1}`);
+        this.send(this.extruders === 2 ? tool(id) : "", "M83", `G1 E${mm} F${feed}`, "M82");
     }
 
     // ----------------------------------------------------------------- files
@@ -610,8 +593,7 @@ export class Printer {
     // ------------------------------------------------------------------ jobs
 
     startPrint(file: FileEntry, progress = 0, elapsed = 0) {
-        this.send(`M23 ${file.name}`);
-        this.send("M24");
+        this.send(`M23 ${file.name}`, "M24");
         file.isNew = false;
         this.lastPrinted = file.name;
         if (this.heaters.e0.target === 0) this.setTarget("e0", this.heatMemory.e0);
@@ -658,9 +640,7 @@ export class Printer {
 
     setRate(key: "speed" | "flow" | "fan", value: number) {
         this.rates[key] = value;
-        if (key === "speed") this.send(`M220 S${value}`);
-        else if (key === "flow") this.send(`M221 S${value}`);
-        else this.send(`M106 S${Math.round((value / 100) * 255)}`);
+        this.send(RATE_CODES[key] + (key === "fan" ? Math.round((value / 100) * 255) : value));
     }
 
     babystep(newOffset: number) {
@@ -668,10 +648,6 @@ export class Printer {
         this.zOffset = round(newOffset, 2);
         if (delta !== 0) this.send(`M290 Z${delta}`);
         else this.changed();
-    }
-
-    swapFilament() {
-        this.send("M600");
     }
 
     setAutosave(on: boolean) {
@@ -699,16 +675,6 @@ export class Printer {
         this.changed();
     }
 
-    // -------------------------------------------------------------- settings
-
-    saveSettings() {
-        this.send("M500");
-    }
-
-    revertSettings() {
-        this.send("M501");
-    }
-
     // ------------------------------------------------------------------ wifi
 
     scanWifi() {
@@ -732,7 +698,7 @@ export class Printer {
         if (this.attached && link.state === "online") {
             this.onlineSeconds++;
             const due = this.onlineSeconds > TEMP_INTERVAL + 1 && this.onlineSeconds % TEMP_INTERVAL === 0;
-            if (due && !this.autoReport && link.idle) this.sendQuiet("M105");
+            if (due && !this.autoReport && link.idle) this.ask("M105");
         }
         if (this.tempsKnown) {
             (Object.keys(this.heaters) as HeaterId[]).forEach((id) => {

@@ -37,7 +37,7 @@ function Pos({ axis, first }: { axis: Axis; first?: boolean }) {
 
 export function MotionScreen() {
     const [step, setStep] = useState(10);
-    useEffect(() => printer.queryPosition(), []); // where the printer is now
+    useEffect(() => void printer.ask("M114"), []); // where the printer is now
     return (
         <div class="screen">
             <Header title="Motion" back="main" />
@@ -59,7 +59,7 @@ export function MotionScreen() {
                     <Jog axis="y" dir={1} icon="chevronUp" step={step} />
                     <span />
                     <Jog axis="x" dir={-1} icon="back" step={step} />
-                    <button class="jog" aria-label="Home X and Y" style="background:var(--text);color:var(--bg)" onClick={() => printer.home("XY")}>
+                    <button class="jog" aria-label="Home X and Y" style="background:var(--text);color:var(--bg)" onClick={() => printer.home("X Y")}>
                         <Icon name="home" />
                         <span style="font-size:12px">XY</span>
                     </button>
@@ -87,7 +87,7 @@ export function MotionScreen() {
                     class="btn btn-secondary"
                     style="width:128px;font-size:14px"
                     onClick={() => {
-                        printer.motorsOff();
+                        printer.send("M84");
                         toast("Motors off");
                     }}
                 >

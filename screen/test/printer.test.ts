@@ -6,7 +6,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { link, QUEUE_MAX } from "../src/core/link";
 import { FileEntry, HISTORY_LENGTH, parsePosition, parseTemps, Printer, TEMP_INTERVAL } from "../src/core/printer";
-import { connectPrinter, printerSays } from "./helpers";
+import { connectPrinter, printerSays, sentLines } from "./helpers";
 import { FakeSocket } from "./mocks";
 
 let p: Printer;
@@ -15,7 +15,7 @@ let sent: () => string[];
 beforeEach(() => {
     p = new Printer();
     const spy = vi.spyOn(p, "send");
-    sent = () => spy.mock.calls.map((c) => c[0]);
+    sent = () => sentLines(spy.mock.calls);
 });
 
 const sec = (n = 1) => vi.advanceTimersByTime(n * 1000);
@@ -96,6 +96,12 @@ describe("why a command was not sent", () => {
         expect(reason()).toBe("Not sent: log in to use the printer");
         printerSays("error: another client is already connected");
         expect(reason()).toBe("Not sent: another client is using the printer link");
+    });
+
+    it("stops a sequence at the first command that cannot leave", () => {
+        link.stop();
+        p.jog("x", 10);
+        expect(p.log.map((l) => l.text)).toEqual([">>> G91", "Not sent: offline mode, connect the printer first"]);
     });
 
     it("says when too many commands are waiting", async () => {
@@ -233,7 +239,7 @@ describe("heaters", () => {
         expect(p.isHeating()).toBe(false);
     });
 
-    it("is heating while a heater is more than 2° below its target", () => {
+    it("is heating while a heater is more than 2Â° below its target", () => {
         p.setTarget("e0", 200);
         expect(p.isHeating()).toBe(true);
         p.heaters.e0.current = 198.5;
@@ -284,7 +290,7 @@ describe("motion", () => {
     it("homes all axes, XY or Z, and leaves the position to the printer", () => {
         p.pos = { x: 10, y: 20, z: 30 };
         p.home("Z");
-        p.home("XY");
+        p.home("X Y");
         p.home();
         expect(sent()).toEqual(["G28 Z", "G28 X Y", "G28"]);
         expect(p.pos).toEqual({ x: 10, y: 20, z: 30 }); // until the printer answers M114
@@ -318,10 +324,6 @@ describe("motion", () => {
         off();
     });
 
-    it("turns motors off with M84", () => {
-        p.motorsOff();
-        expect(sent()).toEqual(["M84"]);
-    });
 
     describe("endstops from M119", () => {
         let off: () => void;
@@ -373,7 +375,7 @@ describe("motion", () => {
 });
 
 describe("filament", () => {
-    it("allows extrusion only above the firmware's limit (170° until M302 says), with a known temperature", () => {
+    it("allows extrusion only above the firmware's limit (170Â° until M302 says), with a known temperature", () => {
         p.heaters.e1.current = 200;
         expect(p.canExtrude("e1")).toBe(false); // no reading yet
         p.tempsKnown = true;
@@ -419,11 +421,6 @@ describe("filament", () => {
         expect(sent()).toEqual(["M83", "G1 E10 F180", "M82"]);
     });
 
-    it("loads and unloads with M701 / M702", () => {
-        p.loadFilament("e0");
-        p.unloadFilament("e1");
-        expect(sent()).toEqual(["M701 T0", "M702 T1"]);
-    });
 });
 
 describe("files", () => {
@@ -533,10 +530,9 @@ describe("print jobs", () => {
         expect(p.zOffset).toBe(0.02);
     });
 
-    it("swaps filament with M600 and sets autosave with M413", () => {
-        p.swapFilament();
+    it("sets autosave with M413", () => {
         p.setAutosave(false);
-        expect(sent()).toEqual(["M600", "M413 S0"]);
+        expect(sent()).toEqual(["M413 S0"]);
         expect(p.options.autosave).toBe(false);
     });
 });
@@ -565,12 +561,6 @@ describe("power-loss recovery", () => {
 });
 
 describe("settings and Wi-Fi", () => {
-    it("saves with M500 and reverts with M501", () => {
-        p.saveSettings();
-        p.revertSettings();
-        expect(sent()).toEqual(["M500", "M501"]);
-    });
-
     it("sets screen options", () => {
         p.setOption("warnSound", false);
         p.setOption("language", "Deutsch");
