@@ -205,10 +205,6 @@ function notSent(): string {
     }
 }
 
-function flatHistory(v: number): number[] {
-    return new Array<number>(HISTORY_LENGTH).fill(v);
-}
-
 export class Printer {
     readonly machine = {
         model: "JZ-TS35",
@@ -225,17 +221,19 @@ export class Printer {
     };
 
     heaters: Record<HeaterId, Heater> = {
-        e0: { current: 26, target: 0 },
-        e1: { current: 25, target: 0 },
-        bed: { current: 24, target: 0 },
+        e0: { current: 0, target: 0 },
+        e1: { current: 0, target: 0 },
+        bed: { current: 0, target: 0 },
     };
+    /**
+     * Nozzles of the printer, from its temperature reports: "T0:" and "T1:"
+     * appear only with two. Assumed 2 until a report says.
+     */
+    extruders: 1 | 2 = 2;
     /** Target a heater gets when it is switched on again (Preheat). */
     heatMemory: Record<HeaterId, number> = { e0: 200, e1: 200, bed: 60 };
-    history: Record<HeaterId, number[]> = {
-        e0: flatHistory(26),
-        e1: flatHistory(25),
-        bed: flatHistory(24),
-    };
+    /** Readings of the last 5 minutes, one per second, oldest first; only real ones. */
+    history: Record<HeaterId, number[]> = { e0: [], e1: [], bed: [] };
 
     pos = { x: 0, y: 0, z: 0 };
     /** A position came from the printer since the link went online. */
@@ -365,6 +363,7 @@ export class Printer {
             this.autoReport = false;
             this.onlineSeconds = 0;
             this.tempsKnown = false;
+            this.history = { e0: [], e1: [], bed: [] }; // a gap is not a flat line
             this.posKnown = false;
             this.quietPositions = 0;
             if (link.state === "online") this.sendQuiet(`M155 S${TEMP_INTERVAL}`);
@@ -391,8 +390,14 @@ export class Printer {
                 const t = temps[id]!;
                 const h = this.heaters[id];
                 h.current = t.current;
-                if (t.target !== undefined && now - this.targetSetAt[id] >= TARGET_HOLD_MS) h.target = Math.round(t.target);
+                if (t.target !== undefined && now - this.targetSetAt[id] >= TARGET_HOLD_MS) {
+                    h.target = Math.round(t.target);
+                    // already heating (set from elsewhere): that is the target to come back to
+                    if (h.target > 0) this.heatMemory[id] = h.target;
+                }
             }
+            // A full report ("T:x /y ...") tells the nozzle count: T1 only with two.
+            if (/(^|\s)T\d?:\s*-?[\d.]+\s*\//.test(line)) this.extruders = /(^|\s)T1:/.test(line) ? 2 : 1;
             this.tempsKnown = true;
         }
         const pos = parsePosition(line);
@@ -443,9 +448,13 @@ export class Printer {
         this.changed();
     }
 
+    /** The nozzles the printer has (Nozzle 2 only on a two-nozzle printer). */
+    nozzles(): Array<"e0" | "e1"> {
+        return this.extruders === 2 ? ["e0", "e1"] : ["e0"];
+    }
+
     coolDown() {
-        this.setTarget("e0", 0);
-        this.setTarget("e1", 0);
+        for (const id of this.nozzles()) this.setTarget(id, 0);
         this.setTarget("bed", 0);
     }
 
@@ -671,11 +680,13 @@ export class Printer {
             const due = this.onlineSeconds > TEMP_INTERVAL + 1 && this.onlineSeconds % TEMP_INTERVAL === 0;
             if (due && !this.autoReport && this.quietOks === 0) this.sendQuiet("M105");
         }
-        (Object.keys(this.heaters) as HeaterId[]).forEach((id) => {
-            const hist = this.history[id];
-            hist.push(this.heaters[id].current);
-            if (hist.length > HISTORY_LENGTH) hist.shift();
-        });
+        if (this.tempsKnown) {
+            (Object.keys(this.heaters) as HeaterId[]).forEach((id) => {
+                const hist = this.history[id];
+                hist.push(this.heaters[id].current);
+                if (hist.length > HISTORY_LENGTH) hist.shift();
+            });
+        }
 
         const job = this.job;
         if (job && job.status === "printing") {

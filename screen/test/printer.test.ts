@@ -240,10 +240,43 @@ describe("heaters", () => {
         expect(p.isHeating()).toBe(false);
     });
 
-    it("keeps five minutes of temperature history", () => {
+    it("keeps five minutes of real readings, and none while the printer is away", async () => {
+        const off = p.attachLink();
         sec(10);
-        expect(p.history.e0).toHaveLength(HISTORY_LENGTH);
+        expect(p.history.e0).toEqual([]);
+        const ws = await connectPrinter();
+        printerSays(" T:180.0 /200.0 B:50.0 /60.0 T0:180.0 /200.0 T1:25.0 /0.0");
+        sec(3);
+        expect(p.history.e0).toEqual([180, 180, 180]);
+        sec(HISTORY_LENGTH);
         expect(p.history.bed).toHaveLength(HISTORY_LENGTH);
+        ws.drop();
+        expect(p.history.bed).toEqual([]);
+        off();
+    });
+
+    it("counts the nozzles from the reports and cools only those", async () => {
+        const off = p.attachLink();
+        await connectPrinter();
+        expect(p.extruders).toBe(2);
+        printerSays(" T:21.0 /0.0 B:20.0 /0.0 @:0 B@:0");
+        expect(p.extruders).toBe(1);
+        expect(p.nozzles()).toEqual(["e0"]);
+        p.coolDown();
+        expect(sent()).toEqual(["M104 S0 T0", "M140 S0"]);
+        printerSays("T:198.2 E:0 W:?"); // a wait line says nothing about the count
+        expect(p.extruders).toBe(1);
+        printerSays(" T:21.0 /0.0 B:20.0 /0.0 T0:21.0 /0.0 T1:22.0 /0.0 @:0");
+        expect(p.extruders).toBe(2);
+        off();
+    });
+
+    it("takes the targets of a printer that is already heating as the ones to remember", async () => {
+        const off = p.attachLink();
+        await connectPrinter();
+        printerSays(" T:150.0 /215.0 B:40.0 /70.0 T0:150.0 /215.0 T1:22.0 /0.0");
+        expect(p.heatMemory).toEqual({ e0: 215, e1: 200, bed: 70 });
+        off();
     });
 });
 

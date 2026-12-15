@@ -27,7 +27,7 @@ function heaterTarget(id: HeaterId, title: string): KeypadTarget {
         max: LIMITS[id].max,
         context: () => {
             const h = printer.heaters[id];
-            return `Currently ${Math.round(h.current)}° · target ${h.target > 0 ? h.target + "°" : "off"}`;
+            return `Currently ${printer.tempsKnown ? Math.round(h.current) : "--"}° · target ${h.target > 0 ? h.target + "°" : "off"}`;
         },
         initial: () => printer.heaters[id].target || printer.heatMemory[id],
         apply: (v) => printer.setTarget(id, v),

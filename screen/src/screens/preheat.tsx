@@ -1,7 +1,7 @@
 import { useState } from "preact/hooks";
 import { link } from "../core/app";
 import { Icon } from "../core/icons";
-import { HeaterId, LIMITS, PRESETS, printer } from "../core/printer";
+import { HeaterId, HISTORY_LENGTH, LIMITS, PRESETS, printer } from "../core/printer";
 import { Header, Seg, Toggle } from "../core/ui";
 
 type Ext = "e0" | "e1";
@@ -12,9 +12,12 @@ const CHART_MAX = 272; // degrees at the top of the chart
 
 const y = (t: number) => (CHART_H - (t * CHART_H) / CHART_MAX).toFixed(1);
 
+/** The readings so far, newest at the right edge: a short history fills only the right part. */
 function line(values: number[]): string {
     const n = values.length;
-    return values.map((v, i) => `${i ? "L" : "M"}${((i / (n - 1)) * CHART_W).toFixed(1)} ${y(v)}`).join("");
+    if (n < 2) return "";
+    const x0 = HISTORY_LENGTH - n;
+    return values.map((v, i) => `${i ? "L" : "M"}${(((x0 + i) / (HISTORY_LENGTH - 1)) * CHART_W).toFixed(1)} ${y(v)}`).join("");
 }
 
 function step(id: HeaterId, d: number) {
@@ -32,8 +35,8 @@ function HeaterControls({ id, color }: { id: HeaterId; color: string }) {
         <div style="display:flex;align-items:center;gap:10px">
             <div class="col" style="flex:1">
                 <span class="cap">Now</span>
-                <span class="mono" style={`font-size:26px;color:${color}`}>
-                    {Math.round(h.current)}°
+                <span class="mono" style={`font-size:26px;color:${printer.tempsKnown ? color : "var(--muted)"}`}>
+                    {printer.tempsKnown ? Math.round(h.current) : "--"}°
                 </span>
             </div>
             <button class="step-btn" aria-label={`Lower ${name} target`} disabled={shown <= LIMITS[id].min} onClick={() => step(id, -5)}>
@@ -59,7 +62,8 @@ const DASH = { "stroke-width": 1.5, "stroke-dasharray": "4 5", opacity: 0.6, "ve
 const LINE = { "stroke-width": 2.5, "vector-effect": "non-scaling-stroke" };
 
 export function PreheatScreen() {
-    const [e, setE] = useState<Ext>("e0");
+    const [picked, setE] = useState<Ext>("e0");
+    const e: Ext = printer.extruders === 2 ? picked : "e0";
     const noz = printer.heaters[e];
     const bed = printer.heaters.bed;
     const active = PRESETS.find((p) => noz.target === p.nozzle && bed.target === p.bed);
@@ -100,7 +104,7 @@ export function PreheatScreen() {
                     <span class="cap" style="display:flex;gap:12px">
                         <span class="legend">
                             <span style="background:var(--orange)" />
-                            Nozzle {e === "e0" ? 1 : 2}
+                            Nozzle{printer.extruders === 2 ? (e === "e0" ? " 1" : " 2") : ""}
                         </span>
                         <span class="legend">
                             <span style="background:var(--blue)" />
@@ -110,26 +114,33 @@ export function PreheatScreen() {
                 </div>
                 <svg viewBox={`0 0 ${CHART_W} ${CHART_H}`} preserveAspectRatio="none" style="flex:1;min-height:0;width:100%" role="img" aria-label="Temperature history of the last 5 minutes">
                     <path d="M0 37.5H320M0 75H320M0 112.5H320" stroke="#232831" stroke-width="1" vector-effect="non-scaling-stroke" />
+                    {printer.history.bed.length < 2 && (
+                        <text x={CHART_W / 2} y={CHART_H / 2} text-anchor="middle" fill="var(--muted)" font-size="13">
+                            Waiting for the printer…
+                        </text>
+                    )}
                     {noz.target > 0 && <path d={`M0 ${y(noz.target)}H320`} stroke="#F5A524" {...DASH} />}
                     {bed.target > 0 && <path d={`M0 ${y(bed.target)}H320`} stroke="#5B9BFF" {...DASH} />}
-                    <path d={line(printer.history[e])} stroke="#F5A524" {...LINE} />
-                    <path d={line(printer.history.bed)} stroke="#5B9BFF" {...LINE} />
+                    {line(printer.history[e]) && <path d={line(printer.history[e])} stroke="#F5A524" {...LINE} />}
+                    {line(printer.history.bed) && <path d={line(printer.history.bed)} stroke="#5B9BFF" {...LINE} />}
                 </svg>
             </div>
 
             <div class="card">
                 <div style="display:flex;align-items:center;gap:10px">
                     <span style="font-size:16px;font-weight:600">Nozzle</span>
-                    <Seg
-                        items={[
-                            { value: "e0", label: "E1" },
-                            { value: "e1", label: "E2" },
-                        ]}
-                        value={e}
-                        onPick={setE}
-                        class="on-bg"
-                        style="padding:3px;border-radius:10px"
-                    />
+                    {printer.extruders === 2 && (
+                        <Seg
+                            items={[
+                                { value: "e0", label: "E1" },
+                                { value: "e1", label: "E2" },
+                            ]}
+                            value={e}
+                            onPick={setE}
+                            class="on-bg"
+                            style="padding:3px;border-radius:10px"
+                        />
+                    )}
                     <span class="spacer" />
                     <Toggle on={noz.target > 0} label="Nozzle heater" onClick={() => printer.setHeaterOn(e, noz.target === 0)} />
                 </div>

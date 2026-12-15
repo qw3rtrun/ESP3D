@@ -163,6 +163,8 @@ All values are example data unless they are marked as coming from TS35.
 - Bed card: same, without the extruder control.
 - Primary: "Heating to 200° / 60°" or "Start heating".
 - Limits: nozzle 0–300, bed 0–120.
+- Real printer: "Now" and the chart are the printer's readings (grey "--°" and "Waiting for the printer…" until the first one). The chart holds only real readings, one a second, the newest at the right edge, so a short history fills only the right part; it starts over when the printer connection drops. A target the printer already has when it connects (heating from elsewhere) becomes the remembered target.
+- Nozzle count from the printer's report ("T0:"/"T1:" only with two nozzles). On a single-nozzle printer: no E1/E2 control here or on Filament, Home and Printing show one "Nozzle" cell, Cool down sends `M104 S0 T0` only.
 
 ### Keypad (Set value)
 - Header: × cancel, title names the value ("Nozzle 1 target").

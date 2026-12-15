@@ -11,7 +11,8 @@ with [Vite](https://vite.dev) instead of webpack, in TypeScript with
 to the printer over the printer link (`src/core/link.ts`). Wired so far: the
 G-code console (the printer's real output), Home (the printer's
 temperatures, from `M155` reports or `M105` polls, and the link status) and
-Motion (the position from `M114` after every move). Temperatures and position
+Motion (the position from `M114` after every move) and Preheat (real
+readings in the chart, the nozzle count from the reports). Temperatures and position
 are real on every page; print progress and endstops are still simulated in
 `src/core/printer.ts` until their pages are wired.
 

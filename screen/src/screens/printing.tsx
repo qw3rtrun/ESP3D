@@ -125,9 +125,9 @@ export function PrintingScreen() {
                 </div>
             </div>
 
-            <a href={link("tuning")} class="grid-3">
-                <TempCell label="Nozzle 1" h={h.e0} color="var(--orange)" />
-                <TempCell label="Nozzle 2" h={h.e1} color="var(--orange)" />
+            <a href={link("tuning")} class="grid-3" style={`grid-template-columns:repeat(${printer.extruders + 1},minmax(0,1fr))`}>
+                <TempCell label={printer.extruders === 2 ? "Nozzle 1" : "Nozzle"} h={h.e0} color="var(--orange)" />
+                {printer.extruders === 2 && <TempCell label="Nozzle 2" h={h.e1} color="var(--orange)" />}
                 <TempCell label="Bed" h={h.bed} color="var(--blue)" />
             </a>
 

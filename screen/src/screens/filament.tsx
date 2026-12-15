@@ -12,7 +12,8 @@ const SPEEDS: Record<string, number> = { Slow: 60, Normal: 180, Fast: 600 };
 const LOAD = 100;
 
 export function FilamentScreen() {
-    const [e, setE] = useState<Ext>("e0");
+    const [picked, setE] = useState<Ext>("e0");
+    const e: Ext = printer.extruders === 2 ? picked : "e0";
     const [len, setLen] = useState(10);
     const [speed, setSpeed] = useState("Normal");
 
@@ -30,19 +31,21 @@ export function FilamentScreen() {
     return (
         <div class="screen">
             <Header title="Filament" back="main">
-                <Seg
-                    items={[
-                        { value: "e0", label: "E1" },
-                        { value: "e1", label: "E2" },
-                    ]}
-                    value={e}
-                    onPick={setE}
-                />
+                {printer.extruders === 2 && (
+                    <Seg
+                        items={[
+                            { value: "e0", label: "E1" },
+                            { value: "e1", label: "E2" },
+                        ]}
+                        value={e}
+                        onPick={setE}
+                    />
+                )}
             </Header>
 
             <div class="card" style="gap:10px">
                 <div style="display:flex;align-items:baseline;justify-content:space-between;gap:8px">
-                    <span style="font-size:14px;font-weight:600">Nozzle {e === "e0" ? 1 : 2}</span>
+                    <span style="font-size:14px;font-weight:600">Nozzle{printer.extruders === 2 ? (e === "e0" ? " 1" : " 2") : ""}</span>
                     <span class="mono" style="font-size:20px;color:var(--orange)">
                         {Math.round(h.current)}° <span style="color:var(--muted);font-size:14px">/ {h.target > 0 ? h.target + "°" : "off"}</span>
                     </span>

@@ -2,7 +2,7 @@
 import { fireEvent, screen } from "@testing-library/preact";
 import { describe, expect, it } from "vitest";
 import { FakeSocket } from "../mocks";
-import { button, byLabel, connectPrinter, flush, h1, nav, printer, printerOnline, printerSays, renderApp, route, settle, spySend, tick, update } from "../helpers";
+import { button, byLabel, connectPrinter, flush, h1, REPORT, nav, printer, printerOnline, printerSays, renderApp, route, settle, spySend, tick, update } from "../helpers";
 
 const radio = (name: string) => screen.getByRole("radio", { name });
 const sw = (name: string) => screen.getByRole("switch", { name });
@@ -178,13 +178,35 @@ describe("Preheat", () => {
         expect(printer.heaters.e0.target).toBe(0);
     });
 
-    it("draws history and dashed target lines", () => {
+    it("waits for the printer, then draws its readings and dashed target lines", async () => {
         renderApp("preheat");
+        const paths = () => document.querySelectorAll("svg[role=img] path");
+        expect(screen.getByText("Waiting for the printer…")).toBeTruthy();
+        expect(screen.getAllByText("--°")).toHaveLength(2); // Now, nozzle and bed
+        await connectPrinter();
+        printerSays(REPORT);
         update(() => printer.setTarget("e0", 200));
         tick(5);
-        const paths = document.querySelectorAll("svg[role=img] path");
-        expect(paths).toHaveLength(4); // grid, nozzle target, nozzle line, bed line
-        expect(paths[1].getAttribute("stroke-dasharray")).toBe("4 5");
+        expect(screen.queryByText("Waiting for the printer…")).toBeNull();
+        expect(paths()).toHaveLength(4); // grid, nozzle target, nozzle line, bed line
+        expect(paths()[1].getAttribute("stroke-dasharray")).toBe("4 5");
+        // 5 readings of 300: the line covers only the right end of the chart
+        const start = Number(/^M([\d.]+)/.exec(paths()[2].getAttribute("d")!)![1]);
+        expect(start).toBeGreaterThan(310); // a few seconds of 300
+        expect(paths()[2].getAttribute("d")!.endsWith("L320.0 " + (150 - (26 * 150) / 272).toFixed(1))).toBe(true);
+    });
+
+    it("shows one nozzle on a single-nozzle printer", async () => {
+        renderApp("preheat");
+        await connectPrinter();
+        printerSays(" T:26.0 /0.0 B:24.0 /0.0 @:0 B@:0");
+        expect(screen.queryByRole("radio", { name: "E2" })).toBeNull();
+        expect(screen.getByText("Nozzle", { selector: ".legend" })).toBeTruthy();
+        nav("main");
+        expect(screen.queryByText("Nozzle 2")).toBeNull();
+        expect(screen.getByText("Nozzle", { selector: ".cap" })).toBeTruthy();
+        nav("filament");
+        expect(screen.queryByRole("radio", { name: "E2" })).toBeNull();
     });
 
     it("the target box opens the keypad", () => {
@@ -202,7 +224,7 @@ describe("Keypad", () => {
         renderApp("keypad?h=e0&back=preheat");
         expect(h1()).toBe("Nozzle 1 target");
         expect(value()).toBe("200");
-        expect(screen.getByText("Currently 26° · target off")).toBeTruthy();
+        expect(screen.getByText("Currently --° · target off")).toBeTruthy();
         expect(screen.getByText("Allowed range 0–300°")).toBeTruthy();
         expect(byLabel("Cancel").getAttribute("href")).toBe("#/preheat");
     });
