@@ -187,7 +187,7 @@ All values are example data unless they are marked as coming from TS35.
 - Replaces the Wi-Fi tile on Home ("ESP3D", "Wi-Fi, files, update"). Settings of the ESP3D board that serves the page, and the home of what the `embedded` fallback page does.
 - Board card: hostname, "ESP3D v3.0.0", IP address and Flash FS cells.
 - "Network" group: Wi-Fi ▸ (SSID or "Not connected"; opens the Wi-Fi screen).
-- "Board" group: ESP files ▸ (flash filesystem; opens ESP files), Firmware update ▸ (current version; still to build).
+- "Board" group: ESP files ▸ (flash filesystem; opens ESP files), Firmware update ▸ (current version; opens Firmware update).
 
 ### ESP files
 - The ESP3D board's own flash files (not the printer's SD card), through the firmware's `/files` endpoint, like the `embedded` page.
@@ -198,6 +198,14 @@ All values are example data unless they are marked as coming from TS35.
 - Footer: **New folder** (sheet with a text field) and **Upload** (blue, picks files). While uploading, the footer is a progress card ("Uploading name", %, blue bar).
 - The firmware's status text ("a.txt deleted", "x already exists!") shows as a toast. If the board does not answer, the list shows an error card and the buttons are disabled; Refresh retries.
 
+
+### Firmware update
+- Updates the ESP3D board through the firmware's `/updatefw` endpoint, like the `embedded` page. Needs WEB_UPDATE_FEATURE (otherwise an empty card says so) and, with authentication on, an admin login.
+- Current card: "ESP3D v3.0.0", "Running on <hostname>".
+- "How to update" steps 1–3 (as on About), then the chosen file (name, size) and any error in red.
+- Footer: **Choose .bin** / **Change file** and **Update** (blue, disabled until a file is chosen). Only `.bin` files are accepted. Update asks first.
+- While sending: no Back button; the footer is a progress card ("Sending firmware · keep the board powered", %, blue bar).
+- After `{"status":"ok"}` the board restarts: a card counts down 40 s ("This page reloads in 40 s") and then reloads the page; **Reload now** skips the wait.
 ### Network (Wi-Fi)
 - Sub-screen of ESP3D settings; Back goes there. The Wi-Fi icon in the Home header opens it directly, with Back to Home.
 - Header action: rescan.
@@ -297,7 +305,8 @@ Main ─┬─ Preheat ── Keypad
       ├─ Motion
       ├─ Filament
       ├─ ESP3D settings ─┬─ Network (Wi-Fi)
-      │                  └─ ESP files
+      │                  ├─ ESP files
+      │                  └─ Firmware update
       ├─ Settings ── Endstops
       ├─ Tools ─┬─ Leveling
       │         ├─ Endstops ── Settings

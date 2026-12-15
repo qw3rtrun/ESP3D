@@ -8,6 +8,8 @@
  * server and the tests use an in-memory mock that answers like the firmware.
  */
 
+import { postForm, uploadForm } from "./upload";
+
 /** One entry of a listing. `size` is preformatted ("1.20 KB"), "-1" for a folder. */
 export interface EspFile {
     name: string;
@@ -87,30 +89,7 @@ export class HttpEspFs implements EspFs {
     }
 
     upload(path: string, files: File[], onProgress: (pct: number) => void): Promise<EspListing> {
-        const dir = joinPath(path, "");
-        const form = new FormData();
-        form.append("path", path);
-        for (const f of files) {
-            // The size goes first so the firmware can check the upload is complete.
-            form.append(`${dir}${f.name}S`, String(f.size));
-            form.append("myfiles", f, dir + f.name);
-        }
-        // fetch() cannot report upload progress.
-        return new Promise((resolve, reject) => {
-            const xhr = new XMLHttpRequest();
-            xhr.open("POST", this.endpoint);
-            xhr.upload.onprogress = (e) => e.lengthComputable && onProgress((e.loaded / e.total) * 100);
-            xhr.onload = () => {
-                if (xhr.status !== 200) return reject(new Error(`Upload failed (${xhr.status})`));
-                try {
-                    resolve(JSON.parse(xhr.responseText) as EspListing);
-                } catch {
-                    reject(new Error("Upload failed: bad answer"));
-                }
-            };
-            xhr.onerror = () => reject(new Error("Upload failed"));
-            xhr.send(form);
-        });
+        return postForm<EspListing>(this.endpoint, uploadForm(path, joinPath(path, ""), files), onProgress);
     }
 }
 

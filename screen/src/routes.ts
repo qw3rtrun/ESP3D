@@ -5,6 +5,7 @@ import { ConfirmScreen } from "./screens/confirm";
 import { ConsoleScreen } from "./screens/console";
 import { EspScreen } from "./screens/esp";
 import { EspFilesScreen } from "./screens/espfiles";
+import { EspUpdateScreen } from "./screens/espupdate";
 import { EndstopsScreen } from "./screens/endstops";
 import { FilamentScreen } from "./screens/filament";
 import { FilesScreen } from "./screens/files";
@@ -30,6 +31,7 @@ export const routes: Record<string, ScreenComponent> = {
     filament: FilamentScreen,
     esp: EspScreen,
     espfiles: EspFilesScreen,
+    espupdate: EspUpdateScreen,
     network: NetworkScreen,
     files: FilesScreen,
     confirm: ConfirmScreen,

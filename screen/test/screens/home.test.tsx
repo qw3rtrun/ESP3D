@@ -284,9 +284,10 @@ describe("ESP3D settings", () => {
         expect(screen.getByText("ESP files").closest("a")!.getAttribute("href")).toBe("#/espfiles?back=esp");
     });
 
-    it("flags the sub-screens that are not built yet", () => {
+    it("opens Firmware update as a sub-screen", () => {
         renderApp("esp");
-        fireEvent.click(button(/^Firmware update/));
-        expect(screen.getByRole("status").textContent).toBe("Firmware update is not built yet");
+        const row = screen.getByText("Firmware update").closest("a")!;
+        expect(row.getAttribute("href")).toBe("#/espupdate?back=esp");
+        expect(row.textContent).toContain("v3.0.0");
     });
 });

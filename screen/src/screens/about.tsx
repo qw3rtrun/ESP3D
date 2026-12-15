@@ -1,25 +1,13 @@
-import { ComponentChildren } from "preact";
 import { backOf, confirm, ScreenProps, toast } from "../core/app";
 import { Icon } from "../core/icons";
 import { printer } from "../core/printer";
-import { Header } from "../core/ui";
+import { Header, Step } from "../core/ui";
 
 function Row({ k, v, style = "" }: { k: string; v: string; style?: string }) {
     return (
         <div class="list-row" style="height:48px;justify-content:space-between">
             <span>{k}</span>
             <span style={`font-family:var(--font-mono);font-size:14px;color:var(--text-2);text-align:right;${style}`}>{v}</span>
-        </div>
-    );
-}
-
-function Step({ n, children }: { n: number; children: ComponentChildren }) {
-    return (
-        <div style="display:flex;gap:12px;align-items:center">
-            <span style="width:28px;height:28px;border-radius:9px;background:var(--blue-tint-2);color:var(--blue);font-size:13px;font-weight:700;display:grid;place-items:center;flex:none">
-                {n}
-            </span>
-            <span style="font-size:14px;color:var(--text-2)">{children}</span>
         </div>
     );
 }

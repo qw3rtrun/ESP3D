@@ -2,7 +2,7 @@
  * ESP3D settings: the board that serves this page. Hub for what the fallback
  * page in ../embedded does (files on the ESP, firmware update) and for Wi-Fi.
  */
-import { backOf, link, ScreenProps, toast } from "../core/app";
+import { backOf, link, ScreenProps } from "../core/app";
 import { Icon, IconName } from "../core/icons";
 import { printer } from "../core/printer";
 import { Header, Stat } from "../core/ui";
@@ -32,15 +32,6 @@ function LinkRow({ to, ...body }: RowProps & { to: string }) {
         <a href={link(to, { back: "esp" })} class="list-row" style="gap:12px">
             <RowBody {...body} />
         </a>
-    );
-}
-
-/** Row for a sub-screen that is not built yet. */
-function TodoRow(body: RowProps) {
-    return (
-        <button class="list-row" style="gap:12px" onClick={() => toast(`${body.label} is not built yet`)}>
-            <RowBody {...body} />
-        </button>
     );
 }
 
@@ -80,7 +71,7 @@ export function EspScreen({ params }: ScreenProps) {
                 </span>
                 <div class="list">
                     <LinkRow to="espfiles" icon="folder" label="ESP files" value={e.flashFs} />
-                    <TodoRow icon="download" label="Firmware update" value={e.webUpdate ? `v${e.version}` : "Off"} />
+                    <LinkRow to="espupdate" icon="download" label="Firmware update" value={e.webUpdate ? `v${e.version}` : "Off"} />
                 </div>
             </div>
         </div>

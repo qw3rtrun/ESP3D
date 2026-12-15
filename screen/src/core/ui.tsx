@@ -136,6 +136,18 @@ export function Pager({ page, pages, count, onTurn }: { page: number; pages: num
     );
 }
 
+/** Numbered step of a how-to card. */
+export function Step({ n, children }: { n: number; children: ComponentChildren }) {
+    return (
+        <div style="display:flex;gap:12px;align-items:center">
+            <span style="width:28px;height:28px;border-radius:9px;background:var(--blue-tint-2);color:var(--blue);font-size:13px;font-weight:700;display:grid;place-items:center;flex:none">
+                {n}
+            </span>
+            <span style="font-size:14px;color:var(--text-2)">{children}</span>
+        </div>
+    );
+}
+
 /** Card shown when a screen has nothing to show. */
 export function Empty({ icon, title, children }: { icon?: Parameters<typeof Icon>[0]["name"]; title: string; children?: ComponentChildren }) {
     return (
