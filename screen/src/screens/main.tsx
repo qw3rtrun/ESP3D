@@ -1,26 +1,32 @@
 import { link, toast } from "../core/app";
 import { duration } from "../core/html";
 import { Icon, IconName } from "../core/icons";
+import { link as printerLink } from "../core/link";
 import { Heater, printer } from "../core/printer";
-import { ProgressBar } from "../core/ui";
+import { LinkStatus, ProgressBar, startPrinter, Toggle } from "../core/ui";
 
-const TILES: Array<[route: string, label: string, sub: string, icon: IconName, accent: string]> = [
-    ["preheat", "Preheat", "Nozzle & bed", "thermometer", "green"],
-    ["motion", "Motion", "Jog & home axes", "move", "orange"],
-    ["filament", "Filament", "Load / unload", "spool", "blue"],
-    ["tools", "Tools", "Level, endstops, G-code", "wrench", "blue"],
-    ["esp", "ESP3D", "Wi-Fi, files, update", "wifi", "green"],
-    ["settings", "Settings", "Sound, language, save", "sliders", "orange"],
+/** [route, label, sub, icon, accent, needs the printer] */
+const TILES: Array<[route: string, label: string, sub: string, icon: IconName, accent: string, online: boolean]> = [
+    ["preheat", "Preheat", "Nozzle & bed", "thermometer", "green", true],
+    ["motion", "Motion", "Jog & home axes", "move", "orange", true],
+    ["filament", "Filament", "Load / unload", "spool", "blue", true],
+    ["tools", "Tools", "Level, endstops, G-code", "wrench", "blue", true],
+    ["esp", "ESP3D", "Wi-Fi, files, update", "wifi", "green", false],
+    ["settings", "Settings", "Sound, language, save", "sliders", "orange", false],
 ];
 
+/** Faded look of what needs the printer while it is not connected. */
+const DIM = "opacity:.4";
+
 function TempCell({ label, h, color }: { label: string; h: Heater; color: string }) {
+    const known = printer.tempsKnown;
     return (
         <div class="col" style="gap:4px">
             <span class="cap">{label}</span>
-            <span class="mono" style={`font-size:28px;color:${color}`}>
-                {Math.round(h.current)}°
+            <span class="mono" style={`font-size:28px;color:${known ? color : "var(--muted)"}`}>
+                {known ? Math.round(h.current) : "--"}°
             </span>
-            <span class="cap">{h.target > 0 ? `→ ${h.target}°` : "target off"}</span>
+            <span class="cap">{!known ? "reading…" : h.target > 0 ? `→ ${h.target}°` : "target off"}</span>
         </div>
     );
 }
@@ -62,7 +68,11 @@ function PrintCard() {
     );
 }
 
+const LINK_TITLE = { off: "Offline mode", connecting: "Connecting…", offline: "Printer offline", login: "Log in to print", busy: "Printer in use" } as const;
+
 function title(): string {
+    const s = printerLink.state;
+    if (s !== "online") return LINK_TITLE[s];
     const job = printer.job;
     if (job) return `${job.status === "paused" ? "Paused" : "Printing"} ${Math.floor(job.progress * 100)}%`;
     return printer.isHeating() ? "Heating" : "Ready to print";
@@ -70,6 +80,7 @@ function title(): string {
 
 export function MainScreen() {
     const h = printer.heaters;
+    const online = printerLink.state === "online";
     return (
         <div class="screen">
             <div class="hdr" style="justify-content:space-between">
@@ -79,22 +90,31 @@ export function MainScreen() {
                     </span>
                     <h1 style="font-size:24px;font-weight:700;letter-spacing:-0.02em">{title()}</h1>
                 </div>
-                <a href={link("network", { back: "main" })} class="icon-btn" aria-label="Wi-Fi" style={`color:${printer.wifi.connected ? "var(--green)" : "var(--muted)"}`}>
-                    <Icon name="wifi" />
-                </a>
+                <div style="display:flex;align-items:center;gap:10px">
+                    <Toggle size="sm" label="Printer connection" on={printerLink.active} onClick={() => (printerLink.active ? printerLink.stop() : startPrinter())} />
+                    <a href={link("network", { back: "main" })} class="icon-btn" aria-label="Wi-Fi" style={`color:${printer.wifi.connected ? "var(--green)" : "var(--muted)"}`}>
+                        <Icon name="wifi" />
+                    </a>
+                </div>
             </div>
 
-            <a href={link("preheat")} class="card temps3" style="padding:16px;gap:8px">
-                <TempCell label="Nozzle 1" h={h.e0} color="var(--orange)" />
-                <TempCell label="Nozzle 2" h={h.e1} color="var(--orange)" />
-                <TempCell label="Bed" h={h.bed} color="var(--blue)" />
-            </a>
+            {online ? (
+                <a href={link("preheat")} class="card temps3" style="padding:16px;gap:8px">
+                    <TempCell label="Nozzle 1" h={h.e0} color="var(--orange)" />
+                    <TempCell label="Nozzle 2" h={h.e1} color="var(--orange)" />
+                    <TempCell label="Bed" h={h.bed} color="var(--blue)" />
+                </a>
+            ) : (
+                <LinkStatus />
+            )}
 
-            <PrintCard />
+            <div style={online ? "" : DIM}>
+                <PrintCard />
+            </div>
 
             <div class="fill" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(3,minmax(0,1fr));gap:12px">
-                {TILES.map(([route, label, sub, icon, accent]) => (
-                    <a key={route} href={link(route)} class={`tile bg-${accent}-tint`}>
+                {TILES.map(([route, label, sub, icon, accent, needs]) => (
+                    <a key={route} href={link(route)} class={`tile bg-${accent}-tint`} style={needs && !online ? DIM : undefined}>
                         <span class={`chip-icon fill-${accent}`} style="width:36px;height:36px;border-radius:11px">
                             <Icon name={icon} />
                         </span>
@@ -107,12 +127,13 @@ export function MainScreen() {
             </div>
 
             <div class="grid-3">
-                <button class="quick-btn" onClick={() => printer.home()}>
+                <button class="quick-btn" disabled={!online} onClick={() => printer.home()}>
                     <Icon name="home" size={18} />
                     Home all
                 </button>
                 <button
                     class="quick-btn"
+                    disabled={!online}
                     onClick={() => {
                         printer.coolDown();
                         toast("Heaters off");
@@ -123,6 +144,7 @@ export function MainScreen() {
                 </button>
                 <button
                     class="quick-btn"
+                    disabled={!online}
                     onClick={() => {
                         printer.motorsOff();
                         toast("Motors off");

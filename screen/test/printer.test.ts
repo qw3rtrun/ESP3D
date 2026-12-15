@@ -5,7 +5,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { link, QUEUE_MAX } from "../src/core/link";
-import { FileEntry, HISTORY_LENGTH, Printer } from "../src/core/printer";
+import { FileEntry, HISTORY_LENGTH, parseTemps, Printer, TEMP_INTERVAL } from "../src/core/printer";
 import { connectPrinter, printerSays } from "./helpers";
 import { FakeSocket } from "./mocks";
 
@@ -58,7 +58,7 @@ describe("console log", () => {
     it("says why a command was not sent", () => {
         link.stop();
         p.send("G28");
-        expect(last()).toEqual({ text: "Not sent: printer not connected", kind: "warn" });
+        expect(last()).toEqual({ text: "Not sent: offline mode, connect the printer first", kind: "warn" });
     });
 
     it("keeps only the newest 18 lines and can be cleared", () => {
@@ -86,7 +86,12 @@ describe("why a command was not sent", () => {
             p.send("G28");
             return last().text;
         };
+        expect(reason()).toBe("Not sent: offline mode, connect the printer first");
+        link.start();
+        await vi.advanceTimersByTimeAsync(0);
+        FakeSocket.last().drop();
         expect(reason()).toBe("Not sent: printer not connected");
+        link.stop();
         await connectPrinter("Welcome to ESP3D V3.0.0, please enter a command with credentials.\n");
         expect(reason()).toBe("Not sent: log in to use the printer");
         printerSays("error: another client is already connected");
@@ -97,6 +102,94 @@ describe("why a command was not sent", () => {
         await connectPrinter();
         for (let i = 0; i <= QUEUE_MAX; i++) link.send("G4 P1");
         expect((p.send("G28"), last().text)).toBe("Not sent: too many commands waiting");
+    });
+});
+
+describe("temperatures from the printer", () => {
+    let off: () => void;
+    beforeEach(() => {
+        off = p.attachLink();
+    });
+    afterEach(() => off());
+
+    it("parses reports, M105 answers and M109 / M190 waits", () => {
+        expect(parseTemps(" T:200.4 /200.0 B:59.8 /60.0 T0:200.4 /200.0 T1:25.0 /0.0 @:127 B@:0 @0:127 @1:0")).toEqual({
+            e0: { current: 200.4, target: 200 },
+            e1: { current: 25, target: 0 },
+            bed: { current: 59.8, target: 60 },
+        });
+        expect(parseTemps("ok T:21.5 /0.0 B:21.0 /0.0 @:0 B@:0")).toEqual({ e0: { current: 21.5, target: 0 }, bed: { current: 21, target: 0 } });
+        expect(parseTemps("T:198.2 E:1 W:?")).toEqual({ e1: { current: 198.2 } });
+        expect(parseTemps("T:25.0 E:0 B:58.3")).toEqual({ e0: { current: 25 }, bed: { current: 58.3 } });
+        expect(parseTemps("X:0.00 Y:0.00 Z:0.00 E:0.00 Count X:0 Y:0 Z:0")).toBeNull();
+        expect(parseTemps("Cap:AUTOREPORT_TEMP:1")).toBeNull();
+    });
+
+    it("asks for reports on connect, reads them and keeps them out of the log", async () => {
+        const ws = await connectPrinter();
+        expect(p.tempsKnown).toBe(false);
+        printerSays(" T:180.0 /200.0 B:50.0 /60.0 T0:180.0 /200.0 T1:25.0 /0.0 @:127 B@:0");
+        expect(p.tempsKnown).toBe(true);
+        expect(p.heaters.e0).toEqual({ current: 180, target: 200 });
+        expect(p.heaters.bed).toEqual({ current: 50, target: 60 });
+        expect(p.log).toEqual([]);
+        expect(p.isHeating()).toBe(true);
+        expect(ws.sent).toEqual([]); // M155 S2 was sent and answered by connectPrinter
+    });
+
+    it("sends M155 on connect and hides its ok", async () => {
+        link.start();
+        await vi.advanceTimersByTimeAsync(0);
+        const ws = FakeSocket.last();
+        ws.receive("Welcome to ESP3D V3.0.0.\n");
+        expect(ws.sent).toEqual([`M155 S${TEMP_INTERVAL}\n`]);
+        ws.receive("ok\n");
+        expect(p.log).toEqual([]);
+    });
+
+    it("keeps a target just set while the printer has not seen it yet", async () => {
+        await connectPrinter();
+        p.setTarget("e0", 210);
+        printerSays(" T:25.0 /0.0 B:24.0 /0.0");
+        expect(p.heaters.e0).toEqual({ current: 25, target: 210 });
+        sec(3);
+        printerSays(" T:26.0 /0.0 B:24.0 /0.0");
+        expect(p.heaters.e0.target).toBe(0); // set elsewhere since: the printer wins
+    });
+
+    it("logs M105 typed in the console and the M109 wait lines", async () => {
+        await connectPrinter();
+        p.send("M105");
+        printerSays("ok T:30.0 /0.0 B:24.0 /0.0");
+        p.send("M109 S200");
+        printerSays("T:198.2 E:0 W:?", "ok");
+        expect(p.log.map((l) => l.text)).toEqual([">>> M105", "ok T:30.0 /0.0 B:24.0 /0.0", ">>> M109 S200", "T:198.2 E:0 W:?", "ok"]);
+        expect(p.heaters.e0.current).toBe(198.2);
+    });
+
+    it("polls M105 quietly when the printer sends no reports", async () => {
+        const ws = await connectPrinter();
+        sec(TEMP_INTERVAL + 1);
+        expect(ws.sent).toEqual([]);
+        sec(1);
+        expect(ws.sent).toEqual(["M105\n"]);
+        printerSays("ok T:40.0 /0.0 B:24.0 /0.0");
+        expect(p.heaters.e0.current).toBe(40);
+        expect(p.log).toEqual([]);
+    });
+
+    it("stops polling once reports come", async () => {
+        const ws = await connectPrinter();
+        printerSays(" T:26.0 /0.0 B:24.0 /0.0");
+        sec(10);
+        expect(ws.sent).toEqual([]);
+    });
+
+    it("forgets the temperatures when the link drops", async () => {
+        const ws = await connectPrinter();
+        printerSays(" T:26.0 /0.0 B:24.0 /0.0");
+        ws.drop();
+        expect(p.tempsKnown).toBe(false);
     });
 });
 
@@ -140,15 +233,11 @@ describe("heaters", () => {
         expect(p.isHeating()).toBe(false);
     });
 
-    it("heats toward the target and cools back to ambient", () => {
+    it("is heating while a heater is more than 2° below its target", () => {
         p.setTarget("e0", 200);
         expect(p.isHeating()).toBe(true);
-        sec(120);
-        expect(p.heaters.e0.current).toBeGreaterThan(195);
+        p.heaters.e0.current = 198.5;
         expect(p.isHeating()).toBe(false);
-        p.setTarget("e0", 0);
-        sec(300);
-        expect(p.heaters.e0.current).toBeLessThan(30);
     });
 
     it("keeps five minutes of temperature history", () => {

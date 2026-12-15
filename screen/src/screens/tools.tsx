@@ -20,21 +20,18 @@ async function powerOff() {
 type Tool = [string, string, IconName, string, string | (() => void)];
 
 export function ToolsScreen() {
-    const m = printer.machine;
     const tools: Tool[] = [
         ["Leveling", "Guided, 5 points", "leveling", "orange", "leveling"],
         ["Endstops", "Live switch state", "endstop", "green", "endstops"],
         ["G-code", "Console & echo", "terminal", "blue", "console"],
         ["G-code groups", "Saved macros", "layers", "orange", () => toast("G-code groups are not designed yet")],
-        ["Offline mode", "Print from screen SD", "printer", "blue", () => toast("Offline mode is not designed yet")],
         ["Settings", "Machine & screen", "sliders", "green", "settings"],
-        ["About", `Screen ${m.screenVersion} · ${m.firmware}`, "info", "", "about"],
         ["Power off", "After nozzle cools", "power", "red", powerOff],
     ];
     return (
         <div class="screen">
             <Header title="Tools" back="main" />
-            <div class="fill" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(4,minmax(0,1fr));gap:12px">
+            <div class="fill" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(3,minmax(0,1fr));gap:12px">
                 {tools.map(([label, sub, icon, accent, to]) => {
                     const inner = (
                         <>

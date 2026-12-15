@@ -6,6 +6,8 @@
  * printer prints comes back as text frames, split here into lines. ESP3D's own
  * commands ([ESPxxx]) stay on HTTP (/command), except the socket's login.
  *
+ *  - Off until the user connects (Home's printer switch): the page starts in
+ *    offline mode, talking to the ESP3D board only.
  *  - Port: [ESP161] over HTTP, 8282 by default.
  *  - On connect the board sends one welcome line. "..., please enter a command
  *    with credentials." means authentication is on: the socket is a guest until
@@ -20,7 +22,8 @@
  */
 import { espCommands } from "./espcmd";
 
-export type LinkState = "offline" | "connecting" | "login" | "busy" | "online";
+/** off: not wanted (offline mode); offline: wanted, but the socket is down and retrying. */
+export type LinkState = "off" | "offline" | "connecting" | "login" | "busy" | "online";
 
 export const DEFAULT_PORT = 8282;
 /** Longest wait for an "ok" before the next command leaves (long moves send "busy:"). */
@@ -34,7 +37,7 @@ export const QUEUE_MAX = 32;
 const PASSWORD_KEY = "esp3d-stream-pwd";
 
 export class PrinterLink {
-    state: LinkState = "offline";
+    state: LinkState = "off";
     /** The board asked for credentials (authentication is on). */
     authRequired = false;
     port = DEFAULT_PORT;
@@ -62,10 +65,16 @@ export class PrinterLink {
         return () => void this.stateListeners.delete(fn);
     }
 
+    /** The user wants the printer connected (between start() and stop()). */
+    get active(): boolean {
+        return this.running;
+    }
+
     /** Connects, and keeps reconnecting until stop(). */
     async start() {
         if (this.running) return;
         this.running = true;
+        this.setState("connecting");
         try {
             const port = parseInt(await espCommands.send("[ESP161]"), 10);
             if (port > 0 && port < 65536) this.port = port;
@@ -79,7 +88,7 @@ export class PrinterLink {
         this.running = false;
         clearTimeout(this.retryTimer);
         this.close();
-        this.setState("offline");
+        this.setState("off");
     }
 
     /**

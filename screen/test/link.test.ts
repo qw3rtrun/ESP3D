@@ -17,8 +17,11 @@ function listen() {
 describe("connecting", () => {
     it("asks the board for the port, then opens a plain socket", async () => {
         const ask = vi.spyOn(espCommands, "send").mockResolvedValue("8383\n");
+        expect(link.state).toBe("off"); // offline mode until started
+        expect(link.active).toBe(false);
         link.start();
-        expect(link.state).toBe("offline");
+        expect(link.state).toBe("connecting");
+        expect(link.active).toBe(true);
         await flush();
         expect(ask).toHaveBeenCalledWith("[ESP161]");
         expect(FakeSocket.last().url).toBe(`ws://${location.hostname}:8383/`);
@@ -77,7 +80,8 @@ describe("connecting", () => {
         const ws = await connectPrinter();
         link.stop();
         expect(ws.closed).toBe(true);
-        expect(link.state).toBe("offline");
+        expect(link.state).toBe("off");
+        expect(link.active).toBe(false);
         vi.advanceTimersByTime(BUSY_RETRY_MS);
         expect(FakeSocket.all).toHaveLength(1);
     });

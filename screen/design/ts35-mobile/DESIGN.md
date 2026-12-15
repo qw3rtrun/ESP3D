@@ -147,8 +147,10 @@ bell, save, terminal, layers, send, lock, zap, info, droplet, fan, gauge, clock,
 All values are example data unless they are marked as coming from TS35.
 
 ### Main (Home)
-- Header: "JZ-TS35 · Marlin" caption + **h1 printer state** ("Ready to print" / "Printing 62%" / "Heating"). Right: Wi-Fi button (green when connected) → Network.
-- Temperature card (whole card → Preheat): Nozzle 1, Nozzle 2, Bed. Each shows current temp (28 mono, orange for nozzles, blue for bed) and target ("target off" / "→ 200°").
+- Header: "JZ-TS35 · Marlin" caption + **h1 printer state** ("Ready to print" / "Printing 62%" / "Heating"; while the printer cannot be used: "Offline mode" / "Connecting…" / "Printer offline" / "Log in to print" / "Printer in use"). Right: **printer switch** (small, "Printer connection": on = connect to the printer, off = offline mode; starts off) + Wi-Fi button (green when connected) → Network.
+- While not connected, the printer parts are faded: Preheat, Motion, Filament and Tools tiles and the Print card (40 % opacity, still links to the "Printer not connected" screen), Home all / Cool down / Motors off disabled. ESP3D and Settings stay as they are.
+- Temperature card (whole card → Preheat): Nozzle 1, Nozzle 2, Bed. Each shows current temp (28 mono, orange for nozzles, blue for bed) and target ("target off" / "→ 200°"). The values are the printer's: Marlin's temperature reports (`M155 S2`, asked for on connect), or `M105` every 2 s when the firmware has no auto-report. Before the first value: grey "--°" and "reading…". The reports are not shown in the console.
+- While the printer cannot be used, the link status card (as on the console, with **Log in** when needed) takes the temperature card's place.
 - Print card: red, 80 h, "Print", "Choose a file from SD or USB" → Files. While a print is running, replace it with a mini progress card → Printing.
 - 2×3 tile grid (flexible): Preheat, Motion, Filament, Tools, Wi-Fi, Settings.
 - Quick actions row: Home all (`G28`), Cool down (`M104 S0` + `M140 S0`), Motors off (`M84`).
@@ -189,6 +191,7 @@ All values are example data unless they are marked as coming from TS35.
 - "Network" group: Wi-Fi ▸ (SSID or "Not connected"; opens the Wi-Fi screen).
 - "Access" group: Login ▸ ("Not logged in", "admin", "user" or "No login needed"; opens Log in).
 - "Board" group: ESP files ▸ (flash filesystem; opens ESP files), Terminal ▸ ("[ESPxxx]"; opens ESP terminal), Firmware update ▸ (current version; opens Firmware update).
+- "Screen" group: About this screen ▸ (screen version; opens About, Back comes here). About moved here from Tools: it is an offline page, and Tools needs the printer.
 
 ### ESP files
 - The ESP3D board's own flash files (not the printer's SD card), through the firmware's `/files` endpoint, like the `embedded` page.
@@ -281,7 +284,7 @@ All values are example data unless they are marked as coming from TS35.
 - Primary: Resume print (orange, `M1000`) · Not now · Discard (red tint, `M1000 C` / clear the recovery file).
 
 ### Tools
-- 2×4 tiles (flexible): Leveling, Endstops, G-code (console), G-code groups (saved macros), Offline mode (print from the screen's own SD), Settings, About ("Screen V3.1 · Marlin"), Power off (red, "After nozzle cools").
+- 2×3 tiles (flexible): Leveling, Endstops, G-code (console), G-code groups (saved macros), Settings, Power off (red, "After nozzle cools"). The TS35's Offline mode tile became the printer switch on Main; About moved to ESP3D settings.
 
 ### Leveling guide
 - Header action: settings (points, Z hop, inset).
@@ -328,17 +331,20 @@ Main ─┬─ Preheat ── Keypad
       │                  ├─ Log in
       │                  ├─ ESP files
       │                  ├─ ESP terminal
-      │                  └─ Firmware update
+      │                  ├─ Firmware update
+      │                  └─ About
       ├─ Settings ── Endstops
       ├─ Tools ─┬─ Leveling
       │         ├─ Endstops ── Settings
       │         ├─ Console
-      │         ├─ Settings
-      │         └─ About
+      │         └─ Settings
       └─ Files ─┬─ Confirm ── Printing ─┬─ Tuning ── Console
                 └─ Recovery ── Printing └─ (Stop) Finished ── Main / Printing (again)
-On power-up with a saved job → Recovery.
 ```
+
+Online pages (need the printer connected): Preheat, Keypad, Motion, Filament, Files, Confirm, Printing, Tuning, Finished, Recovery, Tools and its Leveling, Endstops, Console. Offline pages (screen and board): Main, ESP3D settings and its subpages, Log in, Settings, About.
+
+The app starts in **offline mode**: no printer connection until the user turns on the printer switch on Main. If the board then asks for a password, Log in opens (account preselected: the board session's, else User, with the orange note "The printer connection needs your password.") and goes back once logged in. Only for that connect: a later prompt (expired session) shows on the status card. An online page opened before that shows "Printer not connected" (header with Back → Main, the link status card with **Connect**, a one-line note) and becomes the page once the printer is connected; it falls back to that screen while the connection is lost. Recovery on power-up waits for the printer wiring (it needs the printer's power-loss state).
 
 Back always goes to the parent shown in each screen's header link.
 
@@ -352,5 +358,5 @@ OTTO_head_v3.gcode, model.gcode. SN 123456 and V3.0.0 come from TS35 2-10.
 ## 9. Not drawn yet
 
 Wi-Fi password keyboard; scanning / not-connected states; language list; build size, kinematics and endstop
-setup screens; G-code groups (macro editor); offline mode; Stop and Delete confirmation dialogs; SD removed toast;
+setup screens; G-code groups (macro editor); Stop and Delete confirmation dialogs; SD removed toast;
 Heating state on Home; light theme.

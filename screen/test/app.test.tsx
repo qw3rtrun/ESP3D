@@ -1,8 +1,9 @@
 /* App shell: links, router, toast, confirm and ask sheets, job-end redirect. */
-import { act, fireEvent, screen } from "@testing-library/preact";
+import { act, cleanup, fireEvent, screen } from "@testing-library/preact";
 import { describe, expect, it } from "vitest";
 import { ask, backOf, confirm, currentRoute, go, link, toast } from "../src/core/app";
-import { button, h1, nav, printer, renderApp, route, settle, tick, update } from "./helpers";
+import { ONLINE_ROUTES, OFFLINE_ROUTES } from "../src/routes";
+import { button, byLabel, flush, h1, nav, printer, printerOnline, printerSays, renderApp, route, settle, tick, update } from "./helpers";
 
 describe("links and routes", () => {
     it("builds hash links with query parameters", () => {
@@ -50,8 +51,9 @@ describe("router", () => {
         expect(screen.getByRole("radio", { name: "10 mm" }).getAttribute("aria-checked")).toBe("true");
     });
 
-    it("re-renders when the printer model changes", () => {
+    it("re-renders when the printer model changes", async () => {
         renderApp("main");
+        await printerOnline();
         update(() => printer.setTarget("e0", 210));
         expect(screen.getByText("→ 210°")).toBeTruthy();
     });
@@ -208,3 +210,31 @@ describe("job end", () => {
 function byHref(href: string) {
     return document.querySelector(`a[href="${href}"]`);
 }
+
+describe("online and offline pages", () => {
+    it("opens the printer pages only while the printer is connected", async () => {
+        for (const r of Object.keys(ONLINE_ROUTES)) {
+            renderApp(r, { offline: true });
+            expect(h1()).toBe("Printer not connected");
+            expect(screen.getByRole("region", { name: "Printer link" }).textContent).toContain("Offline mode");
+            cleanup();
+        }
+    });
+
+    it("always opens the screen and board pages", () => {
+        for (const r of Object.keys(OFFLINE_ROUTES)) {
+            renderApp(r, { offline: true });
+            expect(h1()).not.toBe("Printer not connected");
+            cleanup();
+        }
+    });
+
+    it("connects from a printer page and shows it once connected", async () => {
+        renderApp("motion", { offline: true });
+        expect(byLabel("Back").getAttribute("href")).toBe("#/main");
+        fireEvent.click(button("Connect"));
+        await flush();
+        printerSays("Welcome to ESP3D V3.0.0.");
+        expect(h1()).toBe("Motion");
+    });
+});

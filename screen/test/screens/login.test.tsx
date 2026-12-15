@@ -1,8 +1,9 @@
 /* Login: hub row, account choice, wrong password, success, logout, no-auth firmware. */
 import { fireEvent, screen } from "@testing-library/preact";
 import { describe, expect, it, vi } from "vitest";
-import { espAuth } from "../../src/core/espauth";
-import { button, byLabel, flush, h1, renderApp, route, settle } from "../helpers";
+import { espAuth, setSession } from "../../src/core/espauth";
+import { FakeSocket } from "../mocks";
+import { button, byLabel, flush, h1, nav, printerSays, renderApp, route, settle } from "../helpers";
 
 const password = () => byLabel("Password") as HTMLInputElement;
 
@@ -72,7 +73,7 @@ describe("Login", () => {
     });
 
     it("shows who is logged in and logs out", async () => {
-        await espAuth.login("admin", "admin");
+        setSession(await espAuth.login("admin", "admin"));
         renderApp("login?back=esp");
         await flush();
         expect(h1()).toBe("Account");
@@ -98,5 +99,57 @@ describe("Login", () => {
         await flush();
         await logIn("admin");
         expect(screen.getByRole("alert").textContent).toBe("The board answered 500");
+    });
+});
+
+describe("Connecting a printer that needs a login", () => {
+    const AUTH_WELCOME = "Welcome to ESP3D V3.0.0, please enter a command with credentials.";
+
+    async function connectFromHome() {
+        renderApp("main", { offline: true });
+        fireEvent.click(screen.getByRole("switch", { name: "Printer connection" }));
+        await flush();
+        printerSays(AUTH_WELCOME);
+        settle();
+    }
+
+    it("opens the login screen, then connects and comes back to Home", async () => {
+        await connectFromHome();
+        expect(route()).toBe("login");
+        await flush();
+        expect(h1()).toBe("Log in");
+        expect(screen.getByRole("radio", { name: "User" }).getAttribute("aria-checked")).toBe("true");
+        expect(screen.getByRole("note").textContent).toContain("printer connection needs your password");
+        await logIn("user");
+        settle();
+        expect(FakeSocket.last().sent).toEqual(["[ESP500] pwd=user\n"]);
+        printerSays("user");
+        expect(route()).toBe("main");
+        expect(h1()).toBe("Ready to print");
+    });
+
+    it("asks for the password even with the board session open", async () => {
+        setSession(await espAuth.login("admin", "admin"));
+        await connectFromHome();
+        await flush();
+        expect(h1()).toBe("Log in");
+        expect(screen.getByRole("radio", { name: "Admin" }).getAttribute("aria-checked")).toBe("true");
+        expect(password()).toBeTruthy();
+    });
+
+    it("does not open it when the printer connects without one", async () => {
+        renderApp("main", { offline: true });
+        fireEvent.click(screen.getByRole("switch", { name: "Printer connection" }));
+        await flush();
+        printerSays("Welcome to ESP3D V3.0.0.");
+        expect(route()).toBe("main");
+    });
+
+    it("does not open it again for a later login prompt", async () => {
+        await connectFromHome();
+        nav("main");
+        printerSays("session expired");
+        settle();
+        expect(route()).toBe("main");
     });
 });

@@ -1,10 +1,12 @@
 /*
  * Printer model used by every screen.
  *
- * Being moved to the real printer page by page. `send()` already goes to the
- * printer through the link (core/link.ts), and the printer's lines fill the
- * console log. The state the other pages show (heaters, position, print
- * progress, endstops) is still a local simulation until each page is wired.
+ * Being moved to the real printer page by page. `send()` goes to the printer
+ * through the link (core/link.ts); the printer's lines fill the console log.
+ * Heater temperatures come from the printer: Marlin's auto-report (M155 S2,
+ * asked for on every connect) or, if it has none, M105 every 2 seconds.
+ * Position, print progress and endstops are still simulated until their pages
+ * are wired.
  */
 import { clamp, round } from "./html";
 import { link } from "./link";
@@ -91,7 +93,6 @@ export const PRESETS: readonly Preset[] = [
 /** Samples kept for the Preheat chart: 5 minutes at 1 per second. */
 export const HISTORY_LENGTH = 300;
 const LOG_LENGTH = 18;
-const AMBIENT = 24;
 
 function gfile(
     name: string,
@@ -155,6 +156,32 @@ function mockUsb(): FileEntry[] {
     ];
 }
 
+/** Seconds between temperature reports (M155) or polls (M105). */
+export const TEMP_INTERVAL = 2;
+/** How long a target set here wins over the printer's report (the command is on its way). */
+const TARGET_HOLD_MS = 3000;
+
+const HEATER_KEYS: Record<string, HeaterId> = { T0: "e0", T1: "e1", B: "bed" };
+
+/**
+ * Temperatures in a Marlin line: reports ("T:200.0 /200.0 B:60.0 /60.0 T0:..."),
+ * M105 answers ("ok T:..."), and M109 / M190 waits ("T:198.2 E:0 W:?",
+ * "T:25.0 E:0 B:58.3"). Null when the line has none.
+ */
+export function parseTemps(line: string): Partial<Record<HeaterId, { current: number; target?: number }>> | null {
+    const found: Record<string, { current: number; target?: number }> = {};
+    const re = /(?:^|\s)(T\d?|B):\s*(-?\d+(?:\.\d+)?)(?:\s*\/\s*(-?\d+(?:\.\d+)?))?/g;
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(line))) {
+        found[m[1]] = { current: Number(m[2]), ...(m[3] !== undefined ? { target: Number(m[3]) } : {}) };
+    }
+    const out: Partial<Record<HeaterId, { current: number; target?: number }>> = {};
+    for (const k of Object.keys(found)) if (HEATER_KEYS[k]) out[HEATER_KEYS[k]] = found[k];
+    // "T:" alone is the active nozzle: the only one, or the one "E:n" names (M109 wait).
+    if (found.T && !found.T0) out[/\sE:1\b/.test(line) ? "e1" : "e0"] = found.T;
+    return Object.keys(out).length ? out : null;
+}
+
 /** Why a command was not sent, by link state. */
 function notSent(): string {
     switch (link.state) {
@@ -164,6 +191,8 @@ function notSent(): string {
             return "Not sent: another client is using the printer link";
         case "online":
             return "Not sent: too many commands waiting";
+        case "off":
+            return "Not sent: offline mode, connect the printer first";
         default:
             return "Not sent: printer not connected";
     }
@@ -261,6 +290,16 @@ export class Printer {
     runout: [boolean, boolean] = [false, false];
 
     log: LogLine[] = [];
+    /** A temperature came from the printer since the link went online. */
+    tempsKnown = false;
+    /** Answers still due for commands the screen sent itself (not logged). */
+    private quietOks = 0;
+    /** The printer sends temperature reports on its own (M155 works). */
+    private autoReport = false;
+    private onlineSeconds = 0;
+    /** Listening to the link (attachLink): only then does it poll the printer. */
+    private attached = false;
+    private targetSetAt: Record<HeaterId, number> = { e0: 0, e1: 0, bed: 0 };
 
     private listeners = new Set<() => void>();
 
@@ -300,17 +339,60 @@ export class Printer {
         this.changed();
     }
 
-    /** Listen to the printer: its lines go to the log. Call once on the shared printer. */
+    /**
+     * Listen to the printer: read the temperatures from its lines and log the
+     * rest. Call once on the shared printer.
+     */
     attachLink(): () => void {
         const offLine = link.onLine((line) => {
-            this.pushLog({ text: line, kind: /^(error|!!)|TRIGGERED/i.test(line) ? "warn" : "ok" });
+            if (this.receive(line)) this.pushLog({ text: line, kind: /^(error|!!)|TRIGGERED/i.test(line) ? "warn" : "ok" });
             this.changed();
         });
-        const offState = link.onState(() => this.changed());
+        this.attached = true;
+        const offState = link.onState(() => {
+            this.quietOks = 0;
+            this.autoReport = false;
+            this.onlineSeconds = 0;
+            this.tempsKnown = false;
+            if (link.state === "online") this.sendQuiet(`M155 S${TEMP_INTERVAL}`);
+            this.changed();
+        });
         return () => {
+            this.attached = false;
             offLine();
             offState();
         };
+    }
+
+    /** Sends a command of the screen's own: neither it nor its "ok" is logged. */
+    private sendQuiet(cmd: string) {
+        if (link.send(cmd)) this.quietOks++;
+    }
+
+    /** Takes what the screen needs from a printer line. Returns whether to log it. */
+    private receive(line: string): boolean {
+        const temps = parseTemps(line);
+        if (temps) {
+            const now = Date.now();
+            for (const id of Object.keys(temps) as HeaterId[]) {
+                const t = temps[id]!;
+                const h = this.heaters[id];
+                h.current = t.current;
+                if (t.target !== undefined && now - this.targetSetAt[id] >= TARGET_HOLD_MS) h.target = Math.round(t.target);
+            }
+            this.tempsKnown = true;
+        }
+        const ok = /^ok\b/.test(line);
+        if (ok && this.quietOks > 0) {
+            this.quietOks--;
+            return false;
+        }
+        // A report the printer sent on its own (M155): read, not logged.
+        if (temps && !ok && line.includes("/")) {
+            this.autoReport = true;
+            return false;
+        }
+        return true;
     }
 
     private pushLog(line: LogLine) {
@@ -323,6 +405,7 @@ export class Printer {
     setTarget(id: HeaterId, target: number) {
         const v = clamp(Math.round(target), LIMITS[id].min, LIMITS[id].max);
         this.heaters[id].target = v;
+        this.targetSetAt[id] = Date.now();
         if (v > 0) this.heatMemory[id] = v;
         if (id === "bed") this.send(`M140 S${v}`);
         else this.send(`M104 S${v} T${id === "e0" ? 0 : 1}`);
@@ -556,15 +639,15 @@ export class Printer {
     // ------------------------------------------------------------ simulation
 
     private tick() {
+        // Temperatures: the printer's. Without auto-report, ask every TEMP_INTERVAL.
+        if (this.attached && link.state === "online") {
+            this.onlineSeconds++;
+            const due = this.onlineSeconds > TEMP_INTERVAL + 1 && this.onlineSeconds % TEMP_INTERVAL === 0;
+            if (due && !this.autoReport && this.quietOks === 0) this.sendQuiet("M105");
+        }
         (Object.keys(this.heaters) as HeaterId[]).forEach((id) => {
-            const h = this.heaters[id];
-            const goal = h.target > 0 ? h.target : AMBIENT;
-            const diff = goal - h.current;
-            const rate = id === "bed" ? 0.05 : 0.08;
-            const step = Math.sign(diff) * Math.min(Math.abs(diff), Math.max(0.3, Math.abs(diff) * rate));
-            h.current = round(h.current + step + (Math.random() - 0.5) * 0.2, 1);
             const hist = this.history[id];
-            hist.push(h.current);
+            hist.push(this.heaters[id].current);
             if (hist.length > HISTORY_LENGTH) hist.shift();
         });
 

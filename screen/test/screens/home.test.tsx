@@ -1,15 +1,18 @@
 /* Home, Preheat, Keypad, ESP3D settings, Wi-Fi. */
 import { fireEvent, screen } from "@testing-library/preact";
 import { describe, expect, it } from "vitest";
-import { button, byLabel, h1, nav, printer, renderApp, route, settle, spySend, tick, update } from "../helpers";
+import { FakeSocket } from "../mocks";
+import { button, byLabel, connectPrinter, flush, h1, nav, printer, printerOnline, printerSays, renderApp, route, settle, spySend, tick, update } from "../helpers";
 
 const radio = (name: string) => screen.getByRole("radio", { name });
 const sw = (name: string) => screen.getByRole("switch", { name });
 
 describe("Home", () => {
-    it("shows the printer, temperatures and tiles", () => {
+    it("shows the printer, temperatures and tiles", async () => {
         renderApp("main");
+        await printerOnline();
         expect(h1()).toBe("Ready to print");
+        expect(screen.getByText("26°")).toBeTruthy();
         expect(screen.getByText("JZ-TS35 · Marlin")).toBeTruthy();
         expect(screen.getAllByText("target off")).toHaveLength(3);
         for (const t of ["Preheat", "Motion", "Filament", "Tools", "ESP3D", "Settings"]) {
@@ -18,17 +21,74 @@ describe("Home", () => {
         expect(document.querySelector('a[href="#/files"]')!.textContent).toContain("Print");
     });
 
-    it("says Heating while a heater is below its target", () => {
+    it("says Heating while a heater is below its target", async () => {
         renderApp("main");
+        await printerOnline();
         update(() => printer.setTarget("bed", 60));
         expect(h1()).toBe("Heating");
         expect(screen.getByText("→ 60°")).toBeTruthy();
-        tick(180);
+        printerSays(" T:26.0 /0.0 B:59.5 /60.0");
         expect(h1()).toBe("Ready to print");
+        expect(screen.getByText("60°")).toBeTruthy();
     });
 
-    it("replaces the Print card with the running job", () => {
+    it("shows -- until the first temperature arrives", async () => {
         renderApp("main");
+        await connectPrinter();
+        expect(screen.getAllByText("--°")).toHaveLength(3);
+        expect(screen.getAllByText("reading…")).toHaveLength(3);
+        tick(1);
+        printerSays(" T:26.0 /0.0 B:24.0 /0.0");
+        expect(screen.getByText("24°")).toBeTruthy();
+    });
+
+    it("starts in offline mode: printer parts faded, board parts open", () => {
+        renderApp("main", { offline: true });
+        expect(h1()).toBe("Offline mode");
+        expect(sw("Printer connection").getAttribute("aria-checked")).toBe("false");
+        expect(screen.getByRole("region", { name: "Printer link" }).textContent).toContain("Offline mode: the printer is not connected");
+        expect(document.querySelector(".temps3")).toBeNull();
+        const tile = (t: string) => screen.getByText(t, { selector: ".tile-label" }).closest("a")!;
+        for (const t of ["Preheat", "Motion", "Filament", "Tools"]) expect(tile(t).getAttribute("style")).toContain("opacity");
+        for (const t of ["ESP3D", "Settings"]) expect(tile(t).getAttribute("style")).toBeNull();
+        expect(document.querySelector('a[href="#/files"]')!.parentElement!.getAttribute("style")).toContain("opacity");
+        for (const b of ["Home all", "Cool down", "Motors off"]) expect((button(b) as HTMLButtonElement).disabled).toBe(true);
+        expect(FakeSocket.all).toHaveLength(0);
+    });
+
+    it("the switch connects to the printer and disconnects again", async () => {
+        renderApp("main", { offline: true });
+        fireEvent.click(sw("Printer connection"));
+        expect(sw("Printer connection").getAttribute("aria-checked")).toBe("true");
+        expect(h1()).toBe("Connecting…");
+        await flush();
+        printerSays("Welcome to ESP3D V3.0.0.");
+        expect(h1()).toBe("Ready to print");
+        expect((button("Home all") as HTMLButtonElement).disabled).toBe(false);
+        fireEvent.click(sw("Printer connection"));
+        expect(h1()).toBe("Offline mode");
+        expect(FakeSocket.last().closed).toBe(true);
+    });
+
+    it("the Connect button of the status card connects too", () => {
+        renderApp("main", { offline: true });
+        fireEvent.click(button("Connect"));
+        expect(h1()).toBe("Connecting…");
+    });
+
+    it("shows why the printer cannot be used in place of the temperatures", async () => {
+        renderApp("main", { offline: true });
+        const region = () => screen.queryByRole("region", { name: "Printer link" });
+        await connectPrinter("Welcome to ESP3D V3.0.0, please enter a command with credentials.\n");
+        expect(h1()).toBe("Log in to print");
+        expect(region()!.querySelector("a")!.getAttribute("href")).toBe("#/login?back=main&as=user");
+        printerSays("error: another client is already connected");
+        expect(h1()).toBe("Printer in use");
+    });
+
+    it("replaces the Print card with the running job", async () => {
+        renderApp("main");
+        await printerOnline();
         update(() => printer.startPrint(printer.storage.sd[4], 0.5));
         expect(h1()).toBe("Printing 50%");
         const card = document.querySelector('a[href="#/printing"]')!;
@@ -282,6 +342,13 @@ describe("ESP3D settings", () => {
     it("opens ESP files as a sub-screen", () => {
         renderApp("esp");
         expect(screen.getByText("ESP files").closest("a")!.getAttribute("href")).toBe("#/espfiles?back=esp");
+    });
+
+    it("opens About this screen as a sub-screen", () => {
+        renderApp("esp");
+        const row = screen.getByText("About this screen").closest("a")!;
+        expect(row.getAttribute("href")).toBe("#/about?back=esp");
+        expect(row.textContent).toContain("V3.0.0");
     });
 
     it("opens Firmware update as a sub-screen", () => {

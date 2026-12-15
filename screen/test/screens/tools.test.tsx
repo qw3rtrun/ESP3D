@@ -1,5 +1,5 @@
 /* Tools, Leveling, Endstops, Console, Settings, About. */
-import { fireEvent, screen } from "@testing-library/preact";
+import { act, fireEvent, screen } from "@testing-library/preact";
 import { describe, expect, it, vi } from "vitest";
 import { button, byLabel, connectPrinter, flush, h1, nav, printer, printerSays, renderApp, route, settle, spySend, tick, update } from "../helpers";
 
@@ -9,18 +9,16 @@ const confirmSheet = () => fireEvent.click(document.querySelector(".sheet .btn-r
 describe("Tools", () => {
     it("links to the tool screens with Tools as their parent", () => {
         renderApp("tools");
-        for (const r of ["leveling", "endstops", "console", "settings", "about"]) {
+        for (const r of ["leveling", "endstops", "console", "settings"]) {
             expect(document.querySelector(`a[href="#/${r}?back=tools"]`)).toBeTruthy();
         }
-        expect(screen.getByText("Screen V3.0.0 · Marlin")).toBeTruthy();
+        expect(document.querySelector('a[href^="#/about"]')).toBeNull(); // About is under ESP3D settings
     });
 
     it("says which tools are not designed yet", () => {
         renderApp("tools");
         fireEvent.click(button(/^G-code groups/));
         expect(toastText()).toBe("G-code groups are not designed yet");
-        fireEvent.click(button(/^Offline mode/));
-        expect(toastText()).toBe("Offline mode is not designed yet");
     });
 
     it("powers off after confirmation: cool down then M81", async () => {
@@ -116,7 +114,7 @@ describe("Endstops", () => {
 describe("Console", () => {
     const input = () => byLabel("G-code command") as HTMLInputElement;
     const lines = () => [...document.querySelectorAll(".console-log span")].map((e) => e.textContent);
-    const linkBanner = () => screen.queryByRole("status", { name: "Printer link" });
+    const linkBanner = () => screen.queryByRole("region", { name: "Printer link" });
 
     it("shows the printer's lines", async () => {
         renderApp("console");
@@ -160,13 +158,16 @@ describe("Console", () => {
         expect(lines()).toEqual([]);
     });
 
-    it("says when the printer is not connected and why a command was not sent", async () => {
+    it("closes while the printer is away and opens again when it is back", async () => {
         renderApp("console");
-        expect(linkBanner()!.textContent).toContain("Printer not connected");
-        fireEvent.click(button(/^G28/));
-        expect(lines()).toEqual([">>> G28", "Not sent: printer not connected"]);
-        await connectPrinter();
-        expect(linkBanner()).toBeNull();
+        const ws = await connectPrinter();
+        expect(h1()).toBe("G-code console");
+        act(() => ws.drop());
+        expect(h1()).toBe("Printer not connected");
+        expect(linkBanner()!.textContent).toContain("Printer not connected, retrying");
+        tick(3);
+        printerSays("Welcome to ESP3D V3.0.0.");
+        expect(h1()).toBe("G-code console");
     });
 
     it("offers a login when the board asks for credentials", async () => {
@@ -242,6 +243,7 @@ describe("About", () => {
     it("shows the screen and firmware details", () => {
         renderApp("about");
         expect(h1()).toBe("About this screen");
+        expect(byLabel("Back").getAttribute("href")).toBe("#/esp");
         for (const t of ["V3.0.0", "Marlin", "123456", "ShenZhen JiZhi Technology", "github.com/miblooming", "UPDATE.BIN"]) {
             expect(screen.getByText(t)).toBeTruthy();
         }

@@ -1,7 +1,8 @@
 /* Shared building blocks (DESIGN.md §5). */
 import { ComponentChildren } from "preact";
-import { link, loginLink } from "./app";
+import { link, loginLink, ScreenComponent, ScreenProps } from "./app";
 import { link as printerLink, LinkState } from "./link";
+import { session } from "./espauth";
 import { cls } from "./html";
 import { Icon } from "./icons";
 
@@ -149,7 +150,22 @@ export function Step({ n, children }: { n: number; children: ComponentChildren }
     );
 }
 
+/**
+ * Connects to the printer at the user's request (Home's switch, Connect). If
+ * the board then asks for a password, opens the login screen, which comes back
+ * here once logged in.
+ */
+export function startPrinter() {
+    const off = printerLink.onState(() => {
+        const s = printerLink.state;
+        if (s === "login") location.hash = loginLink(session.level === "admin" ? "admin" : "user");
+        if (s === "login" || s === "online" || s === "off") off();
+    });
+    printerLink.start();
+}
+
 const LINK_TEXT: Record<Exclude<LinkState, "online">, string> = {
+    off: "Offline mode: the printer is not connected",
     connecting: "Connecting to the printer…",
     offline: "Printer not connected, retrying",
     login: "Log in to use the printer",
@@ -161,9 +177,14 @@ export function LinkStatus() {
     const s = printerLink.state;
     if (s === "online") return null;
     return (
-        <div class="card" role="status" aria-label="Printer link" style="flex-direction:row;align-items:center;gap:12px;padding:10px 14px">
+        <div class="card" role="region" aria-live="polite" aria-label="Printer link" style="flex-direction:row;align-items:center;gap:12px;padding:10px 14px">
             <Icon name={s === "login" ? "lock" : "printer"} size={20} style={`color:var(${s === "connecting" ? "--muted" : "--orange"})`} />
             <span style="flex:1;font-size:14px">{LINK_TEXT[s]}</span>
+            {s === "off" && (
+                <button class="text-btn" onClick={startPrinter}>
+                    Connect
+                </button>
+            )}
             {s === "login" && (
                 <a href={loginLink("user")} class="text-btn" style="display:grid;place-items:center">
                     Log in
@@ -171,6 +192,25 @@ export function LinkStatus() {
             )}
         </div>
     );
+}
+
+/**
+ * Wraps a screen that only makes sense with the printer connected. Until it is,
+ * shows why, with the way to fix it (Connect / Log in), and a way back.
+ */
+export function needsPrinter(Screen: ScreenComponent): ScreenComponent {
+    return function PrinterScreen(props: ScreenProps) {
+        if (printerLink.state === "online") return <Screen {...props} />;
+        return (
+            <div class="screen">
+                <Header title="Printer not connected" back="main" />
+                <LinkStatus />
+                <div class="fill" style="display:grid;place-items:center;text-align:center;color:var(--muted);font-size:14px;padding:0 24px">
+                    This page talks to the printer. It opens once the printer is connected.
+                </div>
+            </div>
+        );
+    };
 }
 
 /** Card shown when a screen has nothing to show. */

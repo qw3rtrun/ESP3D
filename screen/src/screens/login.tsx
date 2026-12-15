@@ -1,6 +1,9 @@
 /*
  * Login to the ESP3D board: pick the account (admin or user), type the
  * password. When logged in, shows who and offers Log out. The login of ../embedded.
+ * The printer link logs in with the same password; it has no cookie, so when
+ * it asks (after a reload, say) the form shows again even if the board session
+ * is still open.
  */
 import { useRef, useState } from "preact/hooks";
 import { backOf, go, ScreenProps, toast } from "../core/app";
@@ -58,7 +61,7 @@ export function LoginScreen({ params }: ScreenProps) {
                 This ESP3D is built without authentication: everyone is admin.
             </Empty>
         );
-    } else if (s.level === "admin" || s.level === "user") {
+    } else if ((s.level === "admin" || s.level === "user") && link.state !== "login") {
         body = (
             <div class="fill" style="display:flex;flex-direction:column;gap:12px">
                 <div style="background:rgba(52,199,123,.12);border:1px solid rgba(52,199,123,.35);border-radius:22px;padding:16px;display:flex;align-items:center;gap:12px">
@@ -96,6 +99,11 @@ export function LoginScreen({ params }: ScreenProps) {
                 <span class="cap" style="padding:0 4px">
                     {ROLE[account]}
                 </span>
+                {link.state === "login" && (
+                    <span class="cap" role="note" style="padding:0 4px;color:var(--orange)">
+                        The printer connection needs your password.
+                    </span>
+                )}
 
                 <span class="group-title" style="margin-top:4px">
                     Password
@@ -126,7 +134,7 @@ export function LoginScreen({ params }: ScreenProps) {
 
     return (
         <div class="screen">
-            <Header title={s.level === "admin" || s.level === "user" ? "Account" : "Log in"} back={back} />
+            <Header title={(s.level === "admin" || s.level === "user") && link.state !== "login" ? "Account" : "Log in"} back={back} />
             {body}
         </div>
     );

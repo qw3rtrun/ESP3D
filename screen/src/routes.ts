@@ -23,19 +23,17 @@ import { RecoveryScreen } from "./screens/recovery";
 import { SettingsScreen } from "./screens/settings";
 import { ToolsScreen } from "./screens/tools";
 import { TuningScreen } from "./screens/tuning";
+import { needsPrinter } from "./core/ui";
 
-/* Navigation map: design/ts35-mobile/DESIGN.md §7 */
-export const routes: Record<string, ScreenComponent> = {
-    main: MainScreen,
+/**
+ * Online pages: about the printer, they open only while it is connected.
+ * Offline pages: the screen and the ESP3D board, always available.
+ */
+export const ONLINE_ROUTES: Record<string, ScreenComponent> = {
     preheat: PreheatScreen,
     keypad: KeypadScreen,
     motion: MotionScreen,
     filament: FilamentScreen,
-    esp: EspScreen,
-    espfiles: EspFilesScreen,
-    espterm: EspTermScreen,
-    espupdate: EspUpdateScreen,
-    network: NetworkScreen,
     files: FilesScreen,
     confirm: ConfirmScreen,
     printing: PrintingScreen,
@@ -46,9 +44,24 @@ export const routes: Record<string, ScreenComponent> = {
     leveling: LevelingScreen,
     endstops: EndstopsScreen,
     console: ConsoleScreen,
+};
+
+export const OFFLINE_ROUTES: Record<string, ScreenComponent> = {
+    main: MainScreen,
+    esp: EspScreen,
+    espfiles: EspFilesScreen,
+    espterm: EspTermScreen,
+    espupdate: EspUpdateScreen,
+    network: NetworkScreen,
     settings: SettingsScreen,
     about: AboutScreen,
     login: LoginScreen,
+};
+
+/* Navigation map: design/ts35-mobile/DESIGN.md §7 */
+export const routes: Record<string, ScreenComponent> = {
+    ...OFFLINE_ROUTES,
+    ...Object.fromEntries(Object.entries(ONLINE_ROUTES).map(([name, screen]) => [name, needsPrinter(screen)])),
 };
 
 export const HOME = "main";

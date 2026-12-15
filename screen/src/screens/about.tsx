@@ -25,7 +25,7 @@ export function AboutScreen({ params }: ScreenProps) {
     const m = printer.machine;
     return (
         <div class="screen">
-            <Header title="About this screen" back={backOf(params, "tools")} />
+            <Header title="About this screen" back={backOf(params, "esp")} />
 
             <div class="fill" style="display:flex;flex-direction:column;gap:14px">
                 <div style="display:flex;align-items:center;gap:14px;padding:6px 4px">

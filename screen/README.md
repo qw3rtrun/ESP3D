@@ -8,10 +8,11 @@ with [Vite](https://vite.dev) instead of webpack, in TypeScript with
 
 **Being wired to the printer page by page.** Every action calls
 `printer.send()` with the Marlin G-code from DESIGN.md, and that G-code now goes
-to the printer over the printer link (`src/core/link.ts`). The G-code console
-shows the printer's real output. The other printer pages still show state
-simulated in `src/core/printer.ts` (heaters warm up, prints progress, endstops
-follow the position) until each is wired.
+to the printer over the printer link (`src/core/link.ts`). Wired so far: the
+G-code console (the printer's real output) and Home (the printer's
+temperatures, from `M155` reports or `M105` polls, and the link status). The
+heater values are real on every page; position, print progress and endstops are
+still simulated in `src/core/printer.ts` until their pages are wired.
 
 The printer link is ESP3D's data WebSocket (`WS_DATA_FEATURE`) in plain text:
 `ws://<board>:8282/` (port from `[ESP161]`) with no subprotocol. G-code goes out
@@ -119,8 +120,22 @@ Both fonts are under the SIL Open Font License (`src/fonts/LICENSE-*.txt`).
 
 Screens are addressed by hash: `#/main`, `#/preheat`, `#/keypad?h=e0`, `#/esp`, `#/network`, `#/espfiles`, `#/espupdate`, `#/espterm`, `#/login`, `#/files`,
 `#/printing`, … Each screen gets the query string as `params`; an optional `back=<route>` parameter sets where the header's
-back button goes. On first load with a saved job the app opens `#/recovery`
-(DESIGN.md §7); tap **Not now** to reach Home.
+back button goes.
+
+**Offline mode.** The app starts in offline mode: it talks to the ESP3D board
+only and opens no printer connection. The switch in Home's header (or
+**Connect** on the status card) connects to the printer; switching it off
+disconnects. If the board asks for a password, the app opens the Log in screen
+and comes back once logged in; the Log in screen asks for the password even
+when the board session is open, since the printer connection has no cookie. Pages are either online pages, about the printer (Preheat,
+Keypad, Motion, Filament, Files, Confirm, Printing, Tuning, Finished, Recovery,
+Tools, Leveling, Endstops, Console: `ONLINE_ROUTES` in `src/routes.ts`), or
+offline pages, about the screen and the board (Home, ESP3D settings, Wi-Fi, ESP
+files, ESP terminal, Firmware update, Log in, Settings, About). An online page
+opened while the printer is not connected shows "Printer not connected" with
+the link status and **Connect** instead, and turns into the page once
+connected. On Home the printer tiles, the Print card and the quick actions are
+faded until then.
 
 ## Tests
 

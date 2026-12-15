@@ -1,7 +1,7 @@
 /* Motion and Filament. */
 import { fireEvent, screen } from "@testing-library/preact";
 import { describe, expect, it } from "vitest";
-import { button, byLabel, printer, renderApp, spySend, tick, update } from "../helpers";
+import { button, byLabel, connectPrinter, printer, printerSays, renderApp, spySend, update } from "../helpers";
 
 const radio = (name: string) => screen.getByRole("radio", { name });
 const positions = () => [...document.querySelectorAll(".card .mono")].map((e) => e.textContent);
@@ -68,10 +68,11 @@ describe("Filament", () => {
         expect(screen.queryByRole("button", { name: "Heat to 200°" })).toBeNull();
     });
 
-    it("unlocks once the nozzle is hot enough", () => {
+    it("unlocks once the nozzle is hot enough", async () => {
         renderApp("filament");
+        await connectPrinter();
         update(() => printer.setTarget("e0", 200));
-        tick(120);
+        printerSays(" T:199.6 /200.0 B:24.0 /0.0");
         expect(screen.getByText("Hot enough to extrude")).toBeTruthy();
         expect(btn(/^Load/).disabled).toBe(false);
     });

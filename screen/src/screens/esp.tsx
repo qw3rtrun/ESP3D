@@ -1,6 +1,7 @@
 /*
  * ESP3D settings: the board that serves this page. Hub for what the fallback
- * page in ../embedded does (files on the ESP, firmware update) and for Wi-Fi.
+ * page in ../embedded does (files on the ESP, firmware update), for Wi-Fi, and
+ * for About this screen.
  */
 import { backOf, link, ScreenProps } from "../core/app";
 import { Icon, IconName } from "../core/icons";
@@ -82,6 +83,13 @@ export function EspScreen({ params }: ScreenProps) {
                     <LinkRow to="espfiles" icon="folder" label="ESP files" value={e.flashFs} />
                     <LinkRow to="espterm" icon="terminal" label="Terminal" value="[ESPxxx]" />
                     <LinkRow to="espupdate" icon="download" label="Firmware update" value={e.webUpdate ? `v${e.version}` : "Off"} />
+                </div>
+
+                <span class="group-title" style="margin-top:4px">
+                    Screen
+                </span>
+                <div class="list">
+                    <LinkRow to="about" icon="info" label="About this screen" value={printer.machine.screenVersion} />
                 </div>
             </div>
         </div>

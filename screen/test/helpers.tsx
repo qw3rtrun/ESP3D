@@ -12,12 +12,15 @@ import { Printer, printer } from "../src/core/printer";
 import { HOME, routes, watchJobEnd } from "../src/routes";
 
 let unwatch: (() => void) | null = null;
+let detach: (() => void) | null = null;
 
 /** Fresh printer state, no route, no overlay, nothing mounted. */
 export function resetApp() {
     cleanup();
     unwatch?.();
     unwatch = null;
+    detach?.();
+    detach = null;
     // Close a leftover confirm sheet / toast from a previous test.
     act(() => {
         location.hash = "";
@@ -37,15 +40,21 @@ export function resetApp() {
     setEspCommands(new MockEspCommands());
     resetTerminal();
     resetSession();
-    printer.attachLink();
     // The singleton's own clock, as started by its constructor.
     setInterval(() => (printer as unknown as { tick(): void }).tick(), 1000);
 }
 
-/** Render the whole app (router, overlays) at a route, like the real page. */
-export function renderApp(route = HOME) {
+/**
+ * Render the whole app (router, overlays) at a route, like the real page.
+ * The printer counts as connected (link "online", no socket: what is sent goes
+ * nowhere), so the printer pages open; offline: true keeps the page as it
+ * starts, in offline mode. connectPrinter() plays a real connection instead.
+ */
+export function renderApp(route = HOME, { offline = false } = {}) {
     location.hash = `#/${route}`;
+    if (!offline) link.state = "online";
     unwatch = watchJobEnd(printer);
+    detach = printer.attachLink();
     return render(<App routes={routes} home={HOME} />);
 }
 
@@ -73,14 +82,37 @@ export function tick(seconds = 1) {
 
 /**
  * Start the printer link and play the board's side up to "online" (or up to
- * the login prompt with a welcome that asks for credentials).
+ * the login prompt with a welcome that asks for credentials). Once online, the
+ * commands the screen sends by itself on connect (M155) are answered "ok" and
+ * taken out of ws.sent, so tests see only what they caused.
  */
 export async function connectPrinter(welcome = "Welcome to ESP3D V3.0.0.\n"): Promise<FakeSocket> {
     link.start();
     await flush(); // the [ESP161] port request
     const ws = FakeSocket.last();
     act(() => ws.receive(welcome));
+    if (link.state === "online") answerSetup(ws);
     return ws;
+}
+
+/** A Marlin temperature report matching the fresh printer's heaters. */
+export const REPORT = " T:26.0 /0.0 B:24.0 /0.0 T0:26.0 /0.0 T1:25.0 /0.0 @:0 B@:0 @0:0 @1:0";
+
+/** Printer connected and its temperatures read: Home and friends as on a live printer. */
+export async function printerOnline(): Promise<FakeSocket> {
+    const ws = await connectPrinter();
+    printerSays(REPORT);
+    return ws;
+}
+
+/** Answer "ok" to everything sent so far, then forget it. */
+export function answerSetup(ws = FakeSocket.last()) {
+    let answered = 0;
+    while (ws.sent.length > answered) {
+        answered = ws.sent.length;
+        act(() => ws.receive("ok\n"));
+    }
+    ws.sent.length = 0;
 }
 
 /** The printer prints these lines on the link. */
