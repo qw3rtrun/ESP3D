@@ -188,7 +188,7 @@ All values are example data unless they are marked as coming from TS35.
 - Board card: hostname, "ESP3D v3.0.0", IP address and Flash FS cells.
 - "Network" group: Wi-Fi ▸ (SSID or "Not connected"; opens the Wi-Fi screen).
 - "Access" group: Login ▸ ("Not logged in", "admin", "user" or "No login needed"; opens Log in).
-- "Board" group: ESP files ▸ (flash filesystem; opens ESP files), Firmware update ▸ (current version; opens Firmware update).
+- "Board" group: ESP files ▸ (flash filesystem; opens ESP files), Terminal ▸ ("[ESPxxx]"; opens ESP terminal), Firmware update ▸ (current version; opens Firmware update).
 
 ### ESP files
 - The ESP3D board's own flash files (not the printer's SD card), through the firmware's `/files` endpoint, like the `embedded` page.
@@ -215,6 +215,14 @@ All values are example data unless they are marked as coming from TS35.
 - When logged in the screen is titled "Account": green card "Logged in as admin" + what the account may do, and **Log out**.
 - Firmware built without authentication: an empty card "No login needed".
 - Screens the board refuses (HTTP 401) offer the login: ESP files shows "Log in to see the ESP files" with **Log in**; Firmware update says "Only admin can update the firmware" with **Log in as admin**.
+
+### ESP terminal
+- Sends `[ESPxxx]` commands to the ESP3D board through the firmware's `/command` endpoint, like the `embedded` page's terminal. Printer G-code has its own Console.
+- Header action: Clear.
+- Log (flexible): the black console panel, mono, but it **scrolls** (answers such as `[ESP]` run to 80+ lines) and keeps the newest line in view; lines wrap at spaces. Commands in orange with `>>>`, answers in light green, `Invalid Command` and errors in light red. JSON answers are pretty-printed. Keeps the last 300 lines while the app runs, also when the screen is left.
+- Quick chips 3×2, read-only commands: `[ESP]` Help, `[ESP420]` Status, `[ESP800]` Board info, `[ESP111]` IP address, `[ESP111]ALL` Network, `[ESP112]` Hostname.
+- Input row as on Console (placeholder "Type a command, e.g. [ESP420]"), not upper-cased: parameters such as SSIDs are case-sensitive.
+- If the board refuses (HTTP 401) the chips give way to **Log in to send commands**.
 ### Network (Wi-Fi)
 - Sub-screen of ESP3D settings; Back goes there. The Wi-Fi icon in the Home header opens it directly, with Back to Home.
 - Header action: rescan.
@@ -316,6 +324,7 @@ Main ─┬─ Preheat ── Keypad
       ├─ ESP3D settings ─┬─ Network (Wi-Fi)
       │                  ├─ Log in
       │                  ├─ ESP files
+      │                  ├─ ESP terminal
       │                  └─ Firmware update
       ├─ Settings ── Endstops
       ├─ Tools ─┬─ Leveling

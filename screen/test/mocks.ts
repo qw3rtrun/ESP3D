@@ -4,6 +4,7 @@
  */
 import { Account, AuthError, EspAuth, Level, Session } from "../src/core/espauth";
 import { EspFile, EspFs, EspListing, formatBytes, joinPath } from "../src/core/espfs";
+import { EspCommands } from "../src/core/espcmd";
 import { EspFirmware } from "../src/core/espfw";
 
 // ------------------------------------------------------------- files
@@ -141,3 +142,24 @@ export class MockEspAuth implements EspAuth {
     }
 }
 
+// ---------------------------------------------------------- commands
+
+/** A few [ESPxxx] commands, answered like the firmware (and config/server.js). */
+export class MockEspCommands implements EspCommands {
+    sent: string[] = [];
+
+    async send(cmd: string): Promise<string> {
+        this.sent.push(cmd);
+        const m = /^\[ESP(\d*)\](.*)$/.exec(cmd.trim());
+        if (!m) return "ESP3D says: command forwarded";
+        const json = /(^|\s)json(=(yes|true|1))?(\s|$)/i.test(m[2]);
+        switch (Number(m[1] || 0)) {
+            case 0:
+                return "[List of ESP3D commands]\n[ESP] (id) - display this help\n[ESP111](OUTPUT=PRINT)(ALL) display current IP and network informations\nok\n";
+            case 111:
+                return json ? '{"cmd":"111","status":"ok","data":"192.168.1.57"}' : "192.168.1.57\n";
+            default:
+                return json ? `{"cmd":"${m[1]}","status":"error","data":"Invalid Command"}` : `Invalid Command: [ESP${m[1]}]\n`;
+        }
+    }
+}

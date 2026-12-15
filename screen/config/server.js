@@ -13,7 +13,9 @@ const path = require("path");
  *   /login     handle-login.cpp     admin/admin and user/user, ESPSESSIONID cookie
  *   /files     handle-files.cpp     list, delete, deletedir, createdir; upload-files.cpp
  *   /updatefw  upload-updatefw.cpp  admin only; "restarts" (forgets the sessions)
- *   /command   handle-command.cpp   logged in only; answers "ok"
+ *   /command   handle-command.cpp   logged in only; [ESP], [ESP111], [ESP112],
+ *                                   [ESP420], [ESP800] like core/commands/ESPxxx.cpp;
+ *                                   other G-code is "forwarded"
  * and serves the flash files at their path, like the board does.
  *
  * The flash filesystem is the folder server/flash (created with sample files
@@ -90,6 +92,109 @@ function listing(p, status = "ok") {
 function cleanPath(p) {
     p = String(p || "/").trim().replace(/\/\/+/g, "/");
     return p.endsWith("/") ? p : p + "/";
+}
+
+// ----------------------------------------------------------- commands
+
+const BOARD = { ip: "192.168.1.57", gw: "192.168.1.1", msk: "255.255.255.0", dns: "192.168.1.1", hostname: "esp3d", version: "3.0.0" };
+
+/** The [ESP] help, read from the firmware source so it stays in step. */
+function readHelp() {
+    const src = fs.readFileSync(path.resolve(__dirname, "../../esp3d/src/core/commands/ESP0.cpp"), "utf8");
+    const body = src.slice(src.indexOf("help[] = {"), src.indexOf("};", src.indexOf("help[] = {")));
+    const code = body
+        .split("\n")
+        .filter((l) => !l.trim().startsWith("#"))
+        .join("\n")
+        .replace(/"\s*\n\s*"/g, ""); // "a" "b" across lines is one string
+    return [...code.matchAll(/"((?:[^"\\]|\\.)*)"/g)].map((m) => m[1]);
+}
+const HELP = readHelp();
+const helpId = (h) => Number((/^\[ESP(\d*)\]/.exec(h) || [])[1] || 0);
+
+/** Answer of the firmware for one command line (esp3d_commands.cpp). */
+function runCommand(line) {
+    const m = /^\[ESP(\d*)\](.*)$/.exec(line.trim());
+    if (!m) return "ESP3D says: command forwarded";
+    const id = Number(m[1] || 0);
+    const args = m[2].trim();
+    const json = /(^|\s)json(=(yes|true|1))?(\s|$)/i.test(args);
+    const param = args.replace(/(^|\s)json(=\S*)?/gi, "").trim();
+    const ok = (data) => JSON.stringify({ cmd: String(id), status: "ok", data });
+    const lines = (pairs) => pairs.map(([k, v]) => `${k}: ${v}`).join("\n") + "\n";
+
+    switch (id) {
+        case 0: {
+            if (param) {
+                const h = HELP.find((x) => helpId(x) === Number(param));
+                if (!h) return json ? JSON.stringify({ cmd: "0", status: "error", data: "This command is not supported: " + param }) : `This command is not supported: ${param}\n`;
+                return json ? ok({ id: String(Number(param)), help: h }) : h + "\n";
+            }
+            return json ? ok(HELP.map((h) => ({ id: String(helpId(h)), help: h }))) : "[List of ESP3D commands]\n" + HELP.join("\n") + "\nok\n";
+        }
+        case 111: {
+            if (!/(^|\s)ALL(\s|$)/.test(param)) return json ? ok(BOARD.ip) : BOARD.ip + "\n";
+            const all = { ip: BOARD.ip, gw: BOARD.gw, msk: BOARD.msk, dns: BOARD.dns };
+            return json ? ok(all) : `IP: ${all.ip}\nGW: ${all.gw}\nMSK: ${all.msk}\nDNS: ${all.dns}\n`;
+        }
+        case 112:
+            return json ? ok(BOARD.hostname) : BOARD.hostname + "\n";
+        case 420: {
+            const used = usedBytes();
+            const info = [
+                ["chip id", "56398"],
+                ["CPU Freq", "240Mhz"],
+                ["CPU Temp", "58.3C"],
+                ["free mem", "212.36 KB"],
+                ["FW arch", "ESP32-3-2"],
+                ["SDK", "v4.4.7"],
+                ["flash size", "4.00 MB"],
+                ["size for update", "1.87 MB"],
+                ["FS type", "LittleFS"],
+                ["FS usage", `${formatBytes(used)}/${formatBytes(FLASH_SIZE)}`],
+                ["hostname", BOARD.hostname],
+                ["HTTP port", "80"],
+                ["Websocket port", "80"],
+                ["wifi", "ON"],
+                ["wifi mode", "sta"],
+                ["SSID", "Workshop"],
+                ["signal", "88%"],
+                ["ip mode", "dhcp"],
+                ["ip", BOARD.ip],
+                ["gw", BOARD.gw],
+                ["msk", BOARD.msk],
+                ["DNS", BOARD.dns],
+                ["authentication", AUTH ? "ON" : "OFF"],
+                ["targetfw", "marlin"],
+                ["FW ver", BOARD.version],
+            ];
+            return json ? ok(info.map(([id, value]) => ({ id, value }))) : "Configuration:\n" + lines(info) + "ok\n";
+        }
+        case 800: {
+            const info = {
+                FWVersion: BOARD.version,
+                FWTarget: "marlin",
+                FWTargetID: "20",
+                Setup: "Enabled",
+                SDConnection: "none",
+                SerialProtocol: "Raw",
+                Authentication: AUTH ? "Enabled" : "Disabled",
+                WebCommunication: "Synchronous",
+                WebSocketIP: BOARD.ip,
+                WebSocketPort: "81",
+                Hostname: BOARD.hostname,
+                WiFiMode: "STA",
+                WebUpdate: "Enabled",
+                FlashFileSystem: "LittleFS",
+                HostPath: "/",
+                Time: "none",
+            };
+            return json ? ok(info) : lines(Object.entries(info));
+        }
+        default:
+            if (HELP.some((h) => helpId(h) === id)) return `ESP3D simulator: [ESP${id}] is not simulated\n`;
+            return json ? JSON.stringify({ cmd: `[ESP${id}]`, status: "error", data: "Invalid Command" }) : `Invalid Command: [ESP${id}]\n`;
+    }
 }
 
 // ----------------------------------------------------------- sessions
@@ -227,8 +332,10 @@ app.post("/updatefw", (req, res) => {
 
 app.get("/command", (req, res) => {
     if (levelOf(req) === "guest") return refuse(res);
-    log("command", chalk.white, String(req.query.cmd || req.query.commandText || ""));
-    res.type("text/plain").send("ok\n");
+    const cmd = String(req.query.cmd || req.query.commandText || "");
+    const answer = runCommand(cmd);
+    log("command", chalk.white, `${cmd} -> ${answer.split("\n")[0]}`);
+    res.type("text/plain").send(answer);
 });
 
 // The board serves its flash files at their path.

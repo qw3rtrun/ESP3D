@@ -2,9 +2,11 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/preact
 import { vi } from "vitest";
 import { App, toast } from "../src/core/app";
 import { resetSession, setEspAuth } from "../src/core/espauth";
+import { setEspCommands } from "../src/core/espcmd";
 import { setEspFs } from "../src/core/espfs";
 import { setEspFirmware } from "../src/core/espfw";
-import { MockEspAuth, MockEspFirmware, MockEspFs } from "./mocks";
+import { resetTerminal } from "../src/screens/espterm";
+import { MockEspAuth, MockEspCommands, MockEspFirmware, MockEspFs } from "./mocks";
 import { Printer, printer } from "../src/core/printer";
 import { HOME, routes, watchJobEnd } from "../src/routes";
 
@@ -30,6 +32,8 @@ export function resetApp() {
     setEspFs(new MockEspFs());
     setEspFirmware(new MockEspFirmware());
     setEspAuth(new MockEspAuth());
+    setEspCommands(new MockEspCommands());
+    resetTerminal();
     resetSession();
     // The singleton's own clock, as started by its constructor.
     setInterval(() => (printer as unknown as { tick(): void }).tick(), 1000);

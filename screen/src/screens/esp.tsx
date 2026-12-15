@@ -80,6 +80,7 @@ export function EspScreen({ params }: ScreenProps) {
                 </span>
                 <div class="list">
                     <LinkRow to="espfiles" icon="folder" label="ESP files" value={e.flashFs} />
+                    <LinkRow to="espterm" icon="terminal" label="Terminal" value="[ESPxxx]" />
                     <LinkRow to="espupdate" icon="download" label="Firmware update" value={e.webUpdate ? `v${e.version}` : "Off"} />
                 </div>
             </div>
