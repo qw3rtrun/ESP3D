@@ -23,7 +23,7 @@
 #include "../esp3d_settings.h"
 
 // Change user password
-//[ESP555]<password> json=<no> pwd=<admin/user password>
+//[ESP555]<password> json=<no>
 #define COMMAND_ID 555
 void ESP3DCommands::ESP555(int cmd_params_pos, ESP3DMessage* msg) {
   ESP3DClientType target = msg->origin;
@@ -72,4 +72,3 @@ void ESP3DCommands::ESP555(int cmd_params_pos, ESP3DMessage* msg) {
     esp3d_log_e("Error sending response to clients");
   }
 }
-

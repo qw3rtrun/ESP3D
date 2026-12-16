@@ -24,7 +24,7 @@
 
 #define COMMAND_ID 121
 // Set HTTP port
-//[ESP121]<port> json=<no> pwd=<admin password>
+//[ESP121]<port> json=<no>
 void ESP3DCommands::ESP121(int cmd_params_pos, ESP3DMessage* msg) {
   ESP3DClientType target = msg->origin;
   ESP3DRequest requestId = msg->request_id;
@@ -72,4 +72,3 @@ void ESP3DCommands::ESP121(int cmd_params_pos, ESP3DMessage* msg) {
     esp3d_log_e("Error sending response to clients");
   }
 }
-

@@ -25,7 +25,7 @@
 
 #define COMMAND_ID 130
 // Set TELNET state which can be ON, OFF, CLOSE
-//[ESP130]<state> json=<no> pwd=<admin password>
+//[ESP130]<state> json=<no>
 void ESP3DCommands::ESP130(int cmd_params_pos, ESP3DMessage* msg) {
   ESP3DClientType target = msg->origin;
   ESP3DRequest requestId = msg->request_id;
@@ -80,4 +80,3 @@ void ESP3DCommands::ESP130(int cmd_params_pos, ESP3DMessage* msg) {
     esp3d_log_e("Error sending response to clients");
   }
 }
-

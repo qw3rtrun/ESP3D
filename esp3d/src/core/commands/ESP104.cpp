@@ -25,7 +25,7 @@
 
 #define COMMAND_ID 104
 // Set STA fallback mode state at boot which can be WIFI-SETUP, OFF
-//[ESP104]<state> json=<no> pwd=<admin password>
+//[ESP104]<state> json=<no>
 void ESP3DCommands::ESP104(int cmd_params_pos, ESP3DMessage* msg) {
   ESP3DClientType target = msg->origin;
   ESP3DRequest requestId = msg->request_id;

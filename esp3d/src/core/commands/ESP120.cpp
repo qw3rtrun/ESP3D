@@ -24,7 +24,7 @@
 
 #define COMMAND_ID 120
 // Set HTTP state which can be ON, OFF
-//[ESP120]<state> json=<no> pwd=<admin password>
+//[ESP120]<state> json=<no>
 void ESP3DCommands::ESP120(int cmd_params_pos, ESP3DMessage* msg) {
   ESP3DClientType target = msg->origin;
   ESP3DRequest requestId = msg->request_id;
@@ -70,4 +70,3 @@ void ESP3DCommands::ESP120(int cmd_params_pos, ESP3DMessage* msg) {
     esp3d_log_e("Error sending response to clients");
   }
 }
-

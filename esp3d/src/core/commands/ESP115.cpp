@@ -25,7 +25,7 @@
 
 #define COMMAND_ID 115
 // Get/Set immediate Network (WiFi) state which can be ON, OFF
-//[ESP115]<state> json=<no> pwd=<admin password>
+//[ESP115]<state> json=<no>
 void ESP3DCommands::ESP115(int cmd_params_pos, ESP3DMessage* msg) {
   ESP3DClientType target = msg->origin;
   ESP3DRequest requestId = msg->request_id;

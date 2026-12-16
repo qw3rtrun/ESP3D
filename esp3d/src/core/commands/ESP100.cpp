@@ -25,7 +25,7 @@
 
 #define COMMAND_ID 100
 // STA SSID
-//[ESP100]<SSID>[json=no] [pwd=<admin password>]
+//[ESP100]<SSID>[json=no]
 void ESP3DCommands::ESP100(int cmd_params_pos, ESP3DMessage* msg) {
   ESP3DClientType target = msg->origin;
   ESP3DRequest requestId = msg->request_id;
@@ -77,4 +77,3 @@ void ESP3DCommands::ESP100(int cmd_params_pos, ESP3DMessage* msg) {
     esp3d_log_e("Error sending response to clients");
   }
 }
-

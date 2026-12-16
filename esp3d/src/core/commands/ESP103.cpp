@@ -18,15 +18,14 @@
  Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 */
 #include "../../include/esp3d_config.h"
+#include "../../modules/authentication/authentication_service.h"
 #include "../../modules/network/netconfig.h"
+#include "../../modules/wifi/wificonfig.h"
 #include "../esp3d_commands.h"
 #include "../esp3d_settings.h"
-
-#include "../../modules/wifi/wificonfig.h"
-#include "../../modules/authentication/authentication_service.h"
 #define COMMAND_ID 103
 // Change STA IP/Mask/GW
-//[ESP103]IP=<IP> MSK=<IP> GW=<IP> DNS=<IP> [json=no] [pwd=<admin password>
+//[ESP103]IP=<IP> MSK=<IP> GW=<IP> DNS=<IP> [json=no]
 void ESP3DCommands::ESP103(int cmd_params_pos, ESP3DMessage* msg) {
   ESP3DClientType target = msg->origin;
   ESP3DRequest requestId = msg->request_id;
@@ -110,4 +109,3 @@ void ESP3DCommands::ESP103(int cmd_params_pos, ESP3DMessage* msg) {
     esp3d_log_e("Error sending response to clients");
   }
 }
-

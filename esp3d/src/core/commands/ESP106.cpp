@@ -25,7 +25,7 @@
 
 #define COMMAND_ID 106
 // AP Password
-//[ESP106]<Password> [json=no] [pwd=<admin password>]
+//[ESP106]<Password> [json=no]
 void ESP3DCommands::ESP106(int cmd_params_pos, ESP3DMessage* msg) {
   ESP3DClientType target = msg->origin;
   ESP3DRequest requestId = msg->request_id;
@@ -76,4 +76,3 @@ void ESP3DCommands::ESP106(int cmd_params_pos, ESP3DMessage* msg) {
     esp3d_log_e("Error sending response to clients");
   }
 }
-

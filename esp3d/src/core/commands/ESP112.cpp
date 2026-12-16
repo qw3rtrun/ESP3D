@@ -24,7 +24,7 @@
 #include "../esp3d_settings.h"
 
 // Get/Set hostname
-//[ESP112]<Hostname> [json=no] pwd=<admin password>
+//[ESP112]<Hostname> [json=no]
 #define COMMAND_ID 112
 void ESP3DCommands::ESP112(int cmd_params_pos, ESP3DMessage* msg) {
   ESP3DClientType target = msg->origin;
@@ -78,4 +78,3 @@ void ESP3DCommands::ESP112(int cmd_params_pos, ESP3DMessage* msg) {
     esp3d_log_e("Error sending response to clients");
   }
 }
-

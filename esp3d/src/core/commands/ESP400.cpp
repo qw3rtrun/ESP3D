@@ -43,7 +43,7 @@ const char* SerialPinsLabels[] = {"TX GPIO1 RX GPIO3", "TX GPIO15 RX GPIO13",
 const char* SerialPinsValues[] = {"0", "1", "2"};
 
 // Get full ESP3D settings
-//[ESP400]<pwd=admin>
+//[ESP400]
 void ESP3DCommands::ESP400(int cmd_params_pos, ESP3DMessage* msg) {
   ESP3DClientType target = msg->origin;
   ESP3DRequest requestId = msg->request_id;

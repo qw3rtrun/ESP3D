@@ -25,7 +25,7 @@
 
 #define COMMAND_ID 110
 // Set radio state at boot which can be WIFI-STA, WIFI-AP, WIFI-SETUP, OFF
-//[ESP110]<state>  json=<no> pwd=<admin password>
+//[ESP110]<state>  json=<no>
 void ESP3DCommands::ESP110(int cmd_params_pos, ESP3DMessage* msg) {
   ESP3DClientType target = msg->origin;
   ESP3DRequest requestId = msg->request_id;

@@ -24,7 +24,7 @@
 
 // Set ESP State
 // cmd are RESTART / RESET
-//[ESP444]<cmd> json=<no> <pwd=admin>
+//[ESP444]<cmd> json=<no>
 #define COMMAND_ID 444
 void ESP3DCommands::ESP444(int cmd_params_pos, ESP3DMessage* msg) {
   ESP3DClientType target = msg->origin;

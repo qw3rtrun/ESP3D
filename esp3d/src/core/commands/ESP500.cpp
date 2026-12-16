@@ -24,7 +24,7 @@
 
 #define COMMAND_ID 500
 // Get connection status / login with pwd / logout
-//[ESP500] json=<no> pwd=<user/admin password>
+//[ESP500] json=<no>
 //[ESP500]LOGOUT json=<no>
 void ESP3DCommands::ESP500(int cmd_params_pos, ESP3DMessage* msg) {
   ESP3DClientType target = msg->origin;

@@ -25,7 +25,7 @@
 
 #define COMMAND_ID 101
 // STA Password
-//[ESP101]<Password> [json=no] [pwd=<admin password>]
+//[ESP101]<Password> [json=no]
 void ESP3DCommands::ESP101(int cmd_params_pos, ESP3DMessage* msg) {
   ESP3DClientType target = msg->origin;
   ESP3DRequest requestId = msg->request_id;

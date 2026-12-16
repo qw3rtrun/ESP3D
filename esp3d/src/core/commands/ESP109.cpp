@@ -23,7 +23,7 @@
 #include "../esp3d_settings.h"
 
 // Get/Set STA rejoin from the setup fallback which can be ON, OFF
-//[ESP109]<state> json=<no> pwd=<user/admin password>
+//[ESP109]<state> json=<no>
 #define COMMAND_ID 109
 void ESP3DCommands::ESP109(int cmd_params_pos, ESP3DMessage* msg) {
   ESP3DClientType target = msg->origin;
@@ -84,4 +84,3 @@ void ESP3DCommands::ESP109(int cmd_params_pos, ESP3DMessage* msg) {
     esp3d_log_e("Error sending response to clients");
   }
 }
-

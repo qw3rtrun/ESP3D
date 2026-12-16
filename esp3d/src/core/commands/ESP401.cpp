@@ -25,7 +25,7 @@
 #define COMMAND_ID 401
 #include "../../modules/serial/serial_service.h"
 // Set EEPROM setting
-//[ESP401]P=<position> T=<type> V=<value> json=<no> pwd=<user/admin password>
+//[ESP401]P=<position> T=<type> V=<value> json=<no>
 void ESP3DCommands::ESP401(int cmd_params_pos, ESP3DMessage* msg) {
   ESP3DClientType target = msg->origin;
   ESP3DRequest requestId = msg->request_id;

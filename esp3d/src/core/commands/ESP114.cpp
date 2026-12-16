@@ -23,7 +23,7 @@
 #include "../esp3d_settings.h"
 
 // Get/Set Boot radio state which can be ON, OFF
-//[ESP114]<state> json=<no> pwd=<user/admin password>
+//[ESP114]<state> json=<no>
 #define COMMAND_ID 114
 void ESP3DCommands::ESP114(int cmd_params_pos, ESP3DMessage* msg) {
   ESP3DClientType target = msg->origin;
@@ -85,4 +85,3 @@ void ESP3DCommands::ESP114(int cmd_params_pos, ESP3DMessage* msg) {
     esp3d_log_e("Error sending response to clients");
   }
 }
-
