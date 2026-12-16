@@ -316,7 +316,7 @@ All values are example data unless they are marked as coming from TS35.
 - A command that cannot be sent is logged in light red with the reason ("Not sent: printer not connected", "Not sent: log in to use the printer", …).
 
 ### Settings (Main tile: the screen's own)
-- Offline page: the options of this screen, nothing goes to the printer.
+- Offline page: the options of this screen, nothing goes to the printer. Kept in the browser (`localStorage`, key `esp3d-screen-options`), so they survive a reload; per browser, not per board.
 - "Screen" group card: Warning sound, Finish sound, Auto power off ("After a print, needs the power module"), switches with sub-labels, + Language ▸ (opens a list of the 11 languages).
 - Note: "The printer's own settings are under Tools › Printer settings".
 

@@ -5,7 +5,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { link, QUEUE_MAX } from "../src/core/link";
-import { FileEntry, HISTORY_LENGTH, parsePosition, parseTemps, Printer, TEMP_INTERVAL } from "../src/core/printer";
+import { FileEntry, HISTORY_LENGTH, OPTIONS_KEY, parsePosition, parseTemps, Printer, TEMP_INTERVAL } from "../src/core/printer";
 import { connectPrinter, printerSays, sentLines } from "./helpers";
 import { FakeSocket } from "./mocks";
 
@@ -595,6 +595,21 @@ describe("power-loss recovery", () => {
 });
 
 describe("settings and Wi-Fi", () => {
+    it("keeps the screen's options in the browser across reloads, not autosave", () => {
+        p.setOption("finishSound", false);
+        p.setOption("language", "Deutsch");
+        p.setAutosave(false);
+        const reloaded = new Printer();
+        expect(reloaded.options).toEqual({ warnSound: true, finishSound: false, autosave: true, autoOff: false, language: "Deutsch" });
+    });
+
+    it("falls back to the defaults for broken stored options", () => {
+        localStorage.setItem(OPTIONS_KEY, '{"warnSound":"yes","autoOff":true');
+        expect(new Printer().options.autoOff).toBe(false); // not JSON
+        localStorage.setItem(OPTIONS_KEY, '{"warnSound":"yes","autoOff":true}');
+        expect(new Printer().options).toMatchObject({ warnSound: true, autoOff: true }); // wrong type ignored
+    });
+
     it("sets screen options", () => {
         p.setOption("warnSound", false);
         p.setOption("language", "Deutsch");

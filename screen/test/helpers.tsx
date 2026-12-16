@@ -30,6 +30,7 @@ export function resetApp() {
     vi.restoreAllMocks(); // spies are own properties of the singleton
     link.reset();
     vi.clearAllTimers();
+    localStorage.clear(); // the screen's options from the last test
     const fresh = new Printer();
     vi.clearAllTimers(); // drop the interval the throwaway instance started
     Object.assign(printer, fresh);

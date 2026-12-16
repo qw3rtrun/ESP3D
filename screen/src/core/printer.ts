@@ -245,6 +245,34 @@ export const EEPROM_SWITCHES = new Set(["M209", "M412", "M413"]);
 /** An M503 line: "echo:; Steps per unit:" (a title) or "echo:  M92 X80.00 Y80.00 ; comment". */
 const M503_LINE = /^(?:echo:)?\s*(?:;\s*(.*?):?\s*$|([GM]\d+)((?:\s+[A-Z]-?[\d.]+)*)\s*(?:;.*)?$)/;
 
+const DEFAULT_OPTIONS = {
+    warnSound: true,
+    finishSound: true,
+    /** Power-loss recovery: the printer's (M413), not kept here */
+    autosave: true,
+    autoOff: false,
+    language: "English",
+};
+type Options = typeof DEFAULT_OPTIONS;
+
+/** The screen's own options (Settings) are kept in the browser under this key. */
+export const OPTIONS_KEY = "esp3d-screen-options";
+const KEPT_OPTIONS: Array<keyof Options> = ["warnSound", "finishSound", "autoOff", "language"];
+
+/** The options as last set in this browser; defaults for anything missing or broken. */
+function loadOptions(): Options {
+    const o = { ...DEFAULT_OPTIONS };
+    try {
+        const saved = JSON.parse(localStorage.getItem(OPTIONS_KEY) || "{}");
+        for (const k of KEPT_OPTIONS) {
+            if (typeof saved?.[k] === typeof o[k]) (o as Record<string, unknown>)[k] = saved[k];
+        }
+    } catch {
+        // nothing stored, storage refused or not JSON: the defaults
+    }
+    return o;
+}
+
 /** The tool (T0, T1) of a nozzle. */
 export const tool = (id: HeaterId) => (id === "e1" ? "T1" : "T0");
 
@@ -289,13 +317,8 @@ export class Printer {
     zOffset = 0;
     extrudedSession = 0;
 
-    options = {
-        warnSound: true,
-        finishSound: true,
-        autosave: true,
-        autoOff: false,
-        language: "English",
-    };
+    /** Settings (kept in the browser, OPTIONS_KEY) and Tuning's Autosave (the printer's M413). */
+    options: Options = loadOptions();
 
     job: Job | null = null;
     /** The last job that ended, for the Finished screen. */
@@ -723,8 +746,16 @@ export class Printer {
         this.readEeprom();
     }
 
-    setOption<K extends keyof Printer["options"]>(key: K, value: Printer["options"][K]) {
+    setOption<K extends keyof Options>(key: K, value: Options[K]) {
         this.options[key] = value;
+        if (KEPT_OPTIONS.includes(key)) {
+            const kept = Object.fromEntries(KEPT_OPTIONS.map((k) => [k, this.options[k]]));
+            try {
+                localStorage.setItem(OPTIONS_KEY, JSON.stringify(kept));
+            } catch {
+                // storage refused (private mode): kept until reload
+            }
+        }
         this.changed();
     }
 
