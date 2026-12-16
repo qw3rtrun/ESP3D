@@ -49,11 +49,8 @@ class ESP3DCommands {
   bool has_param(ESP3DMessage* msg, uint start);
 
   void ESP0(int cmd_params_pos, ESP3DMessage* msg);
-#if defined(WIFI_FEATURE)
   void ESP100(int cmd_params_pos, ESP3DMessage* msg);
   void ESP101(int cmd_params_pos, ESP3DMessage* msg);
-#endif  // WIFI_FEATURE
-#if defined(WIFI_FEATURE)
   void ESP102(int cmd_params_pos, ESP3DMessage* msg);
   void ESP103(int cmd_params_pos, ESP3DMessage* msg);
   void ESP104(int cmd_params_pos, ESP3DMessage* msg);
@@ -62,149 +59,35 @@ class ESP3DCommands {
   void ESP107(int cmd_params_pos, ESP3DMessage* msg);
   void ESP108(int cmd_params_pos, ESP3DMessage* msg);
   void ESP109(int cmd_params_pos, ESP3DMessage* msg);
-#endif  // WIFI_FEATURE
-#if defined(WIFI_FEATURE) || defined(BLUETOOTH_FEATURE) || defined(ETH_FEATURE)
   void ESP110(int cmd_params_pos, ESP3DMessage* msg);
-#endif  // WIFI_FEATURE || BLUETOOTH_FEATURE || ETH_FEATURE
-#if defined(WIFI_FEATURE) || defined(ETH_FEATURE)
   void ESP111(int cmd_params_pos, ESP3DMessage* msg);
-#endif  // WIFI_FEATURE || ETH_FEATURE
-#if defined(WIFI_FEATURE) || defined(ETH_FEATURE) || defined(BT_FEATURE)
   void ESP112(int cmd_params_pos, ESP3DMessage* msg);
   void ESP114(int cmd_params_pos, ESP3DMessage* msg);
   void ESP115(int cmd_params_pos, ESP3DMessage* msg);
-#endif  // WIFI_FEATURE || BLUETOOTH_FEATURE || ETH_FEATURE
-#if defined(ETH_FEATURE)
-  void ESP116(int cmd_params_pos, ESP3DMessage* msg);
-  void ESP117(int cmd_params_pos, ESP3DMessage* msg);
-  void ESP118(int cmd_params_pos, ESP3DMessage* msg);
-#endif  // ETH_FEATURE
-#if defined(HTTP_FEATURE)
   void ESP120(int cmd_params_pos, ESP3DMessage* msg);
   void ESP121(int cmd_params_pos, ESP3DMessage* msg);
-#endif  // HTTP_FEATURE
-#if defined(TELNET_FEATURE)
   void ESP130(int cmd_params_pos, ESP3DMessage* msg);
   void ESP131(int cmd_params_pos, ESP3DMessage* msg);
-#endif  // TELNET_FEATURE
-#if defined(RAW_TELNET_FEATURE)
   void ESP132(int cmd_params_pos, ESP3DMessage* msg);
   void ESP133(int cmd_params_pos, ESP3DMessage* msg);
-#endif  // RAW_TELNET_FEATURE
-#if defined(TIMESTAMP_FEATURE)
-  void ESP140(int cmd_params_pos, ESP3DMessage* msg);
-#endif  // TIMESTAMP_FEATURE
   void ESP150(int cmd_params_pos, ESP3DMessage* msg);
-#if defined(WS_DATA_FEATURE)
   void ESP160(int cmd_params_pos, ESP3DMessage* msg);
   void ESP161(int cmd_params_pos, ESP3DMessage* msg);
-#endif  // WS_DATA_FEATURE
-#if defined(CAMERA_DEVICE)
-  void ESP170(int cmd_params_pos, ESP3DMessage* msg);
-  void ESP171(int cmd_params_pos, ESP3DMessage* msg);
-#endif  // CAMERA_DEVICE
-#if defined(FTP_FEATURE)
-  void ESP180(int cmd_params_pos, ESP3DMessage* msg);
-  void ESP181(int cmd_params_pos, ESP3DMessage* msg);
-#endif  // FTP_FEATURE
-#if defined(WEBDAV_FEATURE)
-  void ESP190(int cmd_params_pos, ESP3DMessage* msg);
-  void ESP191(int cmd_params_pos, ESP3DMessage* msg);
-#endif  // WEBDAV_FEATURE
-#if defined(SD_DEVICE)
-  void ESP200(int cmd_params_pos, ESP3DMessage* msg);
-#if SD_DEVICE != ESP_SDIO
-  void ESP202(int cmd_params_pos, ESP3DMessage* msg);
-#endif  // SD_DEVICE != ESP_SDIO
-#ifdef SD_UPDATE_FEATURE
-  void ESP402(int cmd_params_pos, ESP3DMessage* msg);
-#endif  // SD_UPDATE_FEATURE
-#endif  // SD_DEVICE
-#ifdef DIRECT_PIN_FEATURE
-  void ESP201(int cmd_params_pos, ESP3DMessage* msg);
-#endif  // DIRECT_PIN_FEATURE
-#if defined(PRINTER_HAS_DISPLAY)
-  void ESP212(int cmd_params_pos, ESP3DMessage* msg);
-#endif  // PRINTER_HAS_DISPLAY
-#if defined(DISPLAY_DEVICE)
-  void ESP214(int cmd_params_pos, ESP3DMessage* msg);
-#if defined(DISPLAY_TOUCH_DRIVER)
-  void ESP215(int cmd_params_pos, ESP3DMessage* msg);
-#endif  // DISPLAY_TOUCH_DRIVER
-#endif  // DISPLAY_DEVICE
-#ifdef SENSOR_DEVICE
-  void ESP210(int cmd_params_pos, ESP3DMessage* msg);
-#endif  // SENSOR_DEVICE
   void ESP220(int cmd_params_pos, ESP3DMessage* msg);
   void ESP290(int cmd_params_pos, ESP3DMessage* msg);
-#if defined(ESP_LUA_INTERPRETER_FEATURE)
-  void ESP300(int cmd_params_pos, ESP3DMessage* msg);
-  void ESP301(int cmd_params_pos, ESP3DMessage* msg);
-#endif  // ESP_LUA_INTERPRETER_FEATURE
   void ESP400(int cmd_params_pos, ESP3DMessage* msg);
   void ESP401(int cmd_params_pos, ESP3DMessage* msg);
-#if defined(WIFI_FEATURE)
   void ESP410(int cmd_params_pos, ESP3DMessage* msg);
-#endif  // WIFI_FEATURE
   void ESP420(int cmd_params_pos, ESP3DMessage* msg);
   void ESP444(int cmd_params_pos, ESP3DMessage* msg);
-#ifdef MDNS_FEATURE
   void ESP450(int cmd_params_pos, ESP3DMessage* msg);
-#endif  // MDNS_FEATURE
-#if defined(AUTHENTICATION_FEATURE)
   void ESP500(int cmd_params_pos, ESP3DMessage* msg);
   void ESP510(int cmd_params_pos, ESP3DMessage* msg);
   void ESP550(int cmd_params_pos, ESP3DMessage* msg);
   void ESP555(int cmd_params_pos, ESP3DMessage* msg);
-#endif  // AUTHENTICATION_FEATURE
-#if defined(NOTIFICATION_FEATURE)
-  void ESP600(int cmd_params_pos, ESP3DMessage* msg);
-  void ESP610(int cmd_params_pos, ESP3DMessage* msg);
-  void ESP620(int cmd_params_pos, ESP3DMessage* msg);
-#endif  // NOTIFICATION_FEATURE
-#if defined(GCODE_HOST_FEATURE)
-  void ESP700(int cmd_params_pos, ESP3DMessage* msg);
-  void ESP701(int cmd_params_pos, ESP3DMessage* msg);
-#endif  // GCODE_HOST_FEATURE
-#if defined(FILESYSTEM_FEATURE)
-  void ESP710(int cmd_params_pos, ESP3DMessage* msg);
-  void ESP720(int cmd_params_pos, ESP3DMessage* msg);
-  void ESP730(int cmd_params_pos, ESP3DMessage* msg);
-#endif  // FILESYSTEM_FEATURE
-#if defined(SD_DEVICE)
-  void ESP715(int cmd_params_pos, ESP3DMessage* msg);
-  void ESP750(int cmd_params_pos, ESP3DMessage* msg);
-  void ESP740(int cmd_params_pos, ESP3DMessage* msg);
-#endif  // SD_DEVICE
-#if defined(GLOBAL_FILESYSTEM_FEATURE)
-  void ESP780(int cmd_params_pos, ESP3DMessage* msg);
-  void ESP790(int cmd_params_pos, ESP3DMessage* msg);
-#endif  // GLOBAL_FILESYSTEM_FEATURE
   void ESP800(int cmd_params_pos, ESP3DMessage* msg);
-#if COMMUNICATION_PROTOCOL != SOCKET_SERIAL
   void ESP900(int cmd_params_pos, ESP3DMessage* msg);
   void ESP901(int cmd_params_pos, ESP3DMessage* msg);
-#endif  // COMMUNICATION_PROTOCOL != SOCKET_SERIAL
-#if defined(USB_SERIAL_FEATURE)
-  void ESP902(int cmd_params_pos, ESP3DMessage* msg);
-  void ESP950(int cmd_params_pos, ESP3DMessage* msg);
-#endif  // defined(USB_SERIAL_FEATURE)
-#if defined(ESP_SERIAL_BRIDGE_OUTPUT)
-  void ESP930(int cmd_params_pos, ESP3DMessage* msg);
-  void ESP931(int cmd_params_pos, ESP3DMessage* msg);
-#endif  // defined (ESP_SERIAL_BRIDGE_OUTPUT)
-#if defined(USB_CDC_CLIENT_FEATURE)
-  void ESP935(int cmd_params_pos, ESP3DMessage* msg);
-#endif  // defined(USB_CDC_CLIENT_FEATURE)
-#ifdef BUZZER_DEVICE
-  void ESP910(int cmd_params_pos, ESP3DMessage* msg);
-  void ESP250(int cmd_params_pos, ESP3DMessage* msg);
-#endif  // BUZZER_DEVICE
-#if defined(ARDUINO_ARCH_ESP32) &&                             \
-    (CONFIG_IDF_TARGET_ESP32S3 || CONFIG_IDF_TARGET_ESP32S2 || \
-     CONFIG_IDF_TARGET_ESP32C3)
-  void ESP999(int cmd_params_pos, ESP3DMessage* msg);
-#endif  // ARDUINO_ARCH_ESP32
   bool dispatch(const char* sbuf, ESP3DClientType target,
                 ESP3DRequest requestId,
                 ESP3DMessageType type = ESP3DMessageType::head,
@@ -253,7 +136,6 @@ class ESP3DCommands {
 
  private:
   ESP3DClientType _output_client;
-#if defined(AUTHENTICATION_FEATURE)
   static const uint8_t STREAM_CLIENTS_COUNT = 5;
   int8_t streamClientIndex(ESP3DClientType client);
   ESP3DAuthenticationLevel getClientAuthentication(ESP3DClientType client);
@@ -262,7 +144,6 @@ class ESP3DCommands {
   bool _streamSessionTimeoutLoaded;
   uint32_t _streamLastActivity[STREAM_CLIENTS_COUNT];
   bool _streamLoggedIn[STREAM_CLIENTS_COUNT];
-#endif  // AUTHENTICATION_FEATURE
 };
 
 extern ESP3DCommands esp3d_commands;

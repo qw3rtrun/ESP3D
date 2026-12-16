@@ -39,13 +39,11 @@ void ESP3DCommands::ESP444(int cmd_params_pos, ESP3DMessage* msg) {
   bool hasError = false;
   String error_msg = "Invalid parameters";
   String ok_msg = "";
-#if defined(AUTHENTICATION_FEATURE)
   if (msg->authentication_level != ESP3DAuthenticationLevel::admin) {
     msg->authentication_level = ESP3DAuthenticationLevel::not_authenticated;
     dispatchAuthenticationError(msg, COMMAND_ID, json);
     return;
   }
-#endif  // AUTHENTICATION_FEATURE
   if (isReset) {
     Esp3D::reset();
     esp3d_log("Resetting settings");
@@ -56,12 +54,10 @@ void ESP3DCommands::ESP444(int cmd_params_pos, ESP3DMessage* msg) {
     esp3d_log_e("%s", error_msg.c_str());
   } else {
     if (isReset) {
-#if defined(AUTHENTICATION_FEATURE)
       if (msg->authentication_level != ESP3DAuthenticationLevel::admin) {
         dispatchAuthenticationError(msg, COMMAND_ID, json);
         return;
       }
-#endif  // AUTHENTICATION_FEATURE
       ok_msg += "Reset done";
     }
     if (isRestart) {

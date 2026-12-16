@@ -23,40 +23,20 @@
 #define STRINGIFY(x) #x
 #endif  // STRINGIFY
 #define STRING(x) STRINGIFY(x)
-#if defined(ESP_SAVE_SETTINGS)
 #include "esp3d_message.h"
 #include "esp3d_settings.h"
 #include "esp3d_string.h"
 
-#if ESP_SAVE_SETTINGS == SETTINGS_IN_EEPROM
 #include <EEPROM.h>
 // EEPROM SIZE (Up to 4096)
 #define EEPROM_SIZE 2048  // max is 2048
-#endif                    // SETTINGS_IN_EEPROM
 
-#if defined(WIFI_FEATURE) || defined(ETH_FEATURE)
 #include "../modules/network/netconfig.h"
-#if defined(WIFI_FEATURE)
 #include "../modules/wifi/wificonfig.h"
-#endif  // WIFI_FEATURE
-#endif  // WIFI_FEATURE || ETH_FEATURE
-#ifdef SENSOR_DEVICE
-#include "../modules/sensor/sensor.h"
-#endif  // SENSOR_DEVICE
 
-#if ESP_SAVE_SETTINGS == SETTINGS_IN_PREFERENCES
-#include <Preferences.h>
-#define NAMESPACE "ESP3D"
-#endif  // SETTINGS_IN_PREFERENCES
 
-#if defined(TIMESTAMP_FEATURE)
-#include "../modules/time/time_service.h"
-#endif  // TIMESTAMP_FEATURE
 
 #include "../modules/serial/serial_service.h"
-#if defined(USB_SERIAL_FEATURE)
-#include "../modules/usb-serial/usb_serial_service.h"
-#endif // USB_SERIAL_FEATURE  
 
 // Current Settings Version
 #define CURRENT_SETTINGS_VERSION "ESP3D05"
@@ -78,42 +58,17 @@
 #define MIN_SERVER_ADDRESS_LENGTH 0
 
 // default byte values
-#ifdef ETH_FEATURE
 #define DEFAULT_ETH_STA_FALLBACK_MODE STRING(ESP_NO_NETWORK)
-#else
-#define DEFAULT_ETH_STA_FALLBACK_MODE STRING(ESP_NO_NETWORK)
-#endif  // ETH_FEATURE
 
-#ifdef WIFI_FEATURE
 #define DEFAULT_STA_FALLBACK_MODE STRING(ESP_AP_SETUP)
 #if defined(STATION_WIFI_SSID) && defined(STATION_WIFI_PASSWORD)
 #define DEFAULT_ESP_RADIO_MODE STRING(ESP_WIFI_STA)
 #else
 #define DEFAULT_ESP_RADIO_MODE STRING(ESP_AP_SETUP)
 #endif  // STATION_WIFI_SSID && STATION_WIFI_PASSWORD
-#else   // WIFI_FEATURE
-#define DEFAULT_STA_FALLBACK_MODE STRING(ESP_NO_NETWORK)
-#ifdef BLUETOOTH_FEATURE
-#define DEFAULT_ESP_RADIO_MODE STRING(ESP_BT)
-#else  // BLUETOOTH_FEATURE
-#ifdef ETH_FEATURE
-#define DEFAULT_ESP_RADIO_MODE STRING(ESP_ETH_STA)
-#else  // BLUETOOTH_FEATURE
-#define DEFAULT_ESP_RADIO_MODE STRING(ESP_NO_NETWORK)
-#endif  // ETH_FEATURE
-#endif  // BLUETOOTH_FEATURE
-#endif  // WIFI_FEATURE
 
 
-#if COMMUNICATION_PROTOCOL == RAW_SERIAL
 #define DEFAULT_OUTPUT_CLIENT STRING(ESP3DClientType::serial);
-#endif  // COMMUNICATION_PROTOCOL == RAW_SERIAL
-#if COMMUNICATION_PROTOCOL == MKS_SERIAL
-#define DEFAULT_OUTPUT_CLIENT  STRING(ESP3DClientType::mks_serial);
-#endif  // COMMUNICATION_PROTOCOL == MKS_SERIAL
-#if COMMUNICATION_PROTOCOL == SOCKET_SERIAL
-#define DEFAULT_OUTPUT_CLIENT STRING(ESP3DClientType::socket_serial);
-#endif
 
 #define DEFAULT_BUZZER_STATE "1"
 #define DEFAULT_INTERNET_TIME "0"
@@ -278,36 +233,26 @@ uint16_t ESP3DSettingsData[] = {ESP_RADIO_MODE,
                                 ESP_USB_SERIAL_BAUD_RATE,
                                 ESP_USB_CDC_ON,
                                 ESP_STREAM_SESSION_TIMEOUT};
-#if defined(SD_DEVICE)
-const uint8_t SupportedSPIDivider[] = {1, 2, 4, 6, 8, 16, 32};
-const uint8_t SupportedSPIDividerSize =
-    sizeof(SupportedSPIDivider) / sizeof(uint8_t);
-#endif  // #ifdef SD_DEVICE
-#if defined(WIFI_FEATURE)
 const uint8_t SupportedApChannels[] = {1, 2, 3,  4,  5,  6,  7,
                                        8, 9, 10, 11, 12, 13, 14};
 const uint8_t SupportedApChannelsSize =
     sizeof(SupportedApChannels) / sizeof(uint8_t);
-#endif  // WIFI_FEATURE
 
 bool ESP3DSettings::begin() {
   if (GetSettingsVersion() == -1) {
     return false;
   }
-#if defined(WIFI_FEATURE)
   // Settings saved by older builds have no value here yet (0xFF)
   uint8_t staFallbackRetry = readByte(ESP_STA_FALLBACK_RETRY);
   if (staFallbackRetry != (uint8_t)ESP3DState::off &&
       staFallbackRetry != (uint8_t)ESP3DState::on) {
     writeByte(ESP_STA_FALLBACK_RETRY, atoi(DEFAULT_STA_FALLBACK_RETRY));
   }
-#endif  // WIFI_FEATURE
   // Settings saved by older builds have no value here yet (0xFF)
   if (readByte(ESP_STREAM_SESSION_TIMEOUT) == 0xFF) {
     writeByte(ESP_STREAM_SESSION_TIMEOUT,
               atoi(DEFAULT_STREAM_SESSION_TIMEOUT));
   }
-#if defined(RAW_TELNET_FEATURE)
   // Settings saved by older builds have no value here yet
   uint8_t rawTelnetOn = readByte(ESP_RAW_TELNET_ON);
   if (rawTelnetOn != (uint8_t)ESP3DState::off &&
@@ -318,7 +263,6 @@ bool ESP3DSettings::begin() {
                              ESP_RAW_TELNET_PORT)) {
     writeUint32(ESP_RAW_TELNET_PORT, atoi(DEFAULT_RAW_TELNET_PORT));
   }
-#endif  // RAW_TELNET_FEATURE
   // get target FW
   ESP3DSettings::GetFirmwareTarget(true);
   ESP3DSettings::isVerboseBoot(true);
@@ -326,34 +270,21 @@ bool ESP3DSettings::begin() {
 }
 
 bool ESP3DSettings::isVerboseBoot(bool fromsettings) {
-#if COMMUNICATION_PROTOCOL != MKS_SERIAL
   if (fromsettings) {
     _isverboseboot = readByte(ESP_VERBOSE_BOOT);
   }
-#else
-  _isverboseboot = false;
-#endif  // #if COMMUNICATION_PROTOCOL == MKS_SERIAL
   return _isverboseboot;
 }
 
 uint8_t ESP3DSettings::GetFirmwareTarget(bool fromsettings) {
-#if defined(FIXED_FW_TARGET)
-  (void)fromsettings;
-  _FirmwareTarget = FIXED_FW_TARGET;
-#else
   if (fromsettings) {
     _FirmwareTarget = readByte(ESP_TARGET_FW);
   }
-#endif  // #if defined( FIXED_FW_TARGET )
   return _FirmwareTarget;
 }
 
 uint8_t ESP3DSettings::GetSDDevice() {
-#ifdef SD_DEVICE
-  return SD_DEVICE_CONNECTION;
-#else   // !SD_DEVICE
   return ESP_NO_SD;
-#endif  // SD_DEVICE
 }
 
 const char *ESP3DSettings::GetFirmwareTargetShortName() {
@@ -384,7 +315,6 @@ uint8_t ESP3DSettings::readByte(int pos, bool *haserror) {
   esp3d_log("readByte %d", pos);
   uint8_t value = getDefaultByteSetting(pos);
   esp3d_log("default value %d", value);
-#if ESP_SAVE_SETTINGS == SETTINGS_IN_EEPROM
   // check if parameters are acceptable
   if ((pos + 1 > EEPROM_SIZE)) {
     esp3d_log_e("Error read byte %d", pos);
@@ -394,21 +324,6 @@ uint8_t ESP3DSettings::readByte(int pos, bool *haserror) {
   EEPROM.begin(EEPROM_SIZE);
   value = EEPROM.read(pos);
   EEPROM.end();
-#endif  // SETTINGS_IN_EEPROM
-#if ESP_SAVE_SETTINGS == SETTINGS_IN_PREFERENCES
-  Preferences prefs;
-  if (!prefs.begin(NAMESPACE, true)) {
-    esp3d_log_e("Error opening %s", NAMESPACE);
-    return value;
-  }
-  String p = "P_" + String(pos);
-  if (prefs.isKey(p.c_str())) {
-    value = prefs.getChar(p.c_str(), getDefaultByteSetting(pos));
-  } else {
-    value = getDefaultByteSetting(pos);
-  }
-  prefs.end();
-#endif  // SETTINGS_IN_PREFERENCES
   if (haserror) {
     *haserror = false;
   }
@@ -417,7 +332,6 @@ uint8_t ESP3DSettings::readByte(int pos, bool *haserror) {
 
 // write a flag / byte
 bool ESP3DSettings::writeByte(int pos, const uint8_t value) {
-#if ESP_SAVE_SETTINGS == SETTINGS_IN_EEPROM
   // check if parameters are acceptable
   if (pos + 1 > EEPROM_SIZE) {
     esp3d_log_e("Error read byte %d", pos);
@@ -430,21 +344,6 @@ bool ESP3DSettings::writeByte(int pos, const uint8_t value) {
     return false;
   }
   EEPROM.end();
-#endif  // SETTINGS_IN_EEPROM
-#if ESP_SAVE_SETTINGS == SETTINGS_IN_PREFERENCES
-  Preferences prefs;
-  if (!prefs.begin(NAMESPACE, false)) {
-    esp3d_log_e("Error opening %s", NAMESPACE);
-    return false;
-  }
-  String p = "P_" + String(pos);
-  uint8_t r = prefs.putChar(p.c_str(), value);
-  prefs.end();
-  if (r == 0) {
-    esp3d_log_e("Error commit %s", p.c_str());
-    return false;
-  }
-#endif  // SETTINGS_IN_PREFERENCES
   return true;
 }
 
@@ -471,7 +370,6 @@ const char *ESP3DSettings::readString(int pos, bool *haserror) {
   }
   size_t size_max = query->size;
 
-#if ESP_SAVE_SETTINGS == SETTINGS_IN_EEPROM
   static char *byte_buffer = NULL;
   size_max++;  // do not forget the 0x0 for the end
   if (byte_buffer) {
@@ -510,34 +408,6 @@ const char *ESP3DSettings::readString(int pos, bool *haserror) {
   }
   return byte_buffer;
 
-#endif  // SETTINGS_IN_EEPROM
-#if ESP_SAVE_SETTINGS == SETTINGS_IN_PREFERENCES
-  Preferences prefs;
-  static String res;
-
-  if (!prefs.begin(NAMESPACE, true)) {
-    esp3d_log_e("Error opening %s", NAMESPACE);
-    return "";
-  }
-  String p = "P_" + String(pos);
-  if (prefs.isKey(p.c_str())) {
-    res = prefs.getString(p.c_str(), getDefaultStringSetting(pos));
-  } else {
-    res = getDefaultStringSetting(pos);
-  }
-  prefs.end();
-
-  if (res.length() > size_max) {
-    esp3d_log_e("String too long %d vs %d", res.length(), size_max);
-    res = res.substring(0, size_max - 1);
-  }
-
-  if (haserror) {
-    *haserror = false;
-  }
-  return res.c_str();
-
-#endif  // SETTINGS_IN_PREFERENCES
 }
 
 // write a string (array of byte with a 0x00  at the end)
@@ -559,7 +429,6 @@ bool ESP3DSettings::writeString(int pos, const char *byte_buffer) {
     esp3d_log_e("Error string too long %d, %d", pos, size_buffer);
     return false;
   }
-#if ESP_SAVE_SETTINGS == SETTINGS_IN_EEPROM
   if (pos + size_buffer + 1 > EEPROM_SIZE || byte_buffer == NULL) {
     esp3d_log_e("Error write string %d", pos);
     return false;
@@ -576,21 +445,6 @@ bool ESP3DSettings::writeString(int pos, const char *byte_buffer) {
     return false;
   }
   EEPROM.end();
-#endif  // SETTINGS_IN_EEPROM
-#if ESP_SAVE_SETTINGS == SETTINGS_IN_PREFERENCES
-  Preferences prefs;
-  if (!prefs.begin(NAMESPACE, false)) {
-    esp3d_log_e("Error opening %s", NAMESPACE);
-    return false;
-  }
-  String p = "P_" + String(pos);
-  uint8_t r = prefs.putString(p.c_str(), byte_buffer);
-  prefs.end();
-  if (r != size_buffer) {
-    esp3d_log_e("Error commit %s", p.c_str());
-    return false;
-  }
-#endif  // SETTINGS_IN_PREFERENCES
   return true;
 }
 
@@ -600,7 +454,6 @@ uint32_t ESP3DSettings::readUint32(int pos, bool *haserror) {
     *haserror = true;
   }
   uint32_t res = getDefaultIntegerSetting(pos);
-#if ESP_SAVE_SETTINGS == SETTINGS_IN_EEPROM
   // check if parameters are acceptable
   uint8_t size_buffer = sizeof(uint32_t);
   if (pos + size_buffer > EEPROM_SIZE) {
@@ -615,21 +468,6 @@ uint32_t ESP3DSettings::readUint32(int pos, bool *haserror) {
     i++;
   }
   EEPROM.end();
-#endif  // SETTINGS_IN_EEPROM
-#if ESP_SAVE_SETTINGS == SETTINGS_IN_PREFERENCES
-  Preferences prefs;
-  if (!prefs.begin(NAMESPACE, true)) {
-    esp3d_log_e("Error opening %s", NAMESPACE);
-    return res;
-  }
-  String p = "P_" + String(pos);
-  if (prefs.isKey(p.c_str())) {
-    res = prefs.getUInt(p.c_str(), res);
-  } else {
-    res = getDefaultIntegerSetting(pos);
-  }
-  prefs.end();
-#endif  // SETTINGS_IN_PREFERENCES
   if (haserror) {
     *haserror = false;
   }
@@ -648,7 +486,6 @@ String ESP3DSettings::readIPString(int pos, bool *haserror) {
 
 // write a uint32
 bool ESP3DSettings::writeUint32(int pos, const uint32_t value) {
-#if ESP_SAVE_SETTINGS == SETTINGS_IN_EEPROM
   uint8_t size_buffer = sizeof(uint32_t);
   // check if parameters are acceptable
   if (pos + size_buffer > EEPROM_SIZE) {
@@ -665,21 +502,6 @@ bool ESP3DSettings::writeUint32(int pos, const uint32_t value) {
     return false;
   }
   EEPROM.end();
-#endif  // SETTINGS_IN_EEPROM
-#if ESP_SAVE_SETTINGS == SETTINGS_IN_PREFERENCES
-  Preferences prefs;
-  if (!prefs.begin(NAMESPACE, false)) {
-    esp3d_log_e("Error opening %s", NAMESPACE);
-    return false;
-  }
-  String p = "P_" + String(pos);
-  uint8_t r = prefs.putUInt(p.c_str(), value);
-  prefs.end();
-  if (r == 0) {
-    esp3d_log_e("Error commit %s", p.c_str());
-    return false;
-  }
-#endif  // SETTINGS_IN_PREFERENCES
   return true;
 }
 
@@ -768,31 +590,9 @@ String ESP3DSettings::_IpToString(uint32_t ip_int) {
 }
 
 const char *ESP3DSettings::TargetBoard() {
-#ifdef ARDUINO_ARCH_ESP32
-#if CONFIG_IDF_TARGET_ESP32
-#define TYPE_BOARD "ESP32"
-#elif CONFIG_IDF_TARGET_ESP32S2
-#define TYPE_BOARD "ESP32-S2"
-#elif CONFIG_IDF_TARGET_ESP32S3
-#define TYPE_BOARD "ESP32-S3"
-#elif CONFIG_IDF_TARGET_ESP32C3
-#define TYPE_BOARD "ESP32-C3"
-#elif CONFIG_IDF_TARGET_ESP32C6
-#define TYPE_BOARD "ESP32-C6"
-#endif
-#ifdef BOARD_HAS_PSRAM
-#define IS_PSRAM " (PSRAM)"
-#else
-#define IS_PSRAM ""
-#endif  // BOARD_HAS_PSRAM
-  return TYPE_BOARD IS_PSRAM;
-#endif  // ARDUINO_ARCH_ESP32
-#ifdef ARDUINO_ARCH_ESP8266
   return "ESP82XX";
-#endif  // ARDUINO_ARCH_ESP8266
 }
 
-#endif  // ESP_SAVE_SETTINGS
 
 bool ESP3DSettings::isValidIPStringSetting(const char *value,
                                            ESP3DSettingIndex settingElement) {
@@ -882,30 +682,6 @@ bool ESP3DSettings::isValidStringSetting(const char *value,
     case ESP_AP_PASSWORD:
       return (len == 0 ||
               (len >= 8));  // no password or at least 8 char for password
-#if defined(NOTIFICATION_FEATURE)
-    case ESP_NOTIFICATION_TOKEN1:
-    case ESP_NOTIFICATION_TOKEN2:
-    case ESP_NOTIFICATION_SETTINGS:
-      return true;  // no more check for notification
-      break;
-#endif  // NOTIFICATION_FEATURE
-#if defined(TIMESTAMP_FEATURE)
-    case ESP_TIME_SERVER1:
-    case ESP_TIME_SERVER2:
-    case ESP_TIME_SERVER3:
-      return true;  // no more check for time server
-      break;
-    case ESP_TIME_ZONE:
-      if (len != settingPtr->size) {
-        return false;
-      }
-      for (uint8_t i = 0; i < SupportedTimeZonesSize; i++) {
-        if (strcmp(value, SupportedTimeZones[i]) == 0) {
-          return true;
-        }
-      }
-      break;
-#endif  // TIMESTAMP_FEATURE
     default:
       return false;
   }
@@ -921,16 +697,6 @@ bool ESP3DSettings::isValidIntegerSetting(uint32_t value,
     return false;
   }
   switch (settingElement) {
-#if COMMUNICATION_PROTOCOL == RAW_SERIAL || COMMUNICATION_PROTOCOL == MKS_SERIAL
-#if defined(USB_SERIAL_FEATURE)
-    case ESP_USB_SERIAL_BAUD_RATE:
-      for (uint8_t i = 0; i < SupportedUsbSerialBaudListSize; i++) {
-        if (value == SupportedUsbSerialBaudList[i]) {
-          return true;
-        }
-      }
-      break;
-#endif // USB_SERIAL_FEATURE
     case ESP_SERIAL_BRIDGE_BAUD:
     case ESP_BAUD_RATE:
       for (uint8_t i = 0; i < SupportedBaudListSize; i++) {
@@ -939,8 +705,6 @@ bool ESP3DSettings::isValidIntegerSetting(uint32_t value,
         }
       }
       break;
-#endif  // #if COMMUNICATION_PROTOCOL == RAW_SERIAL || COMMUNICATION_PROTOCOL ==
-        // MKS_SERIAL
     case ESP_WEBDAV_PORT:
     case ESP_HTTP_PORT:
     case ESP_TELNET_PORT:
@@ -1012,47 +776,15 @@ bool ESP3DSettings::isValidByteSetting(uint8_t value,
       break;
     case ESP_OUTPUT_CLIENT:
       if (value == (uint8_t)ESP3DClientType::serial) return true;
-#if ESP_SERIAL_OUTPUT == USE_USB_SERIAL
-      if (value == (uint8_t)ESP3DClientType::usb_serial) return true;
-#endif  // ESP_SERIAL_OUTPUT ==  USE_USB_SERIAL
       break;
-#if defined(NOTIFICATION_FEATURE)
-    case ESP_NOTIFICATION_TYPE:
-      if (value == ESP_NO_NOTIFICATION || value == ESP_PUSHOVER_NOTIFICATION ||
-          value == ESP_EMAIL_NOTIFICATION ||
-          value == ESP_TELEGRAM_NOTIFICATION ||
-          value == ESP_IFTTT_NOTIFICATION ||
-          value == ESP_HOMEASSISTANT_NOTIFICATION ||
-          value == ESP_WHATS_APP_NOTIFICATION) {
-        return true;
-      }
-
-      break;
-#endif  // NOTIFICATION_FEATURE
     case ESP_RADIO_MODE:
       if (value == ESP_NO_NETWORK
-#if defined(WIFI_FEATURE)
           || value == ESP_WIFI_STA || value == ESP_WIFI_AP ||
           value == ESP_AP_SETUP
-#endif  // WIFI_FEATURE
-#if defined(ETH_FEATURE)
-          || value == ESP_ETH_STA
-#endif  // ETH_FEATURE
-#if defined(BLUETOOTH_FEATURE)
-          || value == ESP_BT
-#endif  // BLUETOOTH_FEATURE
       ) {
         return true;
       }
       break;
-#ifdef ETH_FEATURE
-    case ESP_ETH_STA_IP_MODE:
-      if (value == DHCP_MODE || value == STATIC_IP_MODE) {
-        return true;
-      }
-      break;
-#endif  // ETH_FEATURE
-#if defined(WIFI_FEATURE)
     case ESP_STA_IP_MODE:
       if (value == DHCP_MODE || value == STATIC_IP_MODE) {
         return true;
@@ -1065,34 +797,6 @@ bool ESP3DSettings::isValidByteSetting(uint8_t value,
         }
       }
       break;
-#endif  // WIFI_FEATURE
-#ifdef SD_DEVICE
-    case ESP_SD_SPEED_DIV:
-      for (uint8_t i = 0; i < SupportedSPIDividerSize; i++) {
-        if (value == SupportedSPIDivider[i]) {
-          return true;
-        }
-      }
-      break;
-    case ESP_SD_MOUNT:
-      if (value == ESP_SD_ROOT || value == ESP_SD_SUB_SD ||
-          value == ESP_SD_SUB_EXT) {
-        return true;
-      }
-      break;
-#endif  // #ifdef SD_DEVICE
-#ifdef SENSOR_DEVICE
-    case ESP_SENSOR_TYPE:
-      if (value == 0) {
-        return true;
-      }
-      for (uint8_t p = 0; p < esp3d_sensor.nbType(); p++) {
-        if (value == esp3d_sensor.GetModel(p)) {
-          return true;
-        }
-      }
-      break;
-#endif  // SENSOR_DEVICE
     case ESP_TARGET_FW:
       if (value == REPETIER || value == MARLIN || value == UNKNOWN_FW ||
           value == SMOOTHIEWARE || value == GRBL || value == GRBLHAL) {
@@ -1108,30 +812,14 @@ bool ESP3DSettings::isValidByteSetting(uint8_t value,
       // 0 means no timeout, 0xFF is an unset value of older builds
       return value != 0xFF;
       break;
-#ifdef ETH_FEATURE
-    case ESP_ETH_STA_FALLBACK_MODE:
-      if (value == ESP_NO_NETWORK
-#if defined(BLUETOOTH_FEATURE)
-          || value == ESP_BT
-#endif  // BLUETOOTH_FEATURE
-      ) {
-        return true;
-      }
-      break;
-#endif  // ETH_FEATURE
-#if defined(WIFI_FEATURE)
     case ESP_STA_FALLBACK_MODE:
       if (value == ESP_NO_NETWORK
 
           || value == ESP_AP_SETUP
-#if defined(BLUETOOTH_FEATURE)
-          || value == ESP_BT
-#endif  // BLUETOOTH_FEATURE
       ) {
         return true;
       }
       break;
-#endif  // WIFI_FEATURE
     default:
       return false;
   }

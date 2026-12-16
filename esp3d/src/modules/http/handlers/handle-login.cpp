@@ -18,14 +18,8 @@
  Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 */
 #include "../../../include/esp3d_config.h"
-#if defined(HTTP_FEATURE)
 #include "../http_server.h"
-#if defined(ARDUINO_ARCH_ESP32)
-#include <WebServer.h>
-#endif  // ARDUINO_ARCH_ESP32
-#if defined(ARDUINO_ARCH_ESP8266)
 #include <ESP8266WebServer.h>
-#endif  // ARDUINO_ARCH_ESP8266
 #include "../../../core/esp3d_message.h"
 #include "../../../core/esp3d_settings.h"
 #include "../../authentication/authentication_service.h"
@@ -35,7 +29,6 @@
 void HTTP_Server::handle_login() {
   HTTP_Server::set_http_headers();
 
-#ifdef AUTHENTICATION_FEATURE
   int code = 401;
   String status = "Wrong authentication!";
   // Disconnect can be done anytime no need to check credential
@@ -135,11 +128,5 @@ void HTTP_Server::handle_login() {
   smsg += "\"}";
   _webserver->send(code, "application/json", smsg);
   return;
-#else   // No AUTHENTICATION_FEATURE
-  _webserver->sendHeader("Cache-Control", "no-cache");
-  _webserver->send(200, "application/json",
-                   "{\"status\":\"ok\",\"authentication_lvl\":\"admin\"}");
-#endif  // AUTHENTICATION_FEATURE
 }
 
-#endif  // HTTP_FEATURE

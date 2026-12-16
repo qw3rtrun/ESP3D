@@ -33,13 +33,7 @@
 #define MAX_HOSTNAME_LENGTH 32
 #define MIN_HOSTNAME_LENGTH 1
 
-#ifdef ARDUINO_ARCH_ESP32
-#include <WiFi.h>
-#include <esp_netif.h>
-#endif  // ARDUINO_ARCH_ESP32
-#ifdef ARDUINO_ARCH_ESP8266
 #include <ESP8266WiFi.h>
-#endif  // ARDUINO_ARCH_ESP8266
 
 #ifndef _NET_CONFIG_H
 #define _NET_CONFIG_H

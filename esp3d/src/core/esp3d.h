@@ -21,9 +21,6 @@
 #ifndef _ESP3D_H
 #define _ESP3D_H
 // be sure correct IDE and settings are used for ESP8266 or ESP32
-#if !(defined(ARDUINO_ARCH_ESP8266) || defined(ARDUINO_ARCH_ESP32))
-#error Oops!  Make sure you have 'ESP8266 or ESP32' compatible board selected from the 'Tools -> Boards' menu.
-#endif  // ARDUINO_ARCH_ESP8266 + ARDUINO_ARCH_ESP32
 #include <Arduino.h>
 class Esp3D {
  public:

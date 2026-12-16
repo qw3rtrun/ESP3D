@@ -18,7 +18,6 @@
  Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 */
 #include "../../include/esp3d_config.h"
-#if defined(WIFI_FEATURE) || defined(ETH_FEATURE) || defined(BT_FEATURE)
 #include "../../modules/authentication/authentication_service.h"
 #include "../../modules/network/netconfig.h"
 #include "../esp3d_commands.h"
@@ -39,13 +38,11 @@ void ESP3DCommands::ESP112(int cmd_params_pos, ESP3DMessage* msg) {
   bool json = hasTag(msg, cmd_params_pos, "json");
   String tmpstr;
 
-#if defined(AUTHENTICATION_FEATURE)
   if (msg->authentication_level == ESP3DAuthenticationLevel::guest) {
     msg->authentication_level = ESP3DAuthenticationLevel::not_authenticated;
     dispatchAuthenticationError(msg, COMMAND_ID, json);
     return;
   }
-#endif  // AUTHENTICATION_FEATURE
   tmpstr = get_clean_param(msg, cmd_params_pos);
   if (tmpstr.length() == 0) {
     const ESP3DSettingDescription* settingPtr =
@@ -57,12 +54,10 @@ void ESP3DCommands::ESP112(int cmd_params_pos, ESP3DMessage* msg) {
       error_msg = "This setting is unknown";
     }
   } else {
-#if defined(AUTHENTICATION_FEATURE)
     if (msg->authentication_level != ESP3DAuthenticationLevel::admin) {
       dispatchAuthenticationError(msg, COMMAND_ID, json);
       return;
     }
-#endif  // AUTHENTICATION_FEATURE
     esp3d_log(
         "got %s param for a value of %s, is valid %d", tmpstr.c_str(),
         tmpstr.c_str(),
@@ -84,4 +79,3 @@ void ESP3DCommands::ESP112(int cmd_params_pos, ESP3DMessage* msg) {
   }
 }
 
-#endif  // WIFI_FEATURE || ETH_FEATURE || BT_FEATURE

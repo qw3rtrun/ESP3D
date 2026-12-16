@@ -24,14 +24,8 @@
 #include "../../include/esp3d_config.h"
 
 // class WebSocketsServer;
-#if defined(ARDUINO_ARCH_ESP32)
-class WebServer;
-#define WEBSERVER WebServer
-#endif  // ARDUINO_ARCH_ESP32
-#if defined(ARDUINO_ARCH_ESP8266)
 #include <ESP8266WebServer.h>
 #define WEBSERVER ESP8266WebServer
-#endif  // ARDUINO_ARCH_ESP8266
 
 // Upload status
 typedef enum {
@@ -61,43 +55,17 @@ class HTTP_Server {
   static uint16_t _port;
   static uint8_t _upload_status;
   static const char* get_Splited_Value(String data, char separator, int index);
-#ifdef SSDP_FEATURE
-  static void handle_SSDP();
-#endif  // SSDP_FEATURE
-#ifdef CAMERA_DEVICE
-  static void handle_snap();
-#endif  // CAMERA_DEVICE
 
   static void init_handlers();
-  static bool StreamFSFile(const char* filename, const char* contentType);
   static void handle_root();
-#ifdef SCREEN_UI_FEATURE
-  static void handle_screen();
-#endif  // SCREEN_UI_FEATURE
   static void handle_login();
   static void handle_not_found();
   static void handle_web_command();
-  static void handle_config();
   // static void handle_Websocket_Event(uint8_t num, uint8_t type, uint8_t *
   // payload, size_t length);
-#ifdef FILESYSTEM_FEATURE
-  static void FSFileupload();
-  static void handleFSFileList();
-#endif  // FILESYSTEM_FEATURE
-#ifdef WEB_UPDATE_FEATURE
   static void handleUpdate();
   static void WebUpdateUpload();
-#endif  // WEB_UPDATE_FEATURE
   // static bool is_realtime_cmd(char c);
-#ifdef SD_DEVICE
-  static void SDFileupload();
-  static void handleSDFileList();
-  static bool StreamSDFile(const char* filename, const char* contentType);
-#endif  // SD_DEVICE
-#if COMMUNICATION_PROTOCOL == MKS_SERIAL
-  static void MKSFileupload();
-  static void handleMKSUpload();
-#endif  // COMMUNICATION_PROTOCOL == MKS_SERIAL
 };
 
 extern ESP3DRequest code_200;

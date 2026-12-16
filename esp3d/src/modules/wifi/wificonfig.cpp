@@ -19,23 +19,11 @@
 */
 
 #include "../../include/esp3d_config.h"
-#if defined(WIFI_FEATURE)
-#ifdef ARDUINO_ARCH_ESP32
-#include <esp_wifi.h>
-#if ESP_ARDUINO_VERSION_MAJOR == 3
-#include <esp_wifi_ap_get_sta_list.h>
-#endif  // ESP_ARDUINO_VERSION_MAJOR == 3
-#endif  // ARDUINO_ARCH_ESP32
-#ifdef ARDUINO_ARCH_ESP8266
-#endif  // ARDUINO_ARCH_ESP8266
 #include "../../core/esp3d_commands.h"
 #include "../../core/esp3d_settings.h"
 #include "../network/netconfig.h"
 #include "../wifi/wificonfig.h"
 
-#if defined(ARDUINO_ARCH_ESP32)
-esp_netif_t *get_esp_interface_netif(esp_interface_t interface);
-#endif  // ARDUINO_ARCH_ESP32
 
 const uint8_t DEFAULT_AP_MASK_VALUE[] = {255, 255, 255, 0};
 
@@ -52,23 +40,12 @@ uint32_t WiFiConfig::_lastRetry = 0;
 
 const char* WiFiConfig::hostname() {
   static String tmp;
-#if defined(ARDUINO_ARCH_ESP8266)
   if (WiFi.getMode() == WIFI_AP) {
     // No API for AP
     tmp = NetConfig::hostname(true);
   } else {
     tmp = WiFi.hostname();
   }
-#endif  // ARDUINO_ARCH_ESP8266
-#if defined(ARDUINO_ARCH_ESP32)
-  if (WiFi.getMode() == WIFI_AP) {
-    // tmp = NetConfig::hostname(true);
-    // Set API is not working so far
-    tmp = WiFi.softAPgetHostname();
-  } else {
-    tmp = WiFi.getHostname();
-  }
-#endif  // ARDUINO_ARCH_ESP8266
   return tmp.c_str();
 }
 
@@ -99,13 +76,11 @@ bool WiFiConfig::ConnectSTA2AP() {
   uint8_t dot = 0;
   wl_status_t status = WiFi.status();
   esp3d_log("Connecting");
-#if COMMUNICATION_PROTOCOL != MKS_SERIAL
   if (!ESP3DSettings::isVerboseBoot()) {
     esp3d_commands.dispatch("Connecting", ESP3DClientType::all_clients, no_id,
                             ESP3DMessageType::unique, ESP3DClientType::system,
                             ESP3DAuthenticationLevel::admin);
   }
-#endif  // #if COMMUNICATION_PROTOCOL == MKS_SERIAL
   while (status != WL_CONNECTED && count < 40) {
     switch (status) {
       case WL_NO_SSID_AVAIL:
@@ -155,16 +130,6 @@ bool WiFiConfig::StartSTA() {
   WiFi.enableAP(false);
   WiFi.enableSTA(true);
   WiFi.mode(WIFI_STA);
-#if defined(ARDUINO_ARCH_ESP32)
-  esp_wifi_start();
-  WiFi.setMinSecurity(WIFI_AUTH_WEP);
-  WiFi.setScanMethod(WIFI_ALL_CHANNEL_SCAN);
-  WiFi.setSortMethod(WIFI_CONNECT_AP_BY_SIGNAL);
-#if defined(ESP32_WIFI_TX_POWER)
-  WiFi.setTxPower(ESP32_WIFI_TX_POWER);
-  delay(100);
-#endif  // ESP32_WIFI_TX_POWER
-#endif  // ARDUINO_ARCH_ESP32
   // Get parameters for STA
   String SSID = ESP3DSettings::readString(ESP_STA_SSID);
   String password = ESP3DSettings::readString(ESP_STA_PASSWORD);
@@ -187,14 +152,8 @@ bool WiFiConfig::StartSTA() {
   }
   if (WiFi.begin(SSID.c_str(),
                  (password.length() > 0) ? password.c_str() : nullptr)) {
-#if defined(ARDUINO_ARCH_ESP8266)
     WiFi.setSleepMode(WIFI_NONE_SLEEP);
     WiFi.hostname(NetConfig::hostname(true));
-#endif  // ARDUINO_ARCH_ESP8266
-#if defined(ARDUINO_ARCH_ESP32)
-    WiFi.setSleep(false);
-    WiFi.setHostname(NetConfig::hostname(true));
-#endif  // ARDUINO_ARCH_ESP32
     return ConnectSTA2AP();
   } else {
     esp3d_log_e("Starting client failed");
@@ -220,9 +179,7 @@ bool WiFiConfig::StartAP(bool setupMode) {
   WiFi.enableSTA(false);
   WiFi.mode(WIFI_AP);
   // Set Sleep Mode to none
-#if defined(ARDUINO_ARCH_ESP8266)
   WiFi.setSleepMode(WIFI_NONE_SLEEP);
-#endif  // ARDUINO_ARCH_ESP8266
 
   String SSID = ESP3DSettings::readString(ESP_AP_SSID);
   String password = ESP3DSettings::readString(ESP_AP_PASSWORD);
@@ -234,7 +191,6 @@ bool WiFiConfig::StartAP(bool setupMode) {
   IPAddress ip(IP);
   IPAddress gw(0, 0, 0, 0);
   IPAddress mask(DEFAULT_AP_MASK_VALUE);
-#if defined(ARDUINO_ARCH_ESP8266)
   esp3d_log("Use: %s / %s / %s", ip.toString().c_str(), ip.toString().c_str(),
             mask.toString().c_str());
   if (!WiFi.softAPConfig(ip, setupMode ? ip : gw, mask)) {
@@ -251,11 +207,6 @@ bool WiFiConfig::StartAP(bool setupMode) {
   }
   _ap_gateway = setupMode ? ip : gw;
   _ap_subnet = mask;
-#endif  // ARDUINO_ARCH_ESP8266
-#if defined(ESP32_WIFI_TX_POWER) && defined(ARDUINO_ARCH_ESP32)
-  WiFi.setTxPower(ESP32_WIFI_TX_POWER);
-  delay(100);
-#endif  // ESP32_WIFI_TX_POWER
 
   // Start AP
   if (WiFi.softAP(SSID.c_str(),
@@ -274,31 +225,6 @@ bool WiFiConfig::StartAP(bool setupMode) {
                             ESP3DMessageType::unique, ESP3DClientType::system,
                             ESP3DAuthenticationLevel::admin);
     esp3d_log("%s", stmp.c_str());
-#if defined(ARDUINO_ARCH_ESP32)
-    // must be done after starting AP not before
-    // https://github.com/espressif/arduino-esp32/issues/4222
-    // on some phone 100 is ok but on some other it is not enough so 2000 is ok
-    ESP3DHal::wait(2000);
-    // Set static IP
-    esp3d_log("Use: %s / %s / %s", ip.toString().c_str(), ip.toString().c_str(),
-              mask.toString().c_str());
-    if (!WiFi.softAPConfig(ip, setupMode ? ip : gw, mask)) {
-      esp3d_log_e("Set IP to AP failed");
-      esp3d_commands.dispatch("Set IP to AP failed",
-                              ESP3DClientType::all_clients, no_id,
-                              ESP3DMessageType::unique, ESP3DClientType::system,
-                              ESP3DAuthenticationLevel::admin);
-    } else {
-      esp3d_commands.dispatch(ip.toString().c_str(),
-                              ESP3DClientType::all_clients, no_id,
-                              ESP3DMessageType::unique, ESP3DClientType::system,
-                              ESP3DAuthenticationLevel::admin);
-    }
-    WiFi.setSleep(false);
-    WiFi.softAPsetHostname(NetConfig::hostname(true));
-    _ap_gateway = setupMode ? ip : gw;
-    _ap_subnet = mask;
-#endif  // ARDUINO_ARCH_ESP32
     return true;
   } else {
     esp3d_commands.dispatch("Starting AP failed", ESP3DClientType::all_clients,
@@ -466,14 +392,6 @@ void WiFiConfig::handleFallbackRetry() {
 }
 
 const char* WiFiConfig::getSleepModeString() {
-#ifdef ARDUINO_ARCH_ESP32
-  if (WiFi.getSleep()) {
-    return "modem";
-  } else {
-    return "none";
-  }
-#endif  // ARDUINO_ARCH_ESP32
-#ifdef ARDUINO_ARCH_ESP8266
   WiFiSleepType_t ps_type = WiFi.getSleepMode();
   if (ps_type == WIFI_NONE_SLEEP) {
     return "none";
@@ -484,21 +402,11 @@ const char* WiFiConfig::getSleepModeString() {
   } else {
     return "unknown";
   }
-#endif  // ARDUINO_ARCH_ESP8266
 }
 
 const char* WiFiConfig::getPHYModeString(uint8_t wifimode) {
-#ifdef ARDUINO_ARCH_ESP32
-  uint8_t PhyMode;
-  esp_wifi_get_protocol(
-      (wifi_interface_t)((wifimode == WIFI_STA) ? ESP_IF_WIFI_STA
-                                                : ESP_IF_WIFI_AP),
-      &PhyMode);
-#endif  // ARDUINO_ARCH_ESP32
-#ifdef ARDUINO_ARCH_ESP8266
   (void)wifimode;
   WiFiPhyMode_t PhyMode = WiFi.getPhyMode();
-#endif  // ARDUINO_ARCH_ESP8266
   if (PhyMode == (WIFI_PHY_MODE_11G)) {
     return "11g";
   } else if (PhyMode == (WIFI_PHY_MODE_11B)) {
@@ -511,46 +419,24 @@ const char* WiFiConfig::getPHYModeString(uint8_t wifimode) {
 }
 
 bool WiFiConfig::is_AP_visible() {
-#ifdef ARDUINO_ARCH_ESP32
-  wifi_config_t conf;
-  esp_wifi_get_config((wifi_interface_t)ESP_IF_WIFI_AP, &conf);
-  return (conf.ap.ssid_hidden == 0);
-#endif  // ARDUINO_ARCH_ESP32
-#ifdef ARDUINO_ARCH_ESP8266
   struct softap_config apconfig;
   wifi_softap_get_config(&apconfig);
   return (apconfig.ssid_hidden == 0);
-#endif  // ARDUINO_ARCH_ESP8266
 }
 
 const char* WiFiConfig::AP_SSID() {
   static String ssid;
-#ifdef ARDUINO_ARCH_ESP32
-  wifi_config_t conf;
-  esp_wifi_get_config((wifi_interface_t)ESP_IF_WIFI_AP, &conf);
-  ssid = (const char*)conf.ap.ssid;
-#endif  // ARDUINO_ARCH_ESP32
-#ifdef ARDUINO_ARCH_ESP8266
   struct softap_config apconfig;
   wifi_softap_get_config(&apconfig);
   ssid = (const char*)apconfig.ssid;
-#endif  // ARDUINO_ARCH_ESP8266
   return ssid.c_str();
 }
 
 const char* WiFiConfig::AP_Auth_String() {
   uint8_t mode = 0;
-#ifdef ARDUINO_ARCH_ESP32
-  wifi_config_t conf;
-  esp_wifi_get_config((wifi_interface_t)ESP_IF_WIFI_AP, &conf);
-  mode = conf.ap.authmode;
-
-#endif  // ARDUINO_ARCH_ESP32
-#ifdef ARDUINO_ARCH_ESP8266
   struct softap_config apconfig;
   wifi_softap_get_config(&apconfig);
   mode = apconfig.authmode;
-#endif  // ARDUINO_ARCH_ESP8266
   if (mode == AUTH_OPEN) {
     return "none";
   } else if (mode == AUTH_WEP) {
@@ -566,35 +452,21 @@ const char* WiFiConfig::AP_Auth_String() {
 
 const char* WiFiConfig::AP_Gateway_String() {
   static String tmp;
-#ifdef ARDUINO_ARCH_ESP32
-  esp_netif_ip_info_t ip_AP;
-  esp_netif_get_ip_info(get_esp_interface_netif(ESP_IF_WIFI_AP), &ip_AP);
-  tmp = IPAddress(ip_AP.gw.addr).toString();
-#endif  // ARDUINO_ARCH_ESP32
-#ifdef ARDUINO_ARCH_ESP8266
   struct ip_info ip_AP;
   if (!wifi_get_ip_info(SOFTAP_IF, &ip_AP)) {
     esp3d_log_e("Error getting gateway ip");
   }
   tmp = IPAddress(ip_AP.gw).toString();
-#endif  // ARDUINO_ARCH_ESP8266
   return tmp.c_str();
 }
 
 const char* WiFiConfig::AP_Mask_String() {
   static String tmp;
-#ifdef ARDUINO_ARCH_ESP32
-  esp_netif_ip_info_t ip_AP;
-  esp_netif_get_ip_info(get_esp_interface_netif(ESP_IF_WIFI_AP), &ip_AP);
-  tmp = IPAddress(ip_AP.netmask.addr).toString();
-#endif  // ARDUINO_ARCH_ESP32
-#ifdef ARDUINO_ARCH_ESP8266
   struct ip_info ip_AP;
   if (!wifi_get_ip_info(SOFTAP_IF, &ip_AP)) {
     esp3d_log_e("Error getting mask ip");
   }
   tmp = IPAddress(ip_AP.netmask).toString();
-#endif  // ARDUINO_ARCH_ESP8266
   return tmp.c_str();
 }
 
@@ -604,48 +476,6 @@ const char* WiFiConfig::getConnectedSTA(uint8_t* totalcount, bool reset) {
   static String data;
   data = "";
 
-#ifdef ARDUINO_ARCH_ESP32
-  if (current > count) {
-    current = 0;
-  }
-static wifi_sta_list_t sta_list;
-#if ESP_ARDUINO_VERSION_MAJOR == 3
-static wifi_sta_mac_ip_list_t tcpip_sta_list;
-#endif  // ESP_ARDUINO_VERSION_MAJOR == 3
-#if ESP_ARDUINO_VERSION_MAJOR == 2
-  static tcpip_adapter_sta_list_t tcpip_sta_list;
-#endif  // ESP_ARDUINO_VERSION_MAJOR == 2 
-  if (reset) {
-    count = 0;
-  }
-  if (count == 0) {
-    current = 0;
-#if ESP_ARDUINO_VERSION_MAJOR == 3    
-    if(esp_wifi_ap_get_sta_list(&sta_list)!=ESP_OK){
-#endif  // ESP_ARDUINO_VERSION_MAJOR == 3
-#if ESP_ARDUINO_VERSION_MAJOR == 2
-    if(tcpip_adapter_get_sta_list(&sta_list, &tcpip_sta_list)!=ESP_OK){
-#endif  // ESP_ARDUINO_VERSION_MAJOR == 2
-  return "";
-}
-    if (sta_list.num > 0) {
-#if ESP_ARDUINO_VERSION_MAJOR == 3
-      ESP_ERROR_CHECK(
-          esp_wifi_ap_get_sta_list_with_ip(&sta_list, &tcpip_sta_list));
-#endif  // ESP_ARDUINO_VERSION_MAJOR == 3
-    }
-    count = sta_list.num;
-  }
-  if (count > 0) {
-    data = IPAddress(tcpip_sta_list.sta[current].ip.addr).toString();
-    data += "(";
-    data += NetConfig::mac2str(tcpip_sta_list.sta[current].mac);
-    data += ")";
-    current++;
-  }
-
-#endif  // ARDUINO_ARCH_ESP32
-#ifdef ARDUINO_ARCH_ESP8266
   static struct station_info* station;
   if (current > count) {
     current = 0;
@@ -676,11 +506,9 @@ static wifi_sta_mac_ip_list_t tcpip_sta_list;
       wifi_softap_free_station_info();
     }
   }
-#endif  // ARDUINO_ARCH_ESP8266
   if (totalcount) {
     *totalcount = count;
   }
   return data.c_str();
 }
 
-#endif  // WIFI_FEATURE

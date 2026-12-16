@@ -23,27 +23,7 @@
 #include "../esp3d_settings.h"
 
 #define COMMAND_ID 401
-#if COMMUNICATION_PROTOCOL != SOCKET_SERIAL || defined(ESP_SERIAL_BRIDGE_OUTPUT)
 #include "../../modules/serial/serial_service.h"
-#endif  // COMMUNICATION_PROTOCOL != SOCKET_SERIAL
-#if defined(USB_CDC_CLIENT_FEATURE)
-#include "../../modules/usb-cdc/usb_cdc_service.h"
-#endif  // USB_CDC_CLIENT_FEATURE
-#ifdef SENSOR_DEVICE
-#include "../../modules/sensor/sensor.h"
-#endif  // SENSOR_DEVICE
-#ifdef BUZZER_DEVICE
-#include "../../modules/buzzer/buzzer.h"
-#endif  // BUZZER_DEVICE
-#ifdef TIMESTAMP_FEATURE
-#include "../../modules/time/time_service.h"
-#endif  // TIMESTAMP_FEATURE
-#ifdef NOTIFICATION_FEATURE
-#include "../../modules/notifications/notifications_service.h"
-#endif  // NOTIFICATION_FEATURE
-#ifdef SD_DEVICE
-#include "../../modules/filesystem/esp_sd.h"
-#endif  // SD_DEVICE
 // Set EEPROM setting
 //[ESP401]P=<position> T=<type> V=<value> json=<no> pwd=<user/admin password>
 void ESP3DCommands::ESP401(int cmd_params_pos, ESP3DMessage* msg) {
@@ -62,13 +42,11 @@ void ESP3DCommands::ESP401(int cmd_params_pos, ESP3DMessage* msg) {
 
   bool json = hasTag(msg, cmd_params_pos, "json");
   String tmpstr;
-#if defined(AUTHENTICATION_FEATURE)
   if (msg->authentication_level != ESP3DAuthenticationLevel::admin) {
     msg->authentication_level = ESP3DAuthenticationLevel::not_authenticated;
     dispatchAuthenticationError(msg, COMMAND_ID, json);
     return;
   }
-#endif  // AUTHENTICATION_FEATURE
 
   if (spos.length() == 0) {
     error_msg = "Invalid parameter P";
@@ -147,94 +125,28 @@ void ESP3DCommands::ESP401(int cmd_params_pos, ESP3DMessage* msg) {
 
     if (!hasError) {
       switch (spos.toInt()) {
-#if defined(ESP_SERIAL_BRIDGE_OUTPUT)
-        case ESP_SERIAL_BRIDGE_ON:
-          if (!serial_bridge_service.started()) {
-            serial_bridge_service.begin(ESP_SERIAL_BRIDGE_OUTPUT);
-          }
-          break;
-#endif  // ESP_SERIAL_BRIDGE_OUTPUT
-#if defined(USB_CDC_CLIENT_FEATURE)
-        case ESP_USB_CDC_ON:
-          if (!esp3d_usb_cdc_service.started()) {
-            esp3d_usb_cdc_service.begin();
-          }
-          break;
-#endif  // USB_CDC_CLIENT_FEATURE
         case ESP_VERBOSE_BOOT:
           ESP3DSettings::isVerboseBoot(true);
           break;
         case ESP_TARGET_FW:
           ESP3DSettings::GetFirmwareTarget(true);
           break;
-#if COMMUNICATION_PROTOCOL == RAW_SERIAL || COMMUNICATION_PROTOCOL == MKS_SERIAL
         case ESP_SECURE_SERIAL:
           esp3d_serial_service.setParameters();
           break;
-#endif  // COMMUNICATION_PROTOCOL == RAW_SERIAL || COMMUNICATION_PROTOCOL ==
-        // MKS_SERIAL
-#ifdef AUTHENTICATION_FEATURE
-#ifdef HTTP_FEATURE
         case ESP_SESSION_TIMEOUT:
           AuthenticationService::setSessionTimeout(1000 * 60 * sval.toInt());
           break;
-#endif // HTTP_FEATURE
         case ESP_STREAM_SESSION_TIMEOUT:
           setStreamSessionTimeout((uint8_t)sval.toInt());
           break;
-#endif  // AUTHENTICATION_FEATURE
-#ifdef SD_DEVICE
-        case ESP_SD_SPEED_DIV:
-          ESP_SD::setSPISpeedDivider(sval.toInt());
-          break;
-#endif  // SD_DEVICE
-#ifdef TIMESTAMP_FEATURE
-        case ESP_INTERNET_TIME:
-          timeService.begin();
-          break;
-#endif  // TIMESTAMP_FEATURE
-#ifdef NOTIFICATION_FEATURE
-        case ESP_AUTO_NOTIFICATION:
-          notificationsservice.setAutonotification((sval.toInt() == 0) ? false
-                                                                       : true);
-          break;
-#endif  // NOTIFICATION_FEATURE
-#ifdef SENSOR_DEVICE
-        case ESP_SENSOR_TYPE:
-          esp3d_sensor.begin();
-          break;
-#endif  // SENSOR_DEVICE
-#ifdef BUZZER_DEVICE
-        case ESP_BUZZER:
-          if (sval.toInt() == 1) {
-            esp3d_buzzer.begin();
-          } else if (sval.toInt() == 0) {
-            esp3d_buzzer.end();
-          }
-          break;
-#endif  // BUZZER_DEVICE
-#ifdef SENSOR_DEVICE
-        case ESP_SENSOR_INTERVAL:
-          esp3d_sensor.setInterval(sval.toInt());
-          break;
-#endif  // SENSOR_DEVICE
-#if COMMUNICATION_PROTOCOL == RAW_SERIAL || COMMUNICATION_PROTOCOL == MKS_SERIAL
         case ESP_BAUD_RATE:
           esp3d_serial_service.updateBaudRate(sval.toInt());
           break;
-#endif  // COMMUNICATION_PROTOCOL == RAW_SERIAL || COMMUNICATION_PROTOCOL ==
-        // MKS_SERIAL
-#if defined(ESP_SERIAL_BRIDGE_OUTPUT)
-        case ESP_SERIAL_BRIDGE_BAUD:
-          serial_bridge_service.updateBaudRate(sval.toInt());
-          break;
-#endif  // defined(ESP_SERIAL_BRIDGE_OUTPUT)
-#ifdef AUTHENTICATION_FEATURE
         case ESP_ADMIN_PWD:
         case ESP_USER_PWD:
           AuthenticationService::update();
           break;
-#endif  // AUTHENTICATION_FEATURE
         default:
           break;
       }

@@ -28,27 +28,7 @@
 // min size of password is 0 or upper than 8 char
 // 0 is special case so let's put 8
 #define MIN_PASSWORD_LENGTH 8
-#ifdef ARDUINO_ARCH_ESP32
-#include <WiFi.h>
-#define WIFI_NONE_SLEEP WIFI_PS_NONE
-#define WIFI_LIGHT_SLEEP WIFI_PS_MIN_MODEM
-#define WIFI_MODEM_SLEEP WIFI_PS_MAX_MODEM
-#define WIFI_PHY_MODE_11B WIFI_PROTOCOL_11B
-#define WIFI_PHY_MODE_11G WIFI_PROTOCOL_11B | WIFI_PROTOCOL_11G
-#define WIFI_PHY_MODE_11N \
-  WIFI_PROTOCOL_11B | WIFI_PROTOCOL_11G | WIFI_PROTOCOL_11N
-#define AUTH_OPEN WIFI_AUTH_OPEN
-#define AUTH_WEP WIFI_AUTH_WEP
-#define AUTH_WPA_PSK WIFI_AUTH_WPA_PSK
-#define AUTH_WPA2_PSK WIFI_AUTH_WPA2_PSK
-#define AUTH_WPA_WPA2_PSK WIFI_AUTH_WPA_WPA2_PSK
-#define ENC_TYPE_NONE AUTH_OPEN
-#define WiFiMode_t wifi_mode_t
-#include <esp_netif.h>
-#endif  // ARDUINO_ARCH_ESP32
-#ifdef ARDUINO_ARCH_ESP8266
 #include <ESP8266WiFi.h>
-#endif  // ARDUINO_ARCH_ESP8266
 
 #ifndef _WIFI_CONFIG_H
 #define _WIFI_CONFIG_H

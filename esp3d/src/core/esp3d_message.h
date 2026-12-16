@@ -29,25 +29,12 @@
 
 #include "../include/esp3d_config.h"
 
-#ifdef HTTP_FEATURE
-#if defined(ARDUINO_ARCH_ESP32)
-class WebServer;
-#define WEBSERVER WebServer
-#endif  // ARDUINO_ARCH_ESP32
-#if defined(ARDUINO_ARCH_ESP8266)
 #include <ESP8266WebServer.h>
 #define WEBSERVER ESP8266WebServer
-#endif  // ARDUINO_ARCH_ESP8266
-#endif  // HTTP_FEATURE
 
 #include "../modules/authentication/authentication_level_types.h"
 #include "esp3d_client_types.h"
-#if defined(ARDUINO_ARCH_ESP32)
-#include "freertos/FreeRTOS.h"
-#include "freertos/semphr.h"
-#endif  // ARDUINO_ARCH_ESP32
 
-#if defined(ARDUINO_ARCH_ESP8266)
 //To avoid compilation error on ESP8266
 // and to use many ifdefs
 #ifndef pdTRUE
@@ -58,16 +45,13 @@ class WebServer;
 #define vSemaphoreDelete(A)
 #define SemaphoreHandle_t void*
 #endif //pdTRUE
-#endif //ESP8266
 
 enum class ESP3DMessageType : uint8_t { head, core, tail, unique, realtimecmd };
 
 union ESP3DRequest {
   uint id;
   uint code;
-#ifdef HTTP_FEATURE
   WEBSERVER *http_request;
-#endif  // HTTP_FEATURE
 };
 
 extern ESP3DRequest no_id;

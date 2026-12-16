@@ -20,35 +20,7 @@
 
 #include "../include/esp3d_config.h"
 
-#if defined(ARDUINO_ARCH_ESP8266)
 #include <ESP8266WiFi.h>
-#endif  // ARDUINO_ARCH_ESP8266
-#if defined(ARDUINO_ARCH_ESP32)
-#include <soc/soc.h>
-#if CONFIG_IDF_TARGET_ESP32 || CONFIG_IDF_TARGET_ESP32S2
-// FIXME : S3 not support it yet
-#if __has_include("rtc_wdt.h")
-#include <rtc_wdt.h>
-#else
-#include <soc/rtc_wdt.h>
-#endif  // __has_include ("rtc_wdt.h")
-#endif  // CONFIG_IDF_TARGET_ESP32 || CONFIG_IDF_TARGET_ESP32S2
-#include <WiFi.h>
-#if ESP_ARDUINO_VERSION_MAJOR == 3
-#include <esp_adc/adc_continuous.h>
-#include <esp_adc/adc_oneshot.h>
-#endif  // ESP_ARDUINO_VERSION_MAJOR == 3
-#if ESP_ARDUINO_VERSION_MAJOR == 2
-#include <driver/adc.h>
-#endif  // ESP_ARDUINO_VERSION_MAJOR == 2  
-#include <esp_task_wdt.h>
-
-#if !CONFIG_IDF_TARGET_ESP32C6
-#include <soc/rtc_cntl_reg.h>
-#endif  // !CONFIG_IDF_TARGET_ESP32C6
-
-TaskHandle_t ESP3DHal::xHandle = nullptr;
-#endif  // ARDUINO_ARCH_ESP32
 
 #include "esp3d_message.h"
 
@@ -56,41 +28,26 @@ uint32_t ESP3DHal::_analogRange = 255;
 uint32_t ESP3DHal::_analogWriteFreq = 1000;
 
 void ESP3DHal::pinMode(uint8_t pin, uint8_t mode) {
-#if defined(ARDUINO_ARCH_ESP8266)
   if ((pin == 16) && (mode == INPUT_PULLUP)) {
     ::pinMode(pin, INPUT_PULLDOWN_16);
     return;
   }
-#endif
   ::pinMode(pin, mode);
 }
 
 int ESP3DHal::analogRead(uint8_t pin) {
-#ifdef ARDUINO_ARCH_ESP8266  // only one ADC on ESP8266 A0
   (void)pin;
   return ::analogRead(A0);
-#else
-  return ::analogRead(pin);
-#endif
 }
 
 const char* ESP3DHal::arduinoVersion() {
   static String version = "";
-#ifdef ARDUINO_ARCH_ESP32
-  version = ESP_ARDUINO_VERSION_MAJOR;
-  version += ".";
-  version += ESP_ARDUINO_VERSION_MINOR;
-  version += ".";
-  version += ESP_ARDUINO_VERSION_PATCH;
-#endif  // ARDUINO_ARCH_ESP32
 
-#ifdef ARDUINO_ARCH_ESP8266
 #ifdef ARDUINO_ESP8266_RELEASE
   version = ARDUINO_ESP8266_RELEASE;
 #else
   version = ESP.getCoreVersion();
 #endif  // ARDUINO_ESP8266_RELEASE
-#endif  // ARDUINO_ARCH_ESP8266
   return version.c_str();
 }
 
@@ -98,19 +55,12 @@ bool ESP3DHal::analogWrite(uint8_t pin, uint value) {
   if (value > (_analogRange - 1)) {
     return false;
   }
-#ifdef ARDUINO_ARCH_ESP8266
   ::analogWrite(pin, value);
-#endif  // ARDUINO_ARCH_ESP8266
-#ifdef ARDUINO_ARCH_ESP32
-  ::analogWrite(pin, value);
-#endif  // ARDUINO_ARCH_ESP32
   return true;
 }
 void ESP3DHal::analogWriteFreq(uint32_t freq) {
   _analogWriteFreq = freq;
-#ifdef ARDUINO_ARCH_ESP8266
   ::analogWriteFreq(_analogWriteFreq);
-#endif  // ARDUINO_ARCH_ESP8266
 }
 void ESP3DHal::analogRange(uint32_t range) {
   _analogRange = range;
@@ -133,16 +83,18 @@ void ESP3DHal::analogRange(uint32_t range) {
       _analogRange = 255;
       break;
   }
-#if defined(ARDUINO_ARCH_ESP32)
-  analogReadResolution(resolution);
-#endif  // ARDUINO_ARCH_ESP32
-#ifdef ARDUINO_ARCH_ESP8266
   (void)resolution;
   ::analogWriteRange(_analogRange);
-#endif  // ARDUINO_ARCH_ESP8266
 }
 
 // Setup
+// Largest firmware image an update can write: ESP8266 OTA puts the new
+// image in the free sketch space, so it has to fit there, sector aligned.
+size_t ESP3DHal::maxUpdateSize() {
+  size_t freeSpace = ESP.getFreeSketchSpace();
+  return freeSpace > 0x1000 ? (freeSpace - 0x1000) & 0xFFFFF000 : 0;
+}
+
 bool ESP3DHal::begin() {
   checkTWDT();
   // Clear all wifi state
@@ -176,109 +128,36 @@ void ESP3DHal::checkTWDT() {
   // behavior so I comment it for now as note Instead I use vTaskDelay(1) to
   // feed the WDT and seems ok delay(1) seems also ok
   /*
-  #if CONFIG_IDF_TARGET_ESP32C6
-  //ESP32-C6
-    esp_err_t err = esp_task_wdt_status(NULL);
-    if (err == ESP_ERR_NOT_FOUND) {
-      esp3d_log_e("WDT was never initialized");
-      esp_task_wdt_config_t twdt_config = {
-          .timeout_ms = 2 * 1000,
-          .idle_core_mask = (1 << 0),
-          .trigger_panic = true,
-      };
-      err = esp_task_wdt_reconfigure(&twdt_config);
-      if (err == ESP_ERR_INVALID_STATE) {
-        esp3d_log_e("WDT already initialized");
-      } else if (err != ESP_OK) {
-        esp3d_log_e("WDT cannot be setup");
-      } else {
-        esp3d_log("WDT setup ok");
-      }
-    }
-  #endif  // CONFIG_IDF_TARGET_ESP32C6
   */
 }
 
 // Watchdog feeder
 void ESP3DHal::wdtFeed() {
-#ifdef ARDUINO_ARCH_ESP32
-  if (esp_task_wdt_status(NULL) == ESP_OK) {
-    vTaskDelay(1);
-  } else {
-   delay(1);
-  }
-  return;
-#endif  // ARDUINO_ARCH_ESP32
-#ifdef ARDUINO_ARCH_ESP8266
   ESP.wdtFeed();
-#endif  // ARDUINO_ARCH_ESP8266
 }
 
 // wait function
 void ESP3DHal::wait(uint32_t milliseconds) {
- #ifdef ARDUINO_ARCH_ESP32
-  uint32_t timeout = millis();
-  while ((millis() - timeout) < milliseconds) {
-    wdtFeed();
-  }
-#endif  // CONFIG_IDF_TARGET_ESP32
-#ifdef ARDUINO_ARCH_ESP8266
 delay(milliseconds);
-#endif  // ARDUINO_ARCH_ESP8266
 }
 
 uint16_t ESP3DHal::getChipID() {
-#ifdef ARDUINO_ARCH_ESP8266
   return ESP.getChipId();
-#endif  // ARDUINO_ARCH_ESP8266
-#ifdef ARDUINO_ARCH_ESP32
-  return (uint16_t)(ESP.getEfuseMac() >> 32);
-#endif  // ARDUINO_ARCH_ESP32
 }
 
 bool ESP3DHal::has_temperature_sensor() {
-#ifdef ARDUINO_ARCH_ESP8266
   return false;
-#endif  // ARDUINO_ARCH_ESP8266
-#ifdef ARDUINO_ARCH_ESP32
-#if CONFIG_IDF_TARGET_ESP32S3
-  // FIXME: not yet implemented
-  return false;
-#else
-  return true;
-#endif  // CONFIG_IDF_TARGET_ESP32S3
-#endif  // ARDUINO_ARCH_ESP32
 }
 
 float ESP3DHal::temperature() {
-#ifdef ARDUINO_ARCH_ESP8266
   return 0.0;
-#endif  // ARDUINO_ARCH_ESP8266
 
-#ifdef ARDUINO_ARCH_ESP32
-#if CONFIG_IDF_TARGET_ESP32S3
-  // FIXME: not yet implemented
-  return 0.0;
-#else
-  return temperatureRead();
-#endif  // CONFIG_IDF_TARGET_ESP32S3
-#endif  // ARDUINO_ARCH_ESP32
 }
 
 bool ESP3DHal::is_pin_usable(uint pin) {
-#ifdef ARDUINO_ARCH_ESP8266
   if ((pin <= 5) || ((pin >= 12) && (pin <= 16))) {
     return true;
   } else {
     return false;
   }
-#endif  // ARDUINO_ARCH_ESP8266
-#ifdef ARDUINO_ARCH_ESP32
-  // TODO: Add support for ESP32 S2 S3 C2 C3
-  if ((pin <= 5) || ((pin >= 12) && (pin <= 39))) {
-    return true;
-  } else {
-    return false;
-  }
-#endif  // ARDUINO_ARCH_ESP32
 }

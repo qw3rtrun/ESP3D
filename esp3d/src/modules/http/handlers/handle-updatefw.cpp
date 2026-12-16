@@ -18,14 +18,8 @@
  Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 */
 #include "../../../include/esp3d_config.h"
-#if defined(HTTP_FEATURE) && defined(WEB_UPDATE_FEATURE)
 #include "../http_server.h"
-#if defined(ARDUINO_ARCH_ESP32)
-#include <WebServer.h>
-#endif  // ARDUINO_ARCH_ESP32
-#if defined(ARDUINO_ARCH_ESP8266)
 #include <ESP8266WebServer.h>
-#endif  // ARDUINO_ARCH_ESP8266
 #include "../../../core/esp3d.h"
 #include "../../authentication/authentication_service.h"
 // Web Update handler
@@ -66,4 +60,3 @@ void HTTP_Server::handleUpdate() {
   }
 }
 
-#endif  // HTTP_FEATURE && WEB_UPDATE_FEATURE

@@ -18,14 +18,11 @@
  Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 */
 #include "../../include/esp3d_config.h"
-#if defined(WIFI_FEATURE)
 #include "../../modules/network/netconfig.h"
 #include "../esp3d_commands.h"
 #include "../esp3d_settings.h"
 
-#if defined(WIFI_FEATURE)
 #include "../../modules/wifi/wificonfig.h"
-#endif  // WIFI_FEATURE
 #include "../../modules/authentication/authentication_service.h"
 #define COMMAND_ID 103
 // Change STA IP/Mask/GW
@@ -46,13 +43,11 @@ void ESP3DCommands::ESP103(int cmd_params_pos, ESP3DMessage* msg) {
   const ESP3DSettingIndex settingIndex[] = {
       ESP_STA_IP_VALUE, ESP_STA_MASK_VALUE, ESP_STA_GATEWAY_VALUE,
       ESP_STA_DNS_VALUE};
-#if defined(AUTHENTICATION_FEATURE)
   if (msg->authentication_level == ESP3DAuthenticationLevel::guest) {
     msg->authentication_level = ESP3DAuthenticationLevel::not_authenticated;
     dispatchAuthenticationError(msg, COMMAND_ID, json);
     return;
   }
-#endif  // AUTHENTICATION_FEATURE
   tmpstr = get_clean_param(msg, cmd_params_pos);
   if (tmpstr.length() == 0) {
     if (json) {
@@ -83,12 +78,10 @@ void ESP3DCommands::ESP103(int cmd_params_pos, ESP3DMessage* msg) {
       ok_msg += "\"}";
     }
   } else {
-#if defined(AUTHENTICATION_FEATURE)
     if (msg->authentication_level != ESP3DAuthenticationLevel::admin) {
       dispatchAuthenticationError(msg, COMMAND_ID, json);
       return;
     }
-#endif  // AUTHENTICATION_FEATURE
     bool hasParam = false;
     for (uint8_t i = 0; i < cmdListSize; i++) {
       tmpstr = get_param(msg, cmd_params_pos, cmdList[i]);
@@ -118,4 +111,3 @@ void ESP3DCommands::ESP103(int cmd_params_pos, ESP3DMessage* msg) {
   }
 }
 
-#endif  // WIFI_FEATURE

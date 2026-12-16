@@ -18,24 +18,12 @@
  Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 */
 #include "../../../include/esp3d_config.h"
-#if defined(HTTP_FEATURE) && defined(WEB_UPDATE_FEATURE)
 #include "../http_server.h"
-#if defined(ARDUINO_ARCH_ESP32)
-#include <WebServer.h>
-#define UPDATE_SIZE
-#include <Update.h>
-#endif  // ARDUINO_ARCH_ESP32
-#if defined(ARDUINO_ARCH_ESP8266)
 #include <ESP8266WebServer.h>
-#define UPDATE_SIZE ESP_FileSystem::max_update_size()
-#endif  // ARDUINO_ARCH_ESP8266
+#define UPDATE_SIZE ESP3DHal::maxUpdateSize()
 #include "../../../core/esp3d_commands.h"
 #include "../../authentication/authentication_service.h"
-#include "../../filesystem/esp_filesystem.h"
 
-#if defined(ESP3DLIB_ENV) && COMMUNICATION_PROTOCOL == SOCKET_SERIAL
-#include "../../serial2socket/serial2socket.h"
-#endif  // ESP3DLIB_ENV && COMMUNICATION_PROTOCOL == SOCKET_SERIAL
 // File upload for Web update
 void HTTP_Server::WebUpdateUpload() {
   static size_t last_upload_update;
@@ -55,9 +43,6 @@ void HTTP_Server::WebUpdateUpload() {
     HTTPUpload& upload = _webserver->upload();
     if ((_upload_status != UPLOAD_STATUS_FAILED) ||
         (upload.status == UPLOAD_FILE_START)) {
-#if defined(ESP3DLIB_ENV) && COMMUNICATION_PROTOCOL == SOCKET_SERIAL
-      Serial2Socket.pause();
-#endif  // ESP3DLIB_ENV && COMMUNICATION_PROTOCOL == SOCKET_SERIAL
         // Upload start
       if (upload.status == UPLOAD_FILE_START) {
         esp3d_commands.dispatch(
@@ -71,7 +56,7 @@ void HTTP_Server::WebUpdateUpload() {
         } else {
           downloadsize = 0;
         }
-        if (downloadsize > ESP_FileSystem::max_update_size()) {
+        if (downloadsize > ESP3DHal::maxUpdateSize()) {
           _upload_status = UPLOAD_STATUS_FAILED;
           esp3d_commands.dispatch(
               "Update rejected", ESP3DClientType::remote_screen, no_id,
@@ -164,9 +149,6 @@ void HTTP_Server::WebUpdateUpload() {
               ESP3DAuthenticationLevel::admin);
           pushError(ESP_ERROR_UPDATE, "Update FW failed");
         }
-#if defined(ESP3DLIB_ENV) && COMMUNICATION_PROTOCOL == SOCKET_SERIAL
-        Serial2Socket.pause(false);
-#endif  // ESP3DLIB_ENV && COMMUNICATION_PROTOCOL == SOCKET_SERIAL
       } else {
         esp3d_commands.dispatch(
             "Update write failed", ESP3DClientType::remote_screen, no_id,
@@ -179,9 +161,5 @@ void HTTP_Server::WebUpdateUpload() {
   if (_upload_status == UPLOAD_STATUS_FAILED) {
     cancelUpload();
     Update.end();
-#if defined(ESP3DLIB_ENV) && COMMUNICATION_PROTOCOL == SOCKET_SERIAL
-    Serial2Socket.pause(false);
-#endif  // ESP3DLIB_ENV && COMMUNICATION_PROTOCOL == SOCKET_SERIAL
   }
 }
-#endif  // HTTP_FEATURE && WEB_UPDATE_FEATURE

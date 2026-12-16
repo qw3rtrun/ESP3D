@@ -23,25 +23,10 @@
 #include "../esp3d_commands.h"
 #include "../esp3d_settings.h"
 
-#ifdef FILESYSTEM_FEATURE
-#include "../../modules/filesystem/esp_filesystem.h"
-#endif  // FILESYSTEM_FEATURE
-#if defined(WIFI_FEATURE) || defined(ETH_FEATURE) || defined(BLUETOOTH_FEATURE)
 #include "../../modules/network/netconfig.h"
-#if defined(WIFI_FEATURE)
 #include "../../modules/wifi/wificonfig.h"
-#endif  // WIFI_FEATURE
-#endif  // WIFI_FEATURE || ETH_FEATURE || BLUETOOTH_FEATURE
-#ifdef HTTP_FEATURE
 #include "../../modules/http/http_server.h"
 #include "../../modules/websocket/websocket_server.h"
-#endif  // HTTP_FEATURE
-#ifdef TIMESTAMP_FEATURE
-#include "../../modules/time/time_service.h"
-#endif  // TIMESTAMP_FEATURE
-#ifdef CAMERA_DEVICE
-#include "../../modules/camera/camera.h"
-#endif  // CAMERA_DEVICE
 #define COMMAND_ID 800
 // get fw capabilities
 // eventually set time with pc time
@@ -54,50 +39,14 @@ void ESP3DCommands::ESP800(int cmd_params_pos, ESP3DMessage* msg) {
   msg->target = target;
   msg->origin = ESP3DClientType::command;
   String timestr = "none";
-#if defined(TIMESTAMP_FEATURE)
-  String timeparam = get_param(msg, cmd_params_pos, "time=");
-  String tzparam = get_param(msg, cmd_params_pos, "tz=");
-#endif  // TIMESTAMP_FEATURE
   String setupparam = get_param(msg, cmd_params_pos, "setup=");
   bool json = hasTag(msg, cmd_params_pos, "json");
   String tmpstr;
-#if defined(AUTHENTICATION_FEATURE)
   if (msg->authentication_level == ESP3DAuthenticationLevel::guest) {
     dispatchAuthenticationError(msg, COMMAND_ID, json);
     return;
   }
-#endif  // AUTHENTICATION_FEATURE
-#if defined(TIMESTAMP_FEATURE)
-  // set time if internet time is not enabled
-  if (!timeService.isInternetTime()) {
-    if (tzparam.length() > 0) {
-      if (!timeService.setTimeZone(tzparam.c_str())) {
-        // not blocking error
-        esp3d_log_e("Error setting timezone");
-        timestr = "Failed to set timezone";
-      } else {
-        timestr = "Manual";
-      }
-    } else {
-      timestr = "Not set";
-    }
-    if (timeparam.length() > 0) {
-      if (!timeService.setTime(timeparam.c_str())) {
-        // not blocking error
-        esp3d_log_e("Error setting time");
-        timestr = "Failed to set time";
-      }
-    }
-  } else {
-    if (timeService.started()) {
-      timestr = "Auto";
-    } else {
-      timestr = "Failed to set";
-    }
-  }
-#else
   timestr = "none";
-#endif  // ESP3D_TIMESTAMP_FEATURE
   if (setupparam.length() > 0) {
     if (!ESP3DSettings::writeByte(ESP_SETUP, setupparam == "1" ? 1 : 0)) {
       // not blocking error
@@ -160,38 +109,21 @@ void ESP3DCommands::ESP800(int cmd_params_pos, ESP3DMessage* msg) {
   }
 
   // Serial protocol
-#if COMMUNICATION_PROTOCOL == MKS_SERIAL
-  tmpstr = "MKS";
-#endif  // COMMUNICATION_PROTOCOL ==  MKS_SERIAL
-#if COMMUNICATION_PROTOCOL == RAW_SERIAL
   tmpstr = "Raw";
-#endif  // COMMUNICATION_PROTOCOL ==  RAW_SERIAL
-#if COMMUNICATION_PROTOCOL == SOCKET_SERIAL
-  tmpstr = "Socket";
-#endif  // COMMUNICATION_PROTOCOL ==  SOCKET_SERIAL
   if (!dispatchKeyValue(json, "SerialProtocol", tmpstr.c_str(), target,
                         requestId)) {
     return;
   }
 
   // Authentication
-#if defined(AUTHENTICATION_FEATURE)
   tmpstr = "Enabled";
-#else
-  tmpstr = "Disabled";
-#endif  // AUTHENTICATION_FEATURE
   if (!dispatchKeyValue(json, "Authentication", tmpstr.c_str(), target,
                         requestId)) {
     return;
   }
 
   // Web Communication
-#if (defined(WIFI_FEATURE) || defined(ETH_FEATURE)) && defined(HTTP_FEATURE)
-#if defined(ASYNCWEBSERVER_FEATURE)
-  tmpstr = "Asynchronous";
-#else
   tmpstr = "Synchronous";
-#endif  // ASYNCWEBSERVER_FEATURE
   if (!dispatchKeyValue(json, "WebCommunication", tmpstr.c_str(), target,
                         requestId)) {
     return;
@@ -203,24 +135,16 @@ void ESP3DCommands::ESP800(int cmd_params_pos, ESP3DMessage* msg) {
     return;
   }
   // WebSocket Port
-#if defined(ASYNCWEBSERVER_FEATURE)
-  tmpstr = HTTP_Server::port();
-#else
   tmpstr = websocket_terminal_server.getPort();
-#endif  // ASYNCWEBSERVER_FEATURE
   if (!dispatchKeyValue(json, "WebSocketPort", tmpstr.c_str(), target,
                         requestId)) {
     return;
   }
-#endif  // (WIFI_FEATURE) || ETH_FEATURE) && HTTP_FEATURE)
-#if defined(WIFI_FEATURE) || defined(ETH_FEATURE) || defined(BT_FEATURE)
   // Hostname
   tmpstr = NetConfig::hostname();
   if (!dispatchKeyValue(json, "Hostname", tmpstr.c_str(), target, requestId)) {
     return;
   }
-#endif  // WIFI_FEATURE|| ETH_FEATURE || BT_FEATURE
-#if defined(WIFI_FEATURE)
   if (WiFiConfig::started()) {
     // WiFi mode
     tmpstr = (WiFi.getMode() == WIFI_AP) ? "AP" : "STA";
@@ -229,28 +153,17 @@ void ESP3DCommands::ESP800(int cmd_params_pos, ESP3DMessage* msg) {
       return;
     }
   }
-#endif  // WIFI_FEATURE
-#if defined(WIFI_FEATURE) || defined(ETH_FEATURE)
 // Update
-#if defined(WEB_UPDATE_FEATURE)
-  if (ESP_FileSystem::max_update_size() != 0) {
+  if (ESP3DHal::maxUpdateSize() != 0) {
     tmpstr = "Enabled";
   } else {
     tmpstr = "Disabled";
   }
-#else
-  tmpstr = "Disabled";
-#endif  // WEB_UPDATE_FEATURE
   if (!dispatchKeyValue(json, "WebUpdate", tmpstr.c_str(), target, requestId)) {
     return;
   }
-#endif  // WIFI_FEATURE|| ETH_FEATURE
         // FS
-#if defined(FILESYSTEM_FEATURE)
-  tmpstr = ESP_FileSystem::FilesystemName();
-#else
   tmpstr = "none";
-#endif  // FILESYSTEM_FEATURE
   if (!dispatchKeyValue(json, "FlashFileSystem", tmpstr.c_str(), target,
                         requestId)) {
     return;
@@ -261,28 +174,11 @@ void ESP3DCommands::ESP800(int cmd_params_pos, ESP3DMessage* msg) {
     return;
   }
   // time server
-#if defined(TIMESTAMP_FEATURE)
-  tmpstr = timestr;
-#else
   tmpstr = "none";
-#endif  // TIMESTAMP_FEATURE
   if (!dispatchKeyValue(json, "Time", tmpstr.c_str(), target, requestId)) {
     return;
   }
 
-#ifdef CAMERA_DEVICE
-  // camera ID
-  tmpstr = esp3d_camera.GetModel();
-  if (!dispatchKeyValue(json, "CameraID", tmpstr.c_str(), target, requestId)) {
-    return;
-  }
-  // camera Name
-  tmpstr = esp3d_camera.GetModelString();
-  if (!dispatchKeyValue(json, "CameraName", tmpstr.c_str(), target,
-                        requestId)) {
-    return;
-  }
-#endif  // CAMERA_DEVICE
 
   // end of list
   if (json) {

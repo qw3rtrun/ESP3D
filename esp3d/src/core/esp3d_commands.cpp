@@ -54,73 +54,33 @@ static_assert(sizeof(esp3dmsgstr) / sizeof(esp3dmsgstr[0]) ==
 
 #endif  // defined(ESP_LOG_FEATURE)
 
-#if COMMUNICATION_PROTOCOL == MKS_SERIAL
-#include "../modules/mks/mks_service.h"
-#endif  // COMMUNICATION_PROTOCOL == MKS_SERIAL
 
 #include "../modules/serial/serial_service.h"
 
-#if defined(TELNET_FEATURE)
 #include "../modules/telnet/telnet_server.h"
-#endif  // TELNET_FEATURE
 
-#if defined(HTTP_FEATURE) || defined(WS_DATA_FEATURE)
 #include "../modules/websocket/websocket_server.h"
-#endif  // HTTP_FEATURE || WS_DATA_FEATURE
 
-#if defined(HTTP_FEATURE)
 #include "../modules/http/http_server.h"
-#endif  // HTTP_FEATURE
 
-#if defined(ESP_LUA_INTERPRETER_FEATURE)
-#include "../modules/lua_interpreter/lua_interpreter_service.h"
-#endif  // ESP_LUA_INTERPRETER_FEATURE
 
-#ifdef BLUETOOTH_FEATURE
-#include "../modules/bluetooth/BT_service.h"
-#endif  // BLUETOOTH_FEATURE
 
-#if defined(ESP3DLIB_ENV) && COMMUNICATION_PROTOCOL == SOCKET_SERIAL
-#include "../modules/serial2socket/serial2socket.h"
-#endif  // defined(ESP3DLIB_ENV) && COMMUNICATION_PROTOCOL == SOCKET_SERIAL
 
-#if defined(DISPLAY_DEVICE)
-#include "../modules/display/display.h"
-#endif  // DISPLAY_DEVICE
 
-#if defined(GCODE_HOST_FEATURE)
-#include "../modules/gcode_host/gcode_host.h"
-#endif  // GCODE_HOST_FEATURE
 
-#if defined(USB_SERIAL_FEATURE)
-#include "../modules/usb-serial/usb_serial_service.h" 
-#endif  // USB_SERIAL_FEATURE
 
-#if defined(USB_CDC_CLIENT_FEATURE)
-#include "../modules/usb-cdc/usb_cdc_service.h"
-#endif  // USB_CDC_CLIENT_FEATURE
 
 ESP3DCommands esp3d_commands;
 
 ESP3DCommands::ESP3DCommands() {
   //Need to sync with setting part
-#if COMMUNICATION_PROTOCOL == RAW_SERIAL
   _output_client = ESP3DClientType::serial;
-#endif  // COMMUNICATION_PROTOCOL == RAW_SERIAL
-#if COMMUNICATION_PROTOCOL == MKS_SERIAL
-  _output_client = ESP3DClientType::mks_serial;
-#endif  // COMMUNICATION_PROTOCOL == MKS_SERIAL
-#if COMMUNICATION_PROTOCOL == SOCKET_SERIAL
-  _output_client = ESP3DClientType::socket_serial;
-#endif  //
-#if defined(AUTHENTICATION_FEATURE)
   _streamSessionTimeout = 0;
   _streamSessionTimeoutLoaded = false;
   for (uint8_t i = 0; i < STREAM_CLIENTS_COUNT; i++) {
     _streamLastActivity[i] = 0;
     _streamLoggedIn[i] = false;
   }
-#endif  // AUTHENTICATION_FEATURE
 }
 
 ESP3DCommands::~ESP3DCommands() {}
@@ -354,7 +314,6 @@ void ESP3DCommands::execute_internal_command(int cmd, int cmd_params_pos,
     esp3d_log_e("no msg for cmd %d", cmd);
     return;
   }
-#ifdef AUTHENTICATION_FEATURE
   String pwd = get_param(msg, cmd_params_pos, "pwd=");
   if (pwd.length() != 0 && (msg->origin == ESP3DClientType::serial ||
                             msg->origin == ESP3DClientType::serial_bridge ||
@@ -380,7 +339,6 @@ void ESP3DCommands::execute_internal_command(int cmd, int cmd_params_pos,
     setClientAuthentication(msg->origin, level);
   }
 
-#endif  // AUTHENTICATION_FEATURE
   switch (cmd) {
       // ESP3D Help
     //[ESP0] or [ESP]
@@ -388,7 +346,6 @@ void ESP3DCommands::execute_internal_command(int cmd, int cmd_params_pos,
       ESP0(cmd_params_pos, msg);
       break;
 
-#if defined(WIFI_FEATURE)
     // STA SSID
     //[ESP100]<SSID>[pwd=<admin password>]
     case 100:
@@ -399,8 +356,6 @@ void ESP3DCommands::execute_internal_command(int cmd, int cmd_params_pos,
     case 101:
       ESP101(cmd_params_pos, msg);
       break;
-#endif  // WIFI_FEATURE
-#if defined(WIFI_FEATURE) 
     // Change STA IP mode (DHCP/STATIC)
     //[ESP102]<mode>pwd=<admin password>
     case 102:
@@ -441,26 +396,20 @@ void ESP3DCommands::execute_internal_command(int cmd, int cmd_params_pos,
     case 109:
       ESP109(cmd_params_pos, msg);
       break;
-#endif  // WIFI_FEATURE
 
-#if defined(WIFI_FEATURE) || defined(BLUETOOTH_FEATURE) || defined(ETH_FEATURE)
       // Set radio state at boot which can be BT, WIFI-STA, WIFI-AP, ETH-STA,
       // OFF
       //[ESP110]<state>pwd=<admin password>
     case 110:
       ESP110(cmd_params_pos, msg);
       break;
-#endif  // WIFI_FEATURE || BLUETOOTH_FEATURE || ETH_FEATURE)
 
-#if defined(WIFI_FEATURE) || defined(ETH_FEATURE)
     // Get current IP
     //[ESP111]
     case 111:
       ESP111(cmd_params_pos, msg);
       break;
-#endif  // WIFI_FEATURE || ETH_FEATURE)
 
-#if defined(WIFI_FEATURE) || defined(ETH_FEATURE) || defined(BT_FEATURE)
     // Get/Set hostname
     //[ESP112]<Hostname> pwd=<admin password>
     case 112:
@@ -476,27 +425,8 @@ void ESP3DCommands::execute_internal_command(int cmd, int cmd_params_pos,
     case 115:
       ESP115(cmd_params_pos, msg);
       break;
-#endif  // WIFI_FEATURE|| ETH_FEATURE || BT_FEATURE
 
-#if defined(ETH_FEATURE) 
-    // Change ETH STA IP mode (DHCP/STATIC)
-    //[ESP116]<mode>pwd=<admin password>
-    case 116:
-      ESP116(cmd_params_pos, msg);
-      break;
-    // Change ETH STA IP/Mask/GW
-    //[ESP117]IP=<IP> MSK=<IP> GW=<IP> pwd=<admin password>
-    case 117:
-      ESP117(cmd_params_pos, msg);
-      break;
-    // Set fallback mode which can be BT, OFF
-    //[ESP118]<state>pwd=<admin password>
-    case 118:
-      ESP118(cmd_params_pos, msg);
-      break;
-#endif  // ETH_FEATURE  
 
-#ifdef HTTP_FEATURE
     // Set HTTP state which can be ON, OFF
     //[ESP120]<state>pwd=<admin password>
     case 120:
@@ -507,8 +437,6 @@ void ESP3DCommands::execute_internal_command(int cmd, int cmd_params_pos,
     case 121:
       ESP121(cmd_params_pos, msg);
       break;
-#endif  // HTTP_FEATURE
-#ifdef TELNET_FEATURE
     // Set TELNET state which can be ON, OFF
     //[ESP130]<state>pwd=<admin password>
     case 130:
@@ -519,8 +447,6 @@ void ESP3DCommands::execute_internal_command(int cmd, int cmd_params_pos,
     case 131:
       ESP131(cmd_params_pos, msg);
       break;
-#endif  // TELNET_FEATURE
-#ifdef RAW_TELNET_FEATURE
     // Set RAW TELNET state which can be ON, OFF, CLOSE
     //[ESP132]<state>pwd=<admin password>
     case 132:
@@ -531,22 +457,12 @@ void ESP3DCommands::execute_internal_command(int cmd, int cmd_params_pos,
     case 133:
       ESP133(cmd_params_pos, msg);
       break;
-#endif  // RAW_TELNET_FEATURE
-#ifdef TIMESTAMP_FEATURE
-    // Sync / Set / Get current time
-    //[ESP140]<SYNC>  <srv1=XXXXX> <srv2=XXXXX> <srv3=XXXXX> <zone=xxx>
-    //<dst=YES/NO> <time=YYYY-MM-DD#H24:MM:SS> pwd=<admin password>
-    case 140:
-      ESP140(cmd_params_pos, msg);
-      break;
-#endif  // TIMESTAMP_FEATURE
         // Get/Set display/set boot delay in ms / Verbose boot
         //[ESP150]<delay=time in
         // milliseconds><verbose=YES/NO>pwd=<admin password>
     case 150:
       ESP150(cmd_params_pos, msg);
       break;
-#ifdef WS_DATA_FEATURE
     // Set WebSocket state which can be ON, OFF
     //[ESP160]<state>pwd=<admin password>
     case 160:
@@ -557,113 +473,6 @@ void ESP3DCommands::execute_internal_command(int cmd, int cmd_params_pos,
     case 161:
       ESP161(cmd_params_pos, msg);
       break;
-#endif  // WS_DATA_FEATURE
-#ifdef CAMERA_DEVICE
-      // Get/Set Camera command value / list all values in JSON/plain
-      //[ESP170]label=<value> pwd=<admin/user password>
-      // label can be:
-      // light / framesize / quality / contrast / brightness / saturation /
-      // gainceiling / colorbar / awb / agc / aec / hmirror / vflip /
-      // awb_gain / agc_gain / aec_value / aec2 / cw / bpc / wpc / raw_gma /
-      // lenc / special_effect / wb_mode / ae_level
-    case 170:
-      ESP170(cmd_params_pos, msg);
-      break;
-      // Save frame to target path and filename (default target = todaydate,
-      // default name=timestamp.jpg) [ESP171]path=<target path>
-      // filename = < target
-      // filename> pwd=<admin/user password>
-    case 171:
-      ESP171(cmd_params_pos, msg);
-      break;
-#endif  // CAMERA_DEVICE
-#ifdef FTP_FEATURE
-    // Set Ftp state which can be ON, OFF
-    //[ESP180]<state>pwd=<admin password>
-    case 180:
-      ESP180(cmd_params_pos, msg);
-      break;
-      // Set/get ftp ports
-      //[ESP181]ctrl=<port> active=<port> passive=<port> pwd=<admin password >
-      // case 181:
-      ESP181(cmd_params_pos, msg);
-      break;
-#endif  // FTP_FEATURE
-#ifdef WEBDAV_FEATURE
-    // Set webdav state which can be ON, OFF
-    //[ESP190]<state>pwd=<admin password>
-    case 190:
-      ESP190(cmd_params_pos, msg);
-      break;
-      // Set/get webdav port
-      //[ESP191]ctrl=<port> active=<port> passive=<port> pwd=<admin password >
-      // case 191:
-      ESP191(cmd_params_pos, msg);
-      break;
-#endif  // WEBDAV_FEATURE
-#if defined(SD_DEVICE)
-    // Get/Set SD Card Status
-    //[ESP200] json=<YES/NO> <RELEASESD> <REFRESH> pwd=<user/admin password >
-    case 200:
-      ESP200(cmd_params_pos, msg);
-      break;
-#if SD_DEVICE != ESP_SDIO
-    // Get/Set SD card Speed factor 1 2 4 6 8 16 32
-    //[ESP202]SPEED=<value>pwd=<user/admin password>
-    case 202:
-      ESP202(cmd_params_pos, msg);
-      break;
-#endif  // SD_DEVICE != ESP_SDIO
-#ifdef SD_UPDATE_FEATURE
-    // Get/Set SD Check at boot state which can be ON, OFF
-    //[ESP402]<state>pwd=<admin password>
-    case 402:
-      ESP402(cmd_params_pos, msg);
-      break;
-#endif  // #ifdef SD_UPDATE_FEATURE
-#endif  // SD_DEVICE
-#ifdef DIRECT_PIN_FEATURE
-    // Get/Set pin value
-    //[ESP201]P<pin> V<value> [PULLUP=YES RAW=YES]pwd=<admin password>
-    case 201:
-      ESP201(cmd_params_pos, msg);
-      break;
-#endif  // DIRECT_PIN_FEATURE
-#ifdef SENSOR_DEVICE
-    // Get SENSOR Value / type/Set SENSOR type
-    //[ESP210] <TYPE> <type=NONE/xxx> <interval=XXX in millisec>
-    case 210:
-      ESP210(cmd_params_pos, msg);
-      break;
-#endif  // #ifdef SENSOR_DEVICE
-#if defined(PRINTER_HAS_DISPLAY)
-    // Output to printer screen status
-    //[ESP212]<Text>json=<no> pwd=<user/admin password>
-    case 212:
-      ESP212(cmd_params_pos, msg);
-      break;
-#endif  // PRINTER_HAS_DISPLAY
-#if defined(DISPLAY_DEVICE)
-    // Output to esp screen status
-    //[ESP214]<Text>pwd=<user password>
-    case 214:
-      ESP214(cmd_params_pos, msg);
-      break;
-#if defined(DISPLAY_TOUCH_DRIVER)
-    // Touch Calibration
-    //[ESP215]<CALIBRATE>[pwd=<user password>]
-    case 215:
-      ESP215(cmd_params_pos, msg);
-      break;
-#endif  // DISPLAY_TOUCH_DRIVER
-#endif  // DISPLAY_DEVICE
-#ifdef BUZZER_DEVICE
-    // Play sound
-    //[ESP250]F=<frequency> D=<duration> [pwd=<user password>]
-    case 250:
-      ESP250(cmd_params_pos, msg);
-      break;
-#endif  // BUZZER_DEVICE
     // Show pins
     //[ESP220][pwd=<user password>]
     case 220:
@@ -674,18 +483,6 @@ void ESP3DCommands::execute_internal_command(int cmd, int cmd_params_pos,
     case 290:
       ESP290(cmd_params_pos, msg);
       break;
-#if defined(ESP_LUA_INTERPRETER_FEATURE)
-    // Execute Lua script
-    //[ESP300]<filename>
-    case 300:
-      ESP300(cmd_params_pos, msg);
-      break;
-    // Query and Control ESP300 execution
-    //[ESP301]action=<PAUSE/RESUME/ABORT>
-    case 301:
-      ESP301(cmd_params_pos, msg);
-      break;
-#endif  // ESP_LUA_INTERPRETER_FEATURE
 
     // Get full ESP3D settings
     //[ESP400]<pwd=admin>
@@ -697,14 +494,12 @@ void ESP3DCommands::execute_internal_command(int cmd, int cmd_params_pos,
     case 401:
       ESP401(cmd_params_pos, msg);
       break;
-#if defined(WIFI_FEATURE)
     // Get available AP list (limited to 30)
     // msg is JSON or plain text according parameter
     //[ESP410]<plain>
     case 410:
       ESP410(cmd_params_pos, msg);
       break;
-#endif  // WIFI_FEATURE
     // Get ESP current status
     // msg is JSON or plain text according parameter
     //[ESP420]<plain>
@@ -717,14 +512,11 @@ void ESP3DCommands::execute_internal_command(int cmd, int cmd_params_pos,
     case 444:
       ESP444(cmd_params_pos, msg);
       break;
-#ifdef MDNS_FEATURE
     // Get ESP3D list
     //[ESP450] pwd=<admin/user password>
     case 450:
       ESP450(cmd_params_pos, msg);
       break;
-#endif  // MDNS_FEATURE
-#ifdef AUTHENTICATION_FEATURE
       // Get current authentication  level
       //[ESP500] json=<no> pwd=<admin password>
     case 500:
@@ -745,90 +537,6 @@ void ESP3DCommands::execute_internal_command(int cmd, int cmd_params_pos,
     case 555:
       ESP555(cmd_params_pos, msg);
       break;
-#endif  // AUTHENTICATION_FEATURE
-#if defined(NOTIFICATION_FEATURE)
-    // Send Notification
-    //[ESP600]<msg>[pwd=<admin password>]
-    case 600:
-      ESP600(cmd_params_pos, msg);
-      break;
-      // Set/Get Notification settings
-      //[ESP610]type=<NONE/PUSHOVER/EMAIL/LINE/HOMEASSISTANT> T1=<token1>
-      // T2=<token2>
-      // TS=<Settings> pwd=<admin password> Get will give type and settings only
-      // not the protected T1/T2
-    case 610:
-      ESP610(cmd_params_pos, msg);
-      break;
-    // Send Notification using URL
-    //[ESP620]URL=<encoded url> pwd=<admin password>
-    case 620:
-      ESP620(cmd_params_pos, msg);
-      break;
-#endif  // NOTIFICATION_FEATURE
-#if defined(FILESYSTEM_FEATURE)
-    // Format ESP Filesystem
-    //[ESP710]FORMAT pwd=<admin password>
-    case 710:
-      ESP710(cmd_params_pos, msg);
-      break;
-    // List ESP Filesystem
-    //[ESP720]<Root> pwd=<admin password>
-    case 720:
-      ESP720(cmd_params_pos, msg);
-      break;
-    // Action on ESP Filesystem
-    // rmdir / remove / mkdir / exists
-    //[ESP730]<Action>=<path> pwd=<admin password>
-    case 730:
-      ESP730(cmd_params_pos, msg);
-      break;
-#endif  // FILESYSTEM_FEATURE
-#if defined(SD_DEVICE)
-    // Format ESP Filesystem
-    //[ESP715]FORMATSD pwd=<admin password>
-    case 715:
-      ESP715(cmd_params_pos, msg);
-      break;
-#endif  // SD_DEVICE
-#if defined(GCODE_HOST_FEATURE)
-    // Open local file
-    //[ESP700]<filename>
-    case 700:
-      ESP700(cmd_params_pos, msg);
-      break;
-    // Get Status and Control ESP700 stream
-    //[ESP701]action=<PAUSE/RESUME/ABORT>
-    case 701:
-      ESP701(cmd_params_pos, msg);
-      break;
-#endif  // GCODE_HOST_FEATURE
-#if defined(SD_DEVICE)
-    // List SD Filesystem
-    //[ESP740]<Root> pwd=<admin password>
-    case 740:
-      ESP740(cmd_params_pos, msg);
-      break;
-    // Action on SD Filesystem
-    // rmdir / remove / mkdir / exists
-    //[ESP750]<Action>=<path> pwd=<admin password>
-    case 750:
-      ESP750(cmd_params_pos, msg);
-      break;
-#endif  // SD_DEVICE
-#if defined(GLOBAL_FILESYSTEM_FEATURE)
-    // List Global Filesystem
-    //[ESP780]<Root> pwd=<admin password>
-    case 780:
-      ESP780(cmd_params_pos, msg);
-      break;
-    // Action on Global Filesystem
-    // rmdir / remove / mkdir / exists
-    //[ESP790]<Action>=<path> pwd=<admin password>
-    case 790:
-      ESP790(cmd_params_pos, msg);
-      break;
-#endif  // GLOBAL_FILESYSTEM_FEATURE
     // Get fw version firmare target and fw version
     // eventually set time with pc time
     // output is JSON or plain text according parameter
@@ -837,7 +545,6 @@ void ESP3DCommands::execute_internal_command(int cmd, int cmd_params_pos,
       ESP800(cmd_params_pos, msg);
       break;
 
-#if COMMUNICATION_PROTOCOL != SOCKET_SERIAL
     // Get state / Set Enable / Disable Serial Communication
     //[ESP900]<ENABLE/DISABLE>
     case 900:
@@ -848,54 +555,7 @@ void ESP3DCommands::execute_internal_command(int cmd, int cmd_params_pos,
     case 901:
       ESP901(cmd_params_pos, msg);
       break;
-#endif  // COMMUNICATION_PROTOCOL != SOCKET_SERIAL
-#if defined(USB_SERIAL_FEATURE)
-    // Get / Set USB Serial Baud Rate
-    //[ESP902]<BAUD RATE> json=<no> pwd=<admin/user password>
-    case 902:
-      ESP902(cmd_params_pos, msg);
-      break;
-    // Get / Set Client Output
-    case 950:
-      ESP950(cmd_params_pos, msg);
-      break;
-#endif  // defined(USB_SERIAL_FEATURE)
-#ifdef BUZZER_DEVICE
-    // Get state / Set Enable / Disable buzzer
-    //[ESP910]<ENABLE/DISABLE>
-    case 910:
-      ESP910(cmd_params_pos, msg);
-      break;
-#endif  // BUZZER_DEVICE
 
-#if defined(ESP_SERIAL_BRIDGE_OUTPUT)
-    // Get state / Set Enable / Disable Serial Bridge Communication
-    //[ESP930]<ENABLE/DISABLE>
-    case 930:
-      ESP930(cmd_params_pos, msg);
-      break;
-    // Get / Set Serial Bridge Baud Rate
-    //[ESP931]<BAUD RATE> json=<no> pwd=<admin/user password>
-    case 931:
-      ESP931(cmd_params_pos, msg);
-      break;
-#endif  // defined(ESP_SERIAL_BRIDGE_OUTPUT)
-#if defined(USB_CDC_CLIENT_FEATURE)
-    // Get state / Set Enable / Disable native USB CDC client
-    //[ESP935]<ENABLE/DISABLE/CLOSE> json=<no> pwd=<admin password>
-    case 935:
-      ESP935(cmd_params_pos, msg);
-      break;
-#endif  // defined(USB_CDC_CLIENT_FEATURE)
-#if defined(ARDUINO_ARCH_ESP32) &&                             \
-    (CONFIG_IDF_TARGET_ESP32S3 || CONFIG_IDF_TARGET_ESP32S2 || \
-     CONFIG_IDF_TARGET_ESP32C3)
-    case 999:
-      // Set quiet boot if strapping pin is High
-      //[ESP999]<QUIETBOOT> [pwd=<admin/user password>]
-      ESP999(cmd_params_pos, msg);
-      break;
-#endif  // ARDUINO_ARCH_ESP32
 
     default:
       msg->target = msg->origin;
@@ -959,10 +619,6 @@ bool ESP3DCommands::dispatchSetting(bool json, const char *filter,
       break;
     default:  // String
       if (index == ESP_STA_PASSWORD || index == ESP_AP_PASSWORD ||
-#if defined(ESP3D_NOTIFICATIONS_FEATURE)
-          index == ESP_NOTIFICATION_TOKEN1 ||
-          index == ESP_NOTIFICATION_TOKEN2 ||
-#endif  // ESP3D_NOTIFICATIONS_FEATURE
 
           index == ESP_ADMIN_PWD || index == ESP_USER_PWD) {  // hide passwords
                                                               // using  ********
@@ -1068,11 +724,9 @@ bool ESP3DCommands::dispatchAuthenticationError(ESP3DMessage *msg, uint cmdid,
   if (!msg) {
     return false;
   }
-#if defined(HTTP_FEATURE) && defined(AUTHENTICATION_FEATURE)
   if (msg->target == ESP3DClientType::http) {
     msg->authentication_level = ESP3DAuthenticationLevel::not_authenticated;
   }
-#endif  // HTTP_FEATURE
   // answer is one message, override for safety
   msg->type = ESP3DMessageType::unique;
   if (json) {
@@ -1097,32 +751,13 @@ bool ESP3DCommands::isStreamClient(ESP3DClientType client) {
 // update authentication level of the client service
 void ESP3DCommands::setClientAuthentication(ESP3DClientType client,
                                             ESP3DAuthenticationLevel level) {
-#if defined(AUTHENTICATION_FEATURE)
   switch (client) {
     case ESP3DClientType::serial:
       esp3d_serial_service.setAuthentication(level);
       break;
-#if defined(ESP_SERIAL_BRIDGE_OUTPUT)
-    case ESP3DClientType::serial_bridge:
-      serial_bridge_service.setAuthentication(level);
-      break;
-#endif  // ESP_SERIAL_BRIDGE_OUTPUT
-#if defined(USB_SERIAL_FEATURE)
-    case ESP3DClientType::usb_serial:
-      esp3d_usb_serial_service.setAuthentication(level);
-      break;
-#endif  // USB_SERIAL_FEATURE
-#if defined(USB_CDC_CLIENT_FEATURE)
-    case ESP3DClientType::usb_cdc:
-      esp3d_usb_cdc_service.setAuthentication(level);
-      break;
-#endif  // USB_CDC_CLIENT_FEATURE
-#if defined(TELNET_FEATURE)
     case ESP3DClientType::telnet:
       telnet_server.setAuthentication(level);
       break;
-#endif  // TELNET_FEATURE
-#if defined(WS_DATA_FEATURE)
     case ESP3DClientType::websocket:
       websocket_data_server.setAuthentication(level);
       // a transfer belongs to the session: logout or expiry aborts it
@@ -1130,12 +765,6 @@ void ESP3DCommands::setClientAuthentication(ESP3DClientType client,
         websocket_data_server.closeTransfer();
       }
       break;
-#endif  // WS_DATA_FEATURE
-#ifdef BLUETOOTH_FEATURE
-    case ESP3DClientType::bluetooth:
-      bt_service.setAuthentication(level);
-      break;
-#endif  // BLUETOOTH_FEATURE
     default:
       break;
   }
@@ -1145,13 +774,8 @@ void ESP3DCommands::setClientAuthentication(ESP3DClientType client,
                               level == ESP3DAuthenticationLevel::admin);
     _streamLastActivity[index] = millis();
   }
-#else
-  (void)client;
-  (void)level;
-#endif  // AUTHENTICATION_FEATURE
 }
 
-#if defined(AUTHENTICATION_FEATURE)
 int8_t ESP3DCommands::streamClientIndex(ESP3DClientType client) {
   switch (client) {
     case ESP3DClientType::telnet:
@@ -1178,31 +802,21 @@ uint32_t ESP3DCommands::getStreamSessionTimeout() {
   }
   return _streamSessionTimeout;
 }
-#endif  // AUTHENTICATION_FEATURE
 
 void ESP3DCommands::setStreamSessionTimeout(uint8_t minutes) {
-#if defined(AUTHENTICATION_FEATURE)
   _streamSessionTimeout = 1000 * 60 * (uint32_t)minutes;
   _streamSessionTimeoutLoaded = true;
-#else
-  (void)minutes;
-#endif  // AUTHENTICATION_FEATURE
 }
 
 void ESP3DCommands::touchStreamClient(ESP3DClientType client) {
-#if defined(AUTHENTICATION_FEATURE)
   int8_t index = streamClientIndex(client);
   if (index >= 0) {
     _streamLastActivity[index] = millis();
   }
-#else
-  (void)client;
-#endif  // AUTHENTICATION_FEATURE
 }
 
 // true if the session of the stream client just expired: it is back to guest
 bool ESP3DCommands::checkStreamSessionExpiry(ESP3DClientType client) {
-#if defined(AUTHENTICATION_FEATURE)
   int8_t index = streamClientIndex(client);
   if (index < 0 || !_streamLoggedIn[index]) {
     return false;
@@ -1224,24 +838,14 @@ bool ESP3DCommands::checkStreamSessionExpiry(ESP3DClientType client) {
   dispatch("session expired", client, no_id, ESP3DMessageType::unique,
            ESP3DClientType::command, ESP3DAuthenticationLevel::guest);
   return true;
-#else
-  (void)client;
-  return false;
-#endif  // AUTHENTICATION_FEATURE
 }
 
 // true if the stream client is connected but not authenticated
 bool ESP3DCommands::isGuestClient(ESP3DClientType client) {
-#if defined(AUTHENTICATION_FEATURE)
   checkStreamSessionExpiry(client);
   return getClientAuthentication(client) == ESP3DAuthenticationLevel::guest;
-#else
-  (void)client;
-  return false;
-#endif  // AUTHENTICATION_FEATURE
 }
 
-#if defined(AUTHENTICATION_FEATURE)
 // effective authentication level of the stream client service
 ESP3DAuthenticationLevel ESP3DCommands::getClientAuthentication(
     ESP3DClientType client) {
@@ -1250,42 +854,17 @@ ESP3DAuthenticationLevel ESP3DCommands::getClientAuthentication(
     case ESP3DClientType::serial:
       level = esp3d_serial_service.getAuthentication();
       break;
-#if defined(USB_SERIAL_FEATURE)
-    case ESP3DClientType::usb_serial:
-      level = esp3d_usb_serial_service.getAuthentication();
-      break;
-#endif  // USB_SERIAL_FEATURE
-#if defined(TELNET_FEATURE)
     case ESP3DClientType::telnet:
       level = telnet_server.getAuthentication();
       break;
-#endif  // TELNET_FEATURE
-#if defined(WS_DATA_FEATURE)
     case ESP3DClientType::websocket:
       level = websocket_data_server.getAuthentication();
       break;
-#endif  // WS_DATA_FEATURE
-#if defined(BLUETOOTH_FEATURE)
-    case ESP3DClientType::bluetooth:
-      level = bt_service.getAuthentication();
-      break;
-#endif  // BLUETOOTH_FEATURE
-#if defined(USB_CDC_CLIENT_FEATURE)
-    case ESP3DClientType::usb_cdc:
-      level = esp3d_usb_cdc_service.getAuthentication();
-      break;
-#endif  // USB_CDC_CLIENT_FEATURE
-#if defined(ESP_SERIAL_BRIDGE_OUTPUT)
-    case ESP3DClientType::serial_bridge:
-      level = serial_bridge_service.getAuthentication();
-      break;
-#endif  // ESP_SERIAL_BRIDGE_OUTPUT
     default:
       break;
   }
   return level;
 }
-#endif  // AUTHENTICATION_FEATURE
 
 bool ESP3DCommands::dispatchAnswer(ESP3DMessage *msg, uint cmdid, bool json,
                                    bool hasError, const char *answerMsg) {
@@ -1396,7 +975,6 @@ void ESP3DCommands::process(ESP3DMessage *msg) {
     esp3d_log_e("no msg");
     return;
   }
-#if defined(AUTHENTICATION_FEATURE)
   // anything received from a stream client is activity
   if (isStreamClient(msg->origin)) {
     if (checkStreamSessionExpiry(msg->origin)) {
@@ -1405,7 +983,6 @@ void ESP3DCommands::process(ESP3DMessage *msg) {
     }
     touchStreamClient(msg->origin);
   }
-#endif  // AUTHENTICATION_FEATURE
   esp3d_log("Processing message %d", msg->size);
   if (is_esp_command(msg->data, msg->size)) {
     esp3d_log("Detected ESP command");
@@ -1445,7 +1022,6 @@ void ESP3DCommands::process(ESP3DMessage *msg) {
       return;
     }
     lastIsESP3D = false;
-#if defined(AUTHENTICATION_FEATURE)
     // a guest stream client can only send ESP commands to authenticate
     if (isStreamClient(msg->origin) &&
         msg->authentication_level == ESP3DAuthenticationLevel::guest) {
@@ -1468,7 +1044,6 @@ void ESP3DCommands::process(ESP3DMessage *msg) {
                     "pwd=<password>");
       return;
     }
-#endif  // AUTHENTICATION_FEATURE
     esp3d_log("Dispatch message: %s", msg->data);
     dispatch(msg);
   }
@@ -1554,15 +1129,8 @@ bool ESP3DCommands::dispatch(const char *sbuf, ESP3DClientType target,
 
 ESP3DClientType ESP3DCommands::getOutputClient(bool fromSettings) {
 //It is a setting only if there is a choice between USB/Serial 
-#if defined(USB_SERIAL_FEATURE)
-  if (fromSettings) {
-    _output_client =  (ESP3DClientType)ESP3DSettings::readByte(ESP_OUTPUT_CLIENT);
-  }
-  return _output_client;
-#else
   (void)fromSettings;
   //if not setting, then it is the default one, which is hardcoded
-#endif
   esp3d_log("OutputClient: %d %s", static_cast<uint8_t>(_output_client),
             GETCLIENTSTR(_output_client));
   return _output_client;
@@ -1584,7 +1152,6 @@ bool ESP3DCommands::dispatch(ESP3DMessage *msg) {
       esp3d_log("No client message");
       esp3d_message_manager.deleteMsg(msg);
       break;
-#if COMMUNICATION_PROTOCOL == RAW_SERIAL
     case ESP3DClientType::serial:
       esp3d_log("Serial message");
       if (!esp3d_serial_service.dispatch(msg)) {
@@ -1592,70 +1159,11 @@ bool ESP3DCommands::dispatch(ESP3DMessage *msg) {
         esp3d_log_e("Serial dispatch failed");
       }
       break;
-#if defined(USB_SERIAL_FEATURE)
-    case ESP3DClientType::usb_serial:
-      esp3d_log("USB Serial message");
-      if (!esp3d_usb_serial_service.dispatch(msg)) {
-        sendOk = false;
-        esp3d_log_e("USB Serial dispatch failed");
-      }
-      break;
-#endif  // USB_SERIAL_FEATURE
-#endif  // COMMUNICATION_PROTOCOL == RAW_SERIAL
 
-#if COMMUNICATION_PROTOCOL == SOCKET_SERIAL
-    case ESP3DClientType::echo_serial:
-      esp3d_log("Echo serial message");
-      MYSERIAL1.write(msg->data, msg->size);
-      if (msg->type == ESP3DMessageType::unique ||
-          msg->type == ESP3DMessageType::tail) {
-        if (msg->data[msg->size - 1] != '\n') {
-          MYSERIAL1.write('\n');
-        }
-      }
-      esp3d_message_manager.deleteMsg(msg);
-      break;
 
-    case ESP3DClientType::socket_serial:
-      esp3d_log("Socket serial message");
-      if (!Serial2Socket.dispatch(msg)) {
-        sendOk = false;
-        esp3d_log_e("Socket dispatch failed");
-      }
-      break;
-#endif  // COMMUNICATION_PROTOCOL == SOCKET_SERIAL
 
-#if defined(ESP_LUA_INTERPRETER_FEATURE)
-    case ESP3DClientType::lua_script:
-      esp3d_log("Lua script message");
-      if (!esp3d_lua_interpreter.dispatch(msg)) {
-        sendOk = false;
-        esp3d_log_e("Lua script dispatch failed");
-      }
-      break;
-#endif  // ESP_LUA_INTERPRETER_FEATURE
 
-#if defined(ESP_SERIAL_BRIDGE_OUTPUT)
-    case ESP3DClientType::serial_bridge:
-      esp3d_log("Serial bridge message");
-      if (!serial_bridge_service.dispatch(msg)) {
-        sendOk = false;
-        esp3d_log_e("Serial bridge dispatch failed");
-      }
-      break;
-#endif  // ESP_SERIAL_BRIDGE_OUTPUT
 
-#if defined(USB_CDC_CLIENT_FEATURE)
-    case ESP3DClientType::usb_cdc:
-      esp3d_log("USB CDC message");
-      if (!esp3d_usb_cdc_service.dispatch(msg)) {
-        sendOk = false;
-        esp3d_log_e("USB CDC dispatch failed");
-      }
-      break;
-#endif  // USB_CDC_CLIENT_FEATURE
-
-#ifdef WS_DATA_FEATURE
     case ESP3DClientType::websocket:
       esp3d_log("Websocket message");
       if (!websocket_data_server.dispatch(msg)) {
@@ -1663,9 +1171,7 @@ bool ESP3DCommands::dispatch(ESP3DMessage *msg) {
         esp3d_log_e("Telnet dispatch failed");
       }
       break;
-#endif  // WS_DATA_FEATURE
 
-#ifdef TELNET_FEATURE
     case ESP3DClientType::telnet:
       esp3d_log("Telnet message");
       if (!telnet_server.dispatch(msg)) {
@@ -1673,9 +1179,7 @@ bool ESP3DCommands::dispatch(ESP3DMessage *msg) {
         esp3d_log_e("Telnet dispatch failed");
       }
       break;
-#endif  // TELNET_FEATURE
 
-#ifdef RAW_TELNET_FEATURE
     case ESP3DClientType::raw_telnet:
       esp3d_log("Raw telnet message");
       if (!raw_telnet_server.dispatch(msg)) {
@@ -1683,19 +1187,8 @@ bool ESP3DCommands::dispatch(ESP3DMessage *msg) {
         esp3d_log_e("Raw telnet dispatch failed");
       }
       break;
-#endif  // RAW_TELNET_FEATURE
 
-#ifdef BLUETOOTH_FEATURE
-    case ESP3DClientType::bluetooth:
-      esp3d_log("Bluetooth message");
-      if (!bt_service.dispatch(msg)) {
-        sendOk = false;
-        esp3d_log_e("Bluetooth dispatch failed");
-      }
-      break;
-#endif  // BLUETOOTH_FEATURE
 
-#ifdef HTTP_FEATURE
     case ESP3DClientType::webui_websocket:
       esp3d_log("Webui websocket message");
       if (!websocket_terminal_server.dispatch(msg)) {
@@ -1710,228 +1203,20 @@ bool ESP3DCommands::dispatch(ESP3DMessage *msg) {
         esp3d_log_e("Webui websocket dispatch failed");
       }
       break;
-#endif  // HTTP_FEATURE
-#if defined(DISPLAY_DEVICE)
-    case ESP3DClientType::rendering:
-      esp3d_log("Rendering message");
-      if (!esp3d_display.dispatch(msg)) {
-        sendOk = false;
-        esp3d_log_e("Display dispatch failed");
-      }
-      break;
-#endif  // defined(DISPLAY_DEVICE)
 
-#if COMMUNICATION_PROTOCOL == MKS_SERIAL
-    case ESP3DClientType::mks_serial:
-      esp3d_log("MKS Serial message");
-      if (!MKSService::dispatch(msg)) {
-        sendOk = false;
-        esp3d_log_e("MKS Serial dispatch failed");
-      }
-      break;
-#endif  // COMMUNICATION_PROTOCOL == MKS_SERIAL
 
-#if defined(GCODE_HOST_FEATURE)
-    case ESP3DClientType::stream:
-      esp3d_log("Gcode host message");
-      if (!esp3d_gcode_host.dispatch(msg)) {
-        sendOk = false;
-        esp3d_log_e("Gcode host dispatch failed");
-      }
-      break;
-#endif  // GCODE_HOST_FEATURE
 
-#ifdef PRINTER_HAS_DISPLAY
-    case ESP3DClientType::remote_screen:
-      if (ESP3DSettings::GetFirmwareTarget() == GRBL ||
-      ESP3DSettings::GetFirmwareTarget() == GRBLHAL) {
-        esp3d_log_e("Remote screen message is not supported for GRBL");
-        sendOk = false;
-        break;
-      }
-      esp3d_log("Remote screen message");
-      // change target to output client
-      msg->target = getOutputClient();
-      // change text to GCODE M117
-      tmp = "M117 ";
-      tmp += (const char *)msg->data;
-      // replace end of line with space
-      tmp.replace("\n", " ");
-      tmp.replace("\r", "");
-      tmp.trim();
-      tmp += "\n";
-      //Override lock from Marlin if error was displayed previously preventing any update
-      if (ESP3DSettings::GetFirmwareTarget() == MARLIN ||
-          ESP3DSettings::GetFirmwareTarget() == MARLIN_EMBEDDED) {
-        tmp = "M117\n" + tmp;
-      } 
-      if (esp3d_message_manager.setDataContent(msg, (uint8_t *)tmp.c_str(),
-                                              tmp.length())) {
-        return dispatch(msg);
-      }
-      sendOk = false;
-      esp3d_log_e("Cannot set data content for remote screen");
-      break;
-#endif  // PRINTER_HAS_DISPLAY
     case ESP3DClientType::all_clients:
       esp3d_log("All clients message");
       // Add each client one by one
-#ifdef PRINTER_HAS_DISPLAY
-      if (msg->origin != ESP3DClientType::remote_screen &&
-          msg->origin != getOutputClient()) {
-        if (msg->target == ESP3DClientType::all_clients) {
-          // become the reference message
-          msg->target = ESP3DClientType::remote_screen;
-        } else {
-          // duplicate message because current is  already pending
-          ESP3DMessage *copy_msg = esp3d_message_manager.copyMsg(*msg);
-          if (copy_msg) {
-            copy_msg->target = ESP3DClientType::remote_screen;
-            dispatch(copy_msg);
-          } else {
-            esp3d_log_e("Cannot duplicate message for remote screen");
-          }
-        }
-      }
-#endif  // PRINTER_HAS_DISPLAY
 
-#if defined(ESP_LUA_INTERPRETER_FEATURE)
-      if (msg->origin != ESP3DClientType::lua_script &&
-          msg->origin == getOutputClient() && esp3d_lua_interpreter.isScriptRunning()) {
-        if (msg->target == ESP3DClientType::all_clients) {
-          // become the reference message
-          msg->target = ESP3DClientType::lua_script;
-        } else {
-          // duplicate message because current is  already pending
-          ESP3DMessage *copy_msg = esp3d_message_manager.copyMsg(*msg);
-          if (copy_msg) {
-            copy_msg->target = ESP3DClientType::lua_script;
-            dispatch(copy_msg);
-          } else {
-            esp3d_log_e("Cannot duplicate message for lua script");
-          }
-        }
-      }
-#endif  // ESP_LUA_INTERPRETER_FEATURE
 
-#if defined(GCODE_HOST_FEATURE)
-      if (msg->origin != ESP3DClientType::stream && esp3d_gcode_host.getStatus() != HOST_NO_STREAM) {
-        if (msg->target == ESP3DClientType::all_clients) {
-          // become the reference message
-          msg->target = ESP3DClientType::stream;
-        } else {
-          // duplicate message because current is  already pending
-          ESP3DMessage *copy_msg = esp3d_message_manager.copyMsg(*msg);
-          if (copy_msg) {
-            copy_msg->target = ESP3DClientType::stream;
-            dispatch(copy_msg);
-          } else {
-            esp3d_log_e("Cannot duplicate message for gcode host");
-          }
-        }
-      }
-#endif
 
-#if defined(DISPLAY_DEVICE)
-      if (msg->origin != ESP3DClientType::rendering &&
-          msg->origin != getOutputClient()) {
-        if (msg->target == ESP3DClientType::all_clients) {
-          // become the reference message
-          msg->target = ESP3DClientType::rendering;
-          msg->request_id.id = ESP_OUTPUT_STATUS;
-        } else {
-          // duplicate message because current is  already pending
-          ESP3DMessage *copy_msg = esp3d_message_manager.copyMsg(*msg);
-          if (copy_msg) {
-            copy_msg->target = ESP3DClientType::rendering;
-            copy_msg->request_id.id = ESP_OUTPUT_STATUS;
-            dispatch(copy_msg);
-          } else {
-            esp3d_log_e("Cannot duplicate message for display");
-          }
-        }
-      }
-#endif  // defined(DISPLAY_DEVICE)
 
-#if COMMUNICATION_PROTOCOL == SOCKET_SERIAL
-      if (msg->origin != ESP3DClientType::echo_serial &&
-          msg->origin != ESP3DClientType::socket_serial) {
-        if (msg->target == ESP3DClientType::all_clients) {
-          // become the reference message
-          msg->target = ESP3DClientType::echo_serial;
-        } else {
-          // duplicate message because current is  already pending
-          ESP3DMessage *copy_msg = esp3d_message_manager.copyMsg(*msg);
-          if (copy_msg) {
-            copy_msg->target = ESP3DClientType::echo_serial;
-            dispatch(copy_msg);
-          } else {
-            esp3d_log_e("Cannot duplicate message for echo serial");
-          }
-        }
-      }
-#endif  // COMMUNICATION_PROTOCOL == SOCKET_SERIAL
 
-#if defined(ESP_SERIAL_BRIDGE_OUTPUT)
-      if (msg->origin != ESP3DClientType::serial_bridge &&
-          !isGuestClient(ESP3DClientType::serial_bridge)) {
-        if (msg->target == ESP3DClientType::all_clients) {
-          // become the reference message
-          msg->target = ESP3DClientType::serial_bridge;
-        } else {
-          // duplicate message because current is  already pending
-          ESP3DMessage *copy_msg = esp3d_message_manager.copyMsg(*msg);
-          if (copy_msg) {
-            copy_msg->target = ESP3DClientType::serial_bridge;
-            dispatch(copy_msg);
-          } else {
-            esp3d_log_e("Cannot duplicate message for serial bridge");
-          }
-        }
-      }
-#endif  // ESP_SERIAL_BRIDGE_OUTPUT
 
-#if defined(USB_CDC_CLIENT_FEATURE)
-      if (msg->origin != ESP3DClientType::usb_cdc &&
-          esp3d_usb_cdc_service.isConnected() &&
-          !isGuestClient(ESP3DClientType::usb_cdc)) {
-        if (msg->target == ESP3DClientType::all_clients) {
-          // become the reference message
-          msg->target = ESP3DClientType::usb_cdc;
-        } else {
-          // duplicate message because current is  already pending
-          ESP3DMessage *copy_msg = esp3d_message_manager.copyMsg(*msg);
-          if (copy_msg) {
-            copy_msg->target = ESP3DClientType::usb_cdc;
-            dispatch(copy_msg);
-          } else {
-            esp3d_log_e("Cannot duplicate message for usb cdc");
-          }
-        }
-      }
-#endif  // USB_CDC_CLIENT_FEATURE
 
-#ifdef BLUETOOTH_FEATURE
-      if (msg->origin != ESP3DClientType::bluetooth &&
-          bt_service.isConnected() &&
-          !isGuestClient(ESP3DClientType::bluetooth)) {
-        if (msg->target == ESP3DClientType::all_clients) {
-          // become the reference message
-          msg->target = ESP3DClientType::bluetooth;
-        } else {
-          // duplicate message because current is  already pending
-          ESP3DMessage *copy_msg = esp3d_message_manager.copyMsg(*msg);
-          if (copy_msg) {
-            copy_msg->target = ESP3DClientType::bluetooth;
-            dispatch(copy_msg);
-          } else {
-            esp3d_log_e("Cannot duplicate message for bluetooth");
-          }
-        }
-      }
-#endif  // BLUETOOTH_FEATURE
 
-#ifdef TELNET_FEATURE
       if (msg->origin != ESP3DClientType::telnet &&
           telnet_server.isConnected() &&
           !isGuestClient(ESP3DClientType::telnet)) {
@@ -1952,9 +1237,7 @@ bool ESP3DCommands::dispatch(ESP3DMessage *msg) {
         if (msg->origin != ESP3DClientType::telnet)
           esp3d_log("Telnet not connected");
       }
-#endif  // TELNET_FEATURE
 
-#ifdef RAW_TELNET_FEATURE
       if (msg->origin != ESP3DClientType::raw_telnet &&
           raw_telnet_server.isConnected()) {
         if (msg->target == ESP3DClientType::all_clients) {
@@ -1971,9 +1254,7 @@ bool ESP3DCommands::dispatch(ESP3DMessage *msg) {
           }
         }
       }
-#endif  // RAW_TELNET_FEATURE
 
-#ifdef HTTP_FEATURE  // http cannot be in all client because it depend of any
                      // connection of the server
       if (msg->origin != ESP3DClientType::webui_websocket &&
           websocket_terminal_server.isConnected()) {
@@ -1994,9 +1275,7 @@ bool ESP3DCommands::dispatch(ESP3DMessage *msg) {
         if (msg->origin != ESP3DClientType::webui_websocket)
           esp3d_log("Webui websocket not connected");
       }
-#endif  // HTTP_FEATURE
 
-#ifdef WS_DATA_FEATURE
       if (msg->origin != ESP3DClientType::websocket &&
           websocket_data_server.isConnected() &&
           !isGuestClient(ESP3DClientType::websocket)) {
@@ -2017,7 +1296,6 @@ bool ESP3DCommands::dispatch(ESP3DMessage *msg) {
         if (msg->origin != ESP3DClientType::websocket)
           esp3d_log("Websocket not connected");
       }
-#endif  // WS_DATA_FEATURE
 
       //...
 

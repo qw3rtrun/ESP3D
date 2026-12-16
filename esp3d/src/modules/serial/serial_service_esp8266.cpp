@@ -17,17 +17,12 @@
   License along with This code; if not, write to the Free Software
   Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 */
-#if defined(ARDUINO_ARCH_ESP8266)
 #include "../../include/esp3d_config.h"
-#if COMMUNICATION_PROTOCOL == MKS_SERIAL || COMMUNICATION_PROTOCOL == RAW_SERIAL
 #include "../../core/esp3d_commands.h"
 #include "../../core/esp3d_settings.h"
 #include "../../core/esp3d_string.h"
 #include "serial_service.h"
 
-#if COMMUNICATION_PROTOCOL == MKS_SERIAL
-#include "../mks/mks_service.h"
-#endif  // COMMUNICATION_PROTOCOL == MKS_SERIAL
 #include "../authentication/authentication_service.h"
 #define MAX_SERIAL 2
 HardwareSerial *Serials[MAX_SERIAL] = {&Serial, &Serial1};
@@ -40,11 +35,7 @@ HardwareSerial *Serials[MAX_SERIAL] = {&Serial, &Serial1};
 ESP3DSerialService::ESP3DSerialService(uint8_t id) {
   _buffer_size = 0;
   _started = false;
-#if defined(AUTHENTICATION_FEATURE)
   _needauthentication = true;
-#else
-  _needauthentication = false;
-#endif  // AUTHENTICATION_FEATURE
   _id = id;
 
   _rxPin = ESP_RX_PIN;
@@ -151,100 +142,6 @@ void ESP3DSerialService::push2buffer(uint8_t *sbuf, size_t len) {
     return;
   }
   esp3d_log("buffer get %d data ", len);
-#if COMMUNICATION_PROTOCOL == MKS_SERIAL
-  static bool isFrameStarted = false;
-  static bool isCommandFrame = false;
-  static uint8_t type;
-  // expected size
-  static int16_t framePos = -1;
-  // currently received
-  static uint datalen = 0;
-  for (size_t i = 0; i < len; i++) {
-    esp3d_log("Data : %c %x", sbuf[i], sbuf[i]);
-    framePos++;
-    _lastflush = millis();
-    // so frame head was detected
-    if (isFrameStarted) {
-      // checking it is a valid Frame header
-      if (framePos == 1) {
-        esp3d_log("type = %x", sbuf[i]);
-        if (MKSService::isFrame(char(sbuf[i]))) {
-          if (MKSService::isCommand(char(sbuf[i]))) {
-            isCommandFrame = true;
-            esp3d_log("type: Command");
-          } else {
-            esp3d_log("type: other");
-            type = sbuf[i];
-            isCommandFrame = false;
-          }
-        } else {
-          esp3d_log_e("wrong frame type");
-          isFrameStarted = false;
-          _buffer_size = 0;
-        }
-      } else if ((framePos == 2) || (framePos == 3)) {
-        // add size to int
-        if (framePos == 2) {
-          datalen = sbuf[i];
-        } else {
-          datalen += (sbuf[i] << 8);
-          esp3d_log("Data len: %d", datalen);
-          if (datalen > (ESP3D_SERIAL_BUFFER_SIZE - 5)) {
-            esp3d_log_e("Overflow in data len");
-            isFrameStarted = false;
-            _buffer_size = 0;
-          }
-        }
-      } else if (MKSService::isTail(char(sbuf[i]))) {
-        esp3d_log("got tail");
-        _buffer[_buffer_size] = '\0';
-        esp3d_log("size is %d", _buffer_size);
-        // let check integrity
-        if (_buffer_size == datalen) {
-          esp3d_log("Flushing buffer");
-          if (isCommandFrame) {
-            flushBuffer();
-          } else {
-            MKSService::handleFrame(type, (const uint8_t *)_buffer,
-                                    _buffer_size);
-          }
-        } else {
-          esp3d_log_e("Error in data len");
-        }
-        // clear frame infos
-        _buffer_size = 0;
-        isFrameStarted = false;
-
-      } else {
-        // it is data
-        if (_buffer_size < ESP3D_SERIAL_BUFFER_SIZE - 5) {
-          _buffer[_buffer_size] = sbuf[i];
-          _buffer_size++;
-        } else {
-          esp3d_log_e("Overflow in data len");
-          isFrameStarted = false;
-          _buffer_size = 0;
-        }
-      }
-    } else {
-      // frame is not started let see if it is a head
-      if (MKSService::isHead(char(sbuf[i]))) {
-        esp3d_log("got head");
-        // yes it is
-        isFrameStarted = true;
-        framePos = 0;
-        _buffer_size = 0;
-      } else {
-        // no so let reset all and just ignore it
-        // TODO should we handle these data ?
-        esp3d_log_e("Unidentified data : %c %x", sbuf[i], sbuf[i]);
-        isCommandFrame = false;
-        framePos = -1;
-        datalen = 0;
-      }
-    }
-  }
-#else
   // bytes from the controller (output client) are never split into realtime
   // commands; otherwise this is a text client: realtime command at the start
   // of a line only
@@ -265,7 +162,6 @@ void ESP3DSerialService::push2buffer(uint8_t *sbuf, size_t len) {
       }
     }
   }
-#endif
 }
 
 // Reset Serial Setting (baud rate)
@@ -276,11 +172,6 @@ bool ESP3DSerialService::reset() {
 }
 
 void ESP3DSerialService::swap() {
-#ifdef ARDUINO_ARCH_ESP8266
   Serials[_serialIndex]->swap();
-#endif  // ARDUINO_ARCH_ESP8266
 }
 
-#endif  // COMMUNICATION_PROTOCOL == MKS_SERIAL || COMMUNICATION_PROTOCOL ==
-        // RAW_SERIAL
-#endif  // ARDUINO_ARCH_ESP8266

@@ -18,7 +18,6 @@
  Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 */
 #include "../../include/esp3d_config.h"
-#if defined(TELNET_FEATURE)
 #include "../../modules/authentication/authentication_service.h"
 #include "../../modules/telnet/telnet_server.h"
 #include "../esp3d_commands.h"
@@ -42,13 +41,11 @@ void ESP3DCommands::ESP130(int cmd_params_pos, ESP3DMessage* msg) {
   bool stateOFF = hasTag(msg, cmd_params_pos, "OFF");
   bool has_param = false;
   String tmpstr;
-#if defined(AUTHENTICATION_FEATURE)
   if (msg->authentication_level == ESP3DAuthenticationLevel::guest) {
     msg->authentication_level = ESP3DAuthenticationLevel::not_authenticated;
     dispatchAuthenticationError(msg, COMMAND_ID, json);
     return;
   }
-#endif  // AUTHENTICATION_FEATURE
   tmpstr = get_clean_param(msg, cmd_params_pos);
   ESP3DState setting_mode = (ESP3DState)ESP3DSettings::readByte(ESP_TELNET_ON);
   if (tmpstr.length() == 0) {
@@ -58,12 +55,10 @@ void ESP3DCommands::ESP130(int cmd_params_pos, ESP3DMessage* msg) {
       ok_msg = "ON";
     }
   } else {
-#if defined(AUTHENTICATION_FEATURE)
     if (msg->authentication_level != ESP3DAuthenticationLevel::admin) {
       dispatchAuthenticationError(msg, COMMAND_ID, json);
       return;
     }
-#endif  // AUTHENTICATION_FEATURE
     if (stateON || stateOFF) {
       if (!ESP3DSettings::writeByte(ESP_TELNET_ON, stateOFF ? 0 : 1)) {
         hasError = true;
@@ -86,4 +81,3 @@ void ESP3DCommands::ESP130(int cmd_params_pos, ESP3DMessage* msg) {
   }
 }
 
-#endif  // TELNET_FEATURE

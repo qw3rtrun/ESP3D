@@ -38,10 +38,8 @@ extern void esp3d_network_log_end();
 #if !defined(ESP3D_LOG_LEVEL)
 #define ESP3D_LOG_LEVEL LOG_LEVEL_NONE
 #endif  // ESP3D_LOG_LEVEL
-#if defined(ARDUINO_ARCH_ESP8266)
 // no need with latest esp8266 core
 #define pathToFileName(p) p
-#endif  // ARDUINO_ARCH_ESP8266
 
 #if ESP3D_LOG_LEVEL >= LOG_LEVEL_VERBOSE
 #define esp3d_log(format, ...)                                                 \

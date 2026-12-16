@@ -43,9 +43,7 @@ class mDNS_Service {
   uint16_t _currentQueryCount;
   uint16_t _currentQueryTxtCount;
   String _hostname;
-#if defined(ARDUINO_ARCH_ESP8266)
   const void* _hMDNSServiceQuery;
-#endif  // ARDUINO_ARCH_ESP8266
 };
 extern mDNS_Service esp3d_mDNS;
 #endif  //_MDNS_H

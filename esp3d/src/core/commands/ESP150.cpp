@@ -37,13 +37,11 @@ void ESP3DCommands::ESP150(int cmd_params_pos, ESP3DMessage* msg) {
   String tmpstr;
   bool json = hasTag(msg, cmd_params_pos, "json");
   bool hasParam = false;
-#if defined(AUTHENTICATION_FEATURE)
   if (msg->authentication_level == ESP3DAuthenticationLevel::guest) {
     msg->authentication_level = ESP3DAuthenticationLevel::not_authenticated;
     dispatchAuthenticationError(msg, COMMAND_ID, json);
     return;
   }
-#endif  // AUTHENTICATION_FEATURE
   tmpstr = get_clean_param(msg, cmd_params_pos);
   if (tmpstr.length() == 0) {
     if (json) {
@@ -62,12 +60,10 @@ void ESP3DCommands::ESP150(int cmd_params_pos, ESP3DMessage* msg) {
       ok_msg += "\"}";
     }
   } else {
-#if defined(AUTHENTICATION_FEATURE)
     if (msg->authentication_level != ESP3DAuthenticationLevel::admin) {
       dispatchAuthenticationError(msg, COMMAND_ID, json);
       return;
     }
-#endif  // AUTHENTICATION_FEATURE
     tmpstr = get_param(msg, cmd_params_pos, "delay=");
     if (tmpstr.length() != 0) {
       hasParam = true;

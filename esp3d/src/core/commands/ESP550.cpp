@@ -18,7 +18,6 @@
  Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 */
 #include "../../include/esp3d_config.h"
-#if defined(AUTHENTICATION_FEATURE)
 #include "../../modules/authentication/authentication_service.h"
 #include "../esp3d_commands.h"
 #include "../esp3d_settings.h"
@@ -37,13 +36,11 @@ void ESP3DCommands::ESP550(int cmd_params_pos, ESP3DMessage* msg) {
   String ok_msg = "ok";
   bool json = hasTag(msg, cmd_params_pos, "json");
   String tmpstr;
-#if defined(AUTHENTICATION_FEATURE)
   if (msg->authentication_level != ESP3DAuthenticationLevel::admin) {
     msg->authentication_level = ESP3DAuthenticationLevel::not_authenticated;
     dispatchAuthenticationError(msg, COMMAND_ID, json);
     return;
   }
-#endif  // AUTHENTICATION_FEATURE
   tmpstr = get_clean_param(msg, cmd_params_pos);
   if (tmpstr.length() == 0) {
     const ESP3DSettingDescription* settingPtr =
@@ -76,4 +73,3 @@ void ESP3DCommands::ESP550(int cmd_params_pos, ESP3DMessage* msg) {
   }
 }
 
-#endif  // AUTHENTICATION_FEATURE

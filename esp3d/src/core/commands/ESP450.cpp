@@ -18,7 +18,6 @@
  Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 */
 #include "../../include/esp3d_config.h"
-#if defined(MDNS_FEATURE)
 #include "../../modules/authentication/authentication_service.h"
 #include "../../modules/mDNS/mDNS.h"
 #include "../esp3d_commands.h"
@@ -36,12 +35,10 @@ void ESP3DCommands::ESP450(int cmd_params_pos, ESP3DMessage* msg) {
   bool json = hasTag(msg, cmd_params_pos, "json");
   String tmpstr;
 
-#if defined(AUTHENTICATION_FEATURE)
   if (msg->authentication_level == ESP3DAuthenticationLevel::guest) {
     dispatchAuthenticationError(msg, COMMAND_ID, json);
     return;
   }
-#endif  // AUTHENTICATION_FEATURE
 
   if (!(WiFi.getMode() == WIFI_STA || WiFi.getMode() == WIFI_AP)) {
     tmpstr = "Network not enabled";
@@ -139,4 +136,3 @@ void ESP3DCommands::ESP450(int cmd_params_pos, ESP3DMessage* msg) {
   }
 }
 
-#endif  // MDNS_FEATURE

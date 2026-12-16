@@ -18,7 +18,6 @@
  Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 */
 #include "../../include/esp3d_config.h"
-#if defined(WIFI_FEATURE) || defined(ETH_FEATURE) || defined(BT_FEATURE)
 #include "../../modules/authentication/authentication_service.h"
 #include "../esp3d_commands.h"
 #include "../esp3d_settings.h"
@@ -38,13 +37,11 @@ void ESP3DCommands::ESP114(int cmd_params_pos, ESP3DMessage* msg) {
   bool json = hasTag(msg, cmd_params_pos, "json");
   String tmpstr;
   uint8_t byteValue = (uint8_t)-1;
-#if defined(AUTHENTICATION_FEATURE)
   if (msg->authentication_level == ESP3DAuthenticationLevel::guest) {
     msg->authentication_level = ESP3DAuthenticationLevel::not_authenticated;
     dispatchAuthenticationError(msg, COMMAND_ID, json);
     return;
   }
-#endif  // AUTHENTICATION_FEATURE
   tmpstr = get_clean_param(msg, cmd_params_pos);
   if (tmpstr.length() == 0) {
     byteValue = ESP3DSettings::readByte(ESP_BOOT_RADIO_STATE);
@@ -56,12 +53,10 @@ void ESP3DCommands::ESP114(int cmd_params_pos, ESP3DMessage* msg) {
       ok_msg = "Unknown";
     }
   } else {
-#if defined(AUTHENTICATION_FEATURE)
     if (msg->authentication_level != ESP3DAuthenticationLevel::admin) {
       dispatchAuthenticationError(msg, COMMAND_ID, json);
       return;
     }
-#endif  // AUTHENTICATION_FEATURE
     if (tmpstr == "OFF") {
       byteValue = (uint8_t)ESP3DState::off;
     } else if (tmpstr == "ON") {
@@ -91,4 +86,3 @@ void ESP3DCommands::ESP114(int cmd_params_pos, ESP3DMessage* msg) {
   }
 }
 
-#endif  // defined(WIFI_FEATURE) || defined(ETH_FEATURE) || defined(BT_FEATURE)

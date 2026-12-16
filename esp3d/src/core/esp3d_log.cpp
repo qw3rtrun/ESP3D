@@ -21,9 +21,6 @@
 #include "../include/esp3d_config.h"
 
 #if defined(ESP_LOG_FEATURE)
-#if defined(ARDUINO_ARCH_ESP32)
-#include <esp_log.h>
-#endif  // ARDUINO_ARCH_ESP32
 
 // telnet
 #if ESP_LOG_FEATURE == LOG_OUTPUT_TELNET
@@ -44,24 +41,16 @@ WebSocket_Server websocket_log("log");
 #define LOG_ESP3D_BAUDRATE 115200
 #endif  //~LOG_ESP3D_BAUDRATE
 
-#if defined(ARDUINO_ARCH_ESP8266)
 // no need with latest esp8266 core
 #define pathToFileName(p) p
-#endif  // ARDUINO_ARCH_ESP8266
 
 // Serial
 #if (ESP_LOG_FEATURE == LOG_OUTPUT_SERIAL0) || \
     (ESP_LOG_FEATURE == LOG_OUTPUT_SERIAL1) || \
     (ESP_LOG_FEATURE == LOG_OUTPUT_SERIAL2)
 
-#ifndef ESP3DLIB_ENV
 #if ESP_LOG_FEATURE == LOG_OUTPUT_SERIAL0
-#if defined(ARDUINO_ARCH_ESP32) && ARDUINO_USB_CDC_ON_BOOT
-// Serial is the native USB CDC, UART0 is Serial0
-#define LOG_OUTPUT_SERIAL Serial0
-#else
 #define LOG_OUTPUT_SERIAL Serial
-#endif  // ARDUINO_ARCH_ESP32 && ARDUINO_USB_CDC_ON_BOOT
 #endif  // LOG_OUTPUT_SERIAL0
 #if ESP_LOG_FEATURE == LOG_OUTPUT_SERIAL1
 #define LOG_OUTPUT_SERIAL Serial1
@@ -69,9 +58,6 @@ WebSocket_Server websocket_log("log");
 #if ESP_LOG_FEATURE == LOG_OUTPUT_SERIAL2
 #define LOG_OUTPUT_SERIAL Serial2
 #endif  // LOG_OUTPUT_SERIAL2
-#else
-#define LOG_OUTPUT_SERIAL MYSERIAL1
-#endif  // ESP3DLIB_ENV
 #endif  // ESP_LOG_FEATURE == LOG_OUTPUT_SERIAL0 || ESP_LOG_FEATURE ==
         // LOG_OUTPUT_SERIAL1 || ESP_LOG_FEATURE == LOG_OUTPUT_SERIAL2
 
@@ -171,46 +157,18 @@ void esp3d_network_log_end() {
 #endif  // ESP_LOG_FEATURE
 
 void esp3d_log_init() {
-#if defined(ARDUINO_ARCH_ESP32)
-#if !defined(SHOW_ESP_LOG)
-  esp_log_level_set("wifi", ESP_LOG_NONE);
-  esp_log_level_set("sdmmc", ESP_LOG_NONE);
-  esp_log_level_set("vfs_fat_sdmmc", ESP_LOG_NONE);
-  esp_log_level_set("sdmmc_periph", ESP_LOG_NONE);
-  esp_log_level_set("sdmmc_req",    ESP_LOG_NONE);
-  esp_log_level_set("sdmmc_common", ESP_LOG_NONE);
-  esp_log_level_set("fatfs", ESP_LOG_NONE);
-  esp_log_level_set("sdspi", ESP_LOG_NONE);
-  esp_log_level_set("sd_diskio", ESP_LOG_NONE);
-  esp_log_level_set("vfs_fat",        ESP_LOG_NONE);
-  esp_log_level_set("esp_littlefs",   ESP_LOG_NONE);
-  esp_log_level_set("task_wdt",       ESP_LOG_NONE);
-  esp_log_level_set("camera",         ESP_LOG_NONE);
-  esp_log_level_set("sccb",           ESP_LOG_NONE);
-  esp_log_level_set("ov2640",         ESP_LOG_NONE);
-  esp_log_level_set("esp_eth",        ESP_LOG_NONE);
-  esp_log_level_set("emac",           ESP_LOG_NONE);
-  esp_log_level_set("phy",            ESP_LOG_NONE);
-#endif // !defined(SHOW_ESP_LOG)
-#endif // ARDUINO_ARCH_ESP32
 
 #if defined(ESP_LOG_FEATURE)
 
 #if (ESP_LOG_FEATURE == LOG_OUTPUT_SERIAL0) || \
     (ESP_LOG_FEATURE == LOG_OUTPUT_SERIAL1) || \
     (ESP_LOG_FEATURE == LOG_OUTPUT_SERIAL2)
-#ifdef ARDUINO_ARCH_ESP8266
   LOG_OUTPUT_SERIAL.begin(LOG_ESP3D_BAUDRATE, SERIAL_8N1, SERIAL_FULL,
                           (ESP_LOG_TX_PIN == -1) ? 1 : ESP_LOG_TX_PIN);
 #if ESP_LOG_RX_PIN != -1
   LOG_OUTPUT_SERIAL
       .pins((ESP_LOG_TX_PIN == -1) ? 1 : ESP_LOG_TX_PIN, ESP_LOG_RX_PIN);
 #endif  // ESP_LOG_RX_PIN != -1
-#endif  // ARDUINO_ARCH_ESP8266
-#if defined(ARDUINO_ARCH_ESP32)
-          LOG_OUTPUT_SERIAL.begin(LOG_ESP3D_BAUDRATE, SERIAL_8N1,
-                                  ESP_LOG_RX_PIN, ESP_LOG_TX_PIN);
-#endif  // ARDUINO_ARCH_ESP32
 
 #endif  // (ESP_LOG_FEATURE == LOG_OUTPUT_SERIAL0) || (ESP_LOG_FEATURE ==
         // LOG_OUTPUT_SERIAL1)||(ESP_LOG_FEATURE == LOG_OUTPUT_SERIAL2)

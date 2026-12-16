@@ -48,14 +48,8 @@ struct ESP3DSettingDescription {
   uint16_t size;
   const char *default_val;
 };
-#ifdef SD_DEVICE
-extern const uint8_t SupportedSPIDivider[];
-extern const uint8_t SupportedSPIDividerSize;
-#endif  // SD_DEVICE
-#if defined(WIFI_FEATURE)
 extern const uint8_t SupportedApChannels[];
 extern const uint8_t SupportedApChannelsSize;
-#endif  // WIFI_FEATURE
 
 class ESP3DSettings {
  public:

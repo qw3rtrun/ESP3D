@@ -18,7 +18,6 @@
  Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 */
 #include "../../include/esp3d_config.h"
-#if defined(HTTP_FEATURE)
 #include "../../modules/authentication/authentication_service.h"
 #include "../esp3d_commands.h"
 #include "../esp3d_settings.h"
@@ -37,13 +36,11 @@ void ESP3DCommands::ESP120(int cmd_params_pos, ESP3DMessage* msg) {
   String ok_msg = "ok";
   bool json = hasTag(msg, cmd_params_pos, "json");
   String tmpstr;
-#if defined(AUTHENTICATION_FEATURE)
   if (msg->authentication_level == ESP3DAuthenticationLevel::guest) {
     msg->authentication_level = ESP3DAuthenticationLevel::not_authenticated;
     dispatchAuthenticationError(msg, COMMAND_ID, json);
     return;
   }
-#endif  // AUTHENTICATION_FEATURE
   tmpstr = get_clean_param(msg, cmd_params_pos);
   ESP3DState setting_http_mode =
       (ESP3DState)ESP3DSettings::readByte(ESP_HTTP_ON);
@@ -54,12 +51,10 @@ void ESP3DCommands::ESP120(int cmd_params_pos, ESP3DMessage* msg) {
       ok_msg = "ON";
     }
   } else {
-#if defined(AUTHENTICATION_FEATURE)
     if (msg->authentication_level != ESP3DAuthenticationLevel::admin) {
       dispatchAuthenticationError(msg, COMMAND_ID, json);
       return;
     }
-#endif  // AUTHENTICATION_FEATURE
     if (tmpstr == "OFF" || tmpstr == "ON") {
       if (!ESP3DSettings::writeByte(ESP_HTTP_ON, tmpstr == "OFF" ? 0 : 1)) {
         hasError = true;
@@ -76,4 +71,3 @@ void ESP3DCommands::ESP120(int cmd_params_pos, ESP3DMessage* msg) {
   }
 }
 
-#endif  // HTTP_FEATURE

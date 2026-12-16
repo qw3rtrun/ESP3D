@@ -23,28 +23,14 @@
 #include "../../core/esp3d_message.h"
 #include "../../core/esp3d_settings.h"
 
-#if defined(AUTHENTICATION_FEATURE)
-#if defined(HTTP_FEATURE)
-#if defined(ARDUINO_ARCH_ESP32)
-#include <WebServer.h>
-#include <esp_random.h>
-#endif  // ARDUINO_ARCH_ESP32
-#if defined(ARDUINO_ARCH_ESP8266)
 #include <ESP8266WebServer.h>
-#endif  // ARDUINO_ARCH_ESP8266
 Authwebserver *AuthenticationService::_webserver = nullptr;
-#endif  // HTTP_FEATURE
-#endif  // AUTHENTICATION_FEATURE
 
-#if defined(AUTHENTICATION_FEATURE)
 String AuthenticationService::_adminpwd = "";
 String AuthenticationService::_userpwd = "";
-#if defined(HTTP_FEATURE)
 uint32_t AuthenticationService::_sessionTimeout = 360000;
 auth_ip *AuthenticationService::_head = nullptr;
 uint8_t AuthenticationService::_current_nb_ip = 0;
-#endif  // HTTP_FEATURE
-#endif  // AUTHENTICATION_FEATURE
 
 #define MAX_AUTH_IP 10
 // #define ALLOW_MULTIPLE_SESSIONS
@@ -52,7 +38,6 @@ uint8_t AuthenticationService::_current_nb_ip = 0;
 // check authentication
 ESP3DAuthenticationLevel AuthenticationService::getAuthenticatedLevel(
     const char *pwd, ESP3DMessage *esp3dmsg) {
-#ifdef AUTHENTICATION_FEATURE
   ESP3DAuthenticationLevel auth_type = ESP3DAuthenticationLevel::guest;
   if (pwd != nullptr) {
     if (isadmin(pwd)) {
@@ -68,7 +53,6 @@ ESP3DAuthenticationLevel AuthenticationService::getAuthenticatedLevel(
         return auth_type;
       }
     }
-#if defined(HTTP_FEATURE)
     if (_webserver) {
       if (_webserver->hasHeader("Authorization")) {
         // esp3d_log("Check authorization %",(_webserver->uri()).c_str());
@@ -95,18 +79,10 @@ ESP3DAuthenticationLevel AuthenticationService::getAuthenticatedLevel(
         }
       }
     }
-#endif  // HTTP_FEATURE
   }
   return auth_type;
-#else
-  (void)pwd;
-  (void)esp3dmsg;
-  return ESP3DAuthenticationLevel::admin;
-#endif  // AUTHENTICATION_FEATURE
 }
-#ifdef AUTHENTICATION_FEATURE
 
-#if defined(HTTP_FEATURE)
 uint32_t AuthenticationService::setSessionTimeout(uint32_t timeout) {
   if (timeout >= 0) {
     _sessionTimeout = timeout;
@@ -114,7 +90,6 @@ uint32_t AuthenticationService::setSessionTimeout(uint32_t timeout) {
   return _sessionTimeout;
 }
 uint32_t AuthenticationService::getSessionTimeout() { return _sessionTimeout; }
-#endif  // HTTP_FEATURE
 
 bool AuthenticationService::begin() {
   end();
@@ -122,7 +97,6 @@ bool AuthenticationService::begin() {
   return true; 
 }
 
-#if defined(HTTP_FEATURE)
 bool AuthenticationService::attachWebServer(Authwebserver *webserver) {
   _webserver = webserver;
   // value is in ms but storage is in min
@@ -134,7 +108,6 @@ void AuthenticationService::detachWebServer() {
   _webserver = nullptr;
   ClearAllSessions();
 }
-#endif  // HTTP_FEATURE
 
 void AuthenticationService::end() {
   // webserver attach/detach and HTTP session lifecycle are now owned by
@@ -173,7 +146,6 @@ bool AuthenticationService::isuser(const char *pwd) {
   }
 }
 
-#if defined(HTTP_FEATURE)
 // add the information in the linked list if possible
 bool AuthenticationService::AddAuthIP(auth_ip *item) {
   if (_current_nb_ip > MAX_AUTH_IP) {
@@ -198,12 +170,7 @@ char *AuthenticationService::create_session_ID() {
     return sessionID;
   }
   for (int i = 0; i < 2; i++) {
-#if defined(ARDUINO_ARCH_ESP32)
-    uint32_t value = esp_random();
-#endif  // ARDUINO_ARCH_ESP32
-#if defined(ARDUINO_ARCH_ESP8266)
     uint32_t value = ESP.random();
-#endif  // ARDUINO_ARCH_ESP8266
     sprintf(sessionID + (8 * i), "%08X", (unsigned int)value);
   }
   return sessionID;
@@ -389,6 +356,4 @@ ESP3DAuthenticationLevel AuthenticationService::ResetAuthIP(
   }
   return ESP3DAuthenticationLevel::guest;
 }
-#endif  // HTTP_FEATURE
 
-#endif  // AUTHENTICATION_FEATURE

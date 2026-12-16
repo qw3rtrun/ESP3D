@@ -73,8 +73,6 @@ class Telnet_Server {
 };
 
 extern Telnet_Server telnet_server;
-#if defined(RAW_TELNET_FEATURE)
 extern Telnet_Server raw_telnet_server;
-#endif  // RAW_TELNET_FEATURE
 
 #endif

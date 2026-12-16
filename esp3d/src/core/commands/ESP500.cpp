@@ -18,13 +18,10 @@
  Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 */
 #include "../../include/esp3d_config.h"
-#if defined(AUTHENTICATION_FEATURE)
 #include "../../modules/authentication/authentication_service.h"
 #include "../esp3d_commands.h"
 #include "../esp3d_settings.h"
-#if defined(HTTP_FEATURE)
 #include "../../modules/websocket/websocket_server.h"
-#endif  // HTTP_FEATURE
 
 #define COMMAND_ID 500
 // Get connection status / login with pwd / logout
@@ -45,13 +42,11 @@ void ESP3DCommands::ESP500(int cmd_params_pos, ESP3DMessage* msg) {
   if (tmpstr.equalsIgnoreCase("LOGOUT")) {
     // client is back to guest
     setClientAuthentication(target, ESP3DAuthenticationLevel::guest);
-#if defined(HTTP_FEATURE)
     if (target == ESP3DClientType::http) {
       AuthenticationService::ClearCurrentHttpSession();
       // the terminal websocket belongs to the closed session
       websocket_terminal_server.closeClients();
     }
-#endif  // HTTP_FEATURE
     // effective level: unsecured serial links stay admin
     msg->authentication_level = (target == ESP3DClientType::http)
                                     ? ESP3DAuthenticationLevel::guest
@@ -84,4 +79,3 @@ void ESP3DCommands::ESP500(int cmd_params_pos, ESP3DMessage* msg) {
   }
 }
 
-#endif  // AUTHENTICATION_FEATURE

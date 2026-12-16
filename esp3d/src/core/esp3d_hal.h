@@ -21,16 +21,7 @@
 #ifndef _ESP3D_HAL_H
 #define _ESP3D_HAL_H
 // be sure correct IDE and settings are used for ESP8266 or ESP32
-#if !(defined(ARDUINO_ARCH_ESP8266) || defined(ARDUINO_ARCH_ESP32))
-#error Oops!  Make sure you have 'ESP8266 or ESP32' compatible board selected from the 'Tools -> Boards' menu.
-#endif  // ARDUINO_ARCH_ESP8266) || defined(ARDUINO_ARCH_ESP32
-#if defined(ARDUINO_ARCH_ESP8266)
 #include <ESP8266WiFi.h>
-#endif  // ARDUINO_ARCH_ESP8266
-#if defined(ARDUINO_ARCH_ESP32)
-#include <WiFi.h>
-#include <esp_task_wdt.h>
-#endif  // ARDUINO_ARCH_ESP32
 #include <Arduino.h>
 
 class ESP3DHal {
@@ -49,10 +40,8 @@ class ESP3DHal {
   static void analogWriteFreq(uint32_t freq);
   static void analogRange(uint32_t range);
   static const char * arduinoVersion();
+  static size_t maxUpdateSize();
   static void checkTWDT();
-#if defined(ARDUINO_ARCH_ESP32)
-  static TaskHandle_t xHandle;
-#endif  // ARDUINO_ARCH_ESP32
  private:
   static void wdtFeed();
   static uint32_t _analogRange;

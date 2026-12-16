@@ -28,8 +28,6 @@ const char DEFAULT_USER_LOGIN[] = "user";
 #include "../../include/esp3d_config.h"
 #include "authentication_level_types.h"
 
-#if defined(AUTHENTICATION_FEATURE)
-#if defined(HTTP_FEATURE)
 #include <IPAddress.h>
 struct auth_ip {
   IPAddress ip;
@@ -39,30 +37,18 @@ struct auth_ip {
   uint32_t last_time;
   auth_ip *_next;
 };
-#if defined(ARDUINO_ARCH_ESP32)
-class WebServer;
-typedef WebServer Authwebserver;
-#endif  // ARDUINO_ARCH_ESP32
-#if defined(ARDUINO_ARCH_ESP8266)
 #include <ESP8266WebServer.h>
 typedef ESP8266WebServer Authwebserver;
-#endif  // ARDUINO_ARCH_ESP8266
-#else
-typedef void Authwebserver;
-#endif  // HTTP_FEATURE
-#endif  // AUTHENTICATION_FEATURE
 class AuthenticationService {
  public:
   static ESP3DAuthenticationLevel getAuthenticatedLevel(
       const char *pwd = nullptr, ESP3DMessage *esp3dmsg = nullptr);
-#ifdef AUTHENTICATION_FEATURE
   static bool begin();
   static void end();
   static void handle();
   static bool isadmin(const char *pwd);
   static void update();
   static bool isuser(const char *pwd);
-#if defined(HTTP_FEATURE)
   static bool attachWebServer(Authwebserver *webserver);
   static void detachWebServer();
   static uint32_t setSessionTimeout(uint32_t timeout);
@@ -75,11 +61,9 @@ class AuthenticationService {
   static bool CreateSession(ESP3DAuthenticationLevel auth_level,
                             ESP3DClientType client_type,
                             const char *session_ID);
-#endif  // HTTP_FEATURE
  private:
   static String _adminpwd;
   static String _userpwd;
-#if defined(HTTP_FEATURE)
   static bool AddAuthIP(auth_ip *item);
   static bool ClearAuthIP(IPAddress ip, const char *sessionID);
   static auth_ip *GetAuth(IPAddress ip, const char *sessionID);
@@ -89,8 +73,6 @@ class AuthenticationService {
   static uint32_t _sessionTimeout;
   static auth_ip *_head;
   static uint8_t _current_nb_ip;
-#endif  // HTTP_FEATURE
-#endif  // AUTHENTICATION_FEATURE
 };
 
 #endif  //_ESP3DSECURITY_H

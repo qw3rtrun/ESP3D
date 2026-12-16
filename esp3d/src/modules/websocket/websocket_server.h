@@ -22,12 +22,6 @@
 #define _WEBSOCKET_SERVER_H_
 
 #include "../../core/esp3d_message.h"
-#if defined(FILESYSTEM_FEATURE)
-#include "../filesystem/esp_filesystem.h"
-#endif
-#if defined(SD_DEVICE)
-#include "../filesystem/esp_sd.h"
-#endif
 #define TXBUFFERSIZE 1200
 #define RXBUFFERSIZE 256
 #define FLUSHTIMEOUT 500
@@ -98,50 +92,9 @@ class WebSocket_Server {
   void flushRXData(const uint8_t* data, size_t size, ESP3DMessageType type);
   uint8_t *_RXbuffer;
   uint16_t _RXbufferSize;
-#if defined(WS_DATA_FEATURE) && (defined(FILESYSTEM_FEATURE) || defined(SD_DEVICE))
-  uint8_t _transferState;
-  uint8_t _transferTargetFS;
-#if defined(FILESYSTEM_FEATURE)
-  ESP_File _transferFileFS;
-#endif
-#if defined(SD_DEVICE)
-  ESP_SDFile _transferFileSD;
-#endif
-  // upload: size declared in SU; download: file size
-  uint32_t _transferExpectedSize;
-  // upload: bytes written; download: bytes sent
-  uint32_t _transferProcessedSize;
-  // upload: id of the last packet written (0xFFFFFFFF before the first one)
-  // download: id of the packet waiting for its PD
-  uint32_t _transferLastPacketId;
-  uint32_t _transferLastActivity;
-  bool _transferDownloadEnded;  // ED sent, waiting for DE
-  uint8_t *_transferBuffer;     // DP frame (download only)
-  String _transferTarget;       // target as given by the client: /sd/dir/file
-  String _transferFSPath;       // same without the file system prefix
-  void finishTransfer(bool removeFile);
-  void handleV1Guest(uint8_t num, const char *op, const uint8_t *pdata,
-                     uint16_t plen);
-  void sendV1Frame(uint8_t num, char op0, char op1, const uint8_t *data,
-                   size_t len);
-  void sendV1Status(uint8_t num, char op0, char op1, uint8_t status);
-  void sendV1PacketStatus(uint8_t num, char op0, char op1, uint8_t status,
-                          uint32_t id);
-  void sendV1TransferStatus(uint8_t num);
-  bool parseV1Target(const uint8_t *pdata, uint16_t plen, bool withSize,
-                     uint32_t &size, uint8_t &fs);
-  bool openV1File(uint8_t fs, uint8_t mode);
-  void startV1Upload(uint8_t num, const uint8_t *pdata, uint16_t plen);
-  void handleV1UploadPacket(uint8_t num, const uint8_t *pdata, uint16_t plen);
-  void endV1Upload(uint8_t num);
-  void startV1Download(uint8_t num, const uint8_t *pdata, uint16_t plen);
-  void sendV1DownloadPacket(uint8_t num, uint32_t id);
-#endif
 };
 
 extern WebSocket_Server websocket_terminal_server;
 
-#if defined(WS_DATA_FEATURE)
 extern WebSocket_Server websocket_data_server;
-#endif  // WS_DATA_FEATURE
 #endif  //_WEBSOCKET_SERVER_H_

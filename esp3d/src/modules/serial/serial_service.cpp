@@ -18,8 +18,6 @@
   Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 */
 #include "../../include/esp3d_config.h"
-#if COMMUNICATION_PROTOCOL == RAW_SERIAL || \
-    defined(ESP_SERIAL_BRIDGE_OUTPUT) || COMMUNICATION_PROTOCOL == MKS_SERIAL
 #include "../../core/esp3d_commands.h"
 #include "../../core/esp3d_settings.h"
 #include "../../core/esp3d_string.h"
@@ -31,9 +29,6 @@ extern HardwareSerial *Serials[];
 // Serial Parameters
 
 ESP3DSerialService esp3d_serial_service = ESP3DSerialService(MAIN_SERIAL);
-#if defined(ESP_SERIAL_BRIDGE_OUTPUT)
-ESP3DSerialService serial_bridge_service = ESP3DSerialService(BRIDGE_SERIAL);
-#endif  // ESP_SERIAL_BRIDGE_OUTPUT
 
 const uint32_t SupportedBaudList[] = {9600,    19200,   38400,  57600,  74880,
                                       115200,  230400,  250000, 500000, 921600,
@@ -48,20 +43,12 @@ ESP3DSerialService::~ESP3DSerialService() { end(); }
 
 // extra parameters that do not need a begin
 void ESP3DSerialService::setParameters() {
-#if defined(AUTHENTICATION_FEATURE)
   _needauthentication =
       (ESP3DSettings::readByte(ESP_SECURE_SERIAL) == 0) ? false : true;
-#else
-  _needauthentication = false;
-#endif  // AUTHENTICATION_FEATURE
 }
 
 void ESP3DSerialService::initAuthentication() {
-#if defined(AUTHENTICATION_FEATURE)
   _auth = ESP3DAuthenticationLevel::guest;
-#else
-  _auth = ESP3DAuthenticationLevel::admin;
-#endif  // AUTHENTICATION_FEATURE
 }
 ESP3DAuthenticationLevel ESP3DSerialService::getAuthentication() {
   if (_needauthentication) {
@@ -172,5 +159,4 @@ bool ESP3DSerialService::dispatch(ESP3DMessage *message) {
   return done;
 }
 
-#endif  // COMMUNICATION_PROTOCOL == RAW_SERIAL ||
         // defined(ESP_SERIAL_BRIDGE_OUTPUT)

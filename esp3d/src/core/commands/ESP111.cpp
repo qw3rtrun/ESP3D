@@ -19,7 +19,6 @@
 */
 // #define ESP_LOG_FEATURE LOG_OUTPUT_SERIAL0
 #include "../../include/esp3d_config.h"
-#if defined(WIFI_FEATURE) || defined(ETH_FEATURE)
 #include "../../modules/authentication/authentication_service.h"
 #include "../../modules/network/netconfig.h"
 #include "../esp3d_commands.h"
@@ -41,13 +40,11 @@ void ESP3DCommands::ESP111(int cmd_params_pos, ESP3DMessage* msg) {
   bool respjson = json;
   bool showAll = hasTag(msg, cmd_params_pos, "ALL");
   String tmpstr;
-#if defined(AUTHENTICATION_FEATURE)
   if (msg->authentication_level == ESP3DAuthenticationLevel::guest) {
     msg->authentication_level = ESP3DAuthenticationLevel::not_authenticated;
     dispatchAuthenticationError(msg, COMMAND_ID, json);
     return;
   }
-#endif  // AUTHENTICATION_FEATURE
   tmpstr = get_param(msg, cmd_params_pos, "OUTPUT=");
   if (tmpstr == "PRINTER") {
     msg->target = ESP3DClientType::remote_screen;
@@ -105,4 +102,3 @@ void ESP3DCommands::ESP111(int cmd_params_pos, ESP3DMessage* msg) {
   }
 }
 
-#endif  // WIFI_FEATURE

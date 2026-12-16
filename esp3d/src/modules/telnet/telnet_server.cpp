@@ -20,8 +20,6 @@
 
 #include "../../include/esp3d_config.h"
 
-#if defined(TELNET_FEATURE) || \
-    (defined(ESP_LOG_FEATURE) && ESP_LOG_FEATURE == LOG_OUTPUT_TELNET)
 
 
 #include "../../core/esp3d_commands.h"
@@ -30,14 +28,9 @@
 #include "../../core/esp3d_string.h"
 #include "../../include/esp3d_version.h"
 #include "telnet_server.h"
-#if defined(ARDUINO_ARCH_ESP32)
-#include <lwip/sockets.h>
-#endif  // ARDUINO_ARCH_ESP32
 
 Telnet_Server telnet_server;
-#if defined(RAW_TELNET_FEATURE)
 Telnet_Server raw_telnet_server(true);
-#endif  // RAW_TELNET_FEATURE
 
 #define TIMEOUT_TELNET_FLUSH 1500
 // keepalive in seconds: dead client closed after idle + interval * count
@@ -45,13 +38,9 @@ Telnet_Server raw_telnet_server(true);
 #define TELNET_KEEPALIVE_INTERVAL 5
 #define TELNET_KEEPALIVE_COUNT 2
 
-#if defined(AUTHENTICATION_FEATURE)
 #define TELNET_WELCOME_MESSAGE         \
   ";Welcome to ESP3D V" FW_VERSION \
   ", please enter a command with credentials.\r\n"
-#else
-#define TELNET_WELCOME_MESSAGE ";Welcome to ESP3D V" FW_VERSION ".\r\n"
-#endif  // AUTHENTICATION_FEATURE
 
 void Telnet_Server::closeClient() {
   if (_telnetClients) {
@@ -72,13 +61,6 @@ bool Telnet_Server::isConnected() {
       }
       _telnetClients = _telnetserver->accept();
       enableKeepAlive();
-  #ifndef DISABLE_TELNET_WELCOME_MESSAGE
-      // new client, raw clients get nothing but printer output
-      if (!_israw) {
-        writeBytes((uint8_t *)TELNET_WELCOME_MESSAGE,
-                   strlen(TELNET_WELCOME_MESSAGE));
-      }
-  #endif  // DISABLE_TELNET_WELCOME_MESSAGE
       initAuthentication();
     }
   }
@@ -98,20 +80,8 @@ void Telnet_Server::enableKeepAlive() {
   if (!_telnetClients) {
     return;
   }
-#if defined(ARDUINO_ARCH_ESP32)
-  int enable = 1;
-  int idle = TELNET_KEEPALIVE_IDLE;
-  int interval = TELNET_KEEPALIVE_INTERVAL;
-  int count = TELNET_KEEPALIVE_COUNT;
-  _telnetClients.setSocketOption(SO_KEEPALIVE, (char *)&enable, sizeof(enable));
-  _telnetClients.setOption(TCP_KEEPIDLE, &idle);
-  _telnetClients.setOption(TCP_KEEPINTVL, &interval);
-  _telnetClients.setOption(TCP_KEEPCNT, &count);
-#endif  // ARDUINO_ARCH_ESP32
-#if defined(ARDUINO_ARCH_ESP8266)
   _telnetClients.keepAlive(TELNET_KEEPALIVE_IDLE, TELNET_KEEPALIVE_INTERVAL,
                            TELNET_KEEPALIVE_COUNT);
-#endif  // ARDUINO_ARCH_ESP8266
 }
 
 const char *Telnet_Server::clientIPAddress() {
@@ -188,11 +158,7 @@ void Telnet_Server::end() {
     free(_buffer);
     _buffer = nullptr;
   }
-#if defined(AUTHENTICATION_FEATURE)
   _auth = ESP3DAuthenticationLevel::guest;
-#else
-  _auth = ESP3DAuthenticationLevel::admin;
-#endif  // AUTHENTICATION_FEATURE
 }
 
 /**
@@ -251,11 +217,7 @@ bool Telnet_Server::dispatch(ESP3DMessage *message) {
 }
 
 void Telnet_Server::initAuthentication() {
-#if defined(AUTHENTICATION_FEATURE)
   _auth = ESP3DAuthenticationLevel::guest;
-#else
-  _auth = ESP3DAuthenticationLevel::admin;
-#endif  // AUTHENTICATION_FEATURE
 }
 ESP3DAuthenticationLevel Telnet_Server::getAuthentication() { return _auth; }
 
@@ -360,12 +322,7 @@ int Telnet_Server::availableForWrite() {
   if (!isConnected()) {
     return 0;
   }
-#ifdef ARDUINO_ARCH_ESP32
-  return 128;  // hard code for esp32
-#endif         // ARDUINO_ARCH_ESP32
-#ifdef ARDUINO_ARCH_ESP8266
   return _telnetClients.availableForWrite();
-#endif  // ARDUINO_ARCH_ESP8266
 }
 
 int Telnet_Server::available() {
@@ -386,4 +343,3 @@ size_t Telnet_Server::readBytes(uint8_t *sbuf, size_t len) {
 
 void Telnet_Server::flush() { _telnetClients.flush(); }
 
-#endif  // TELNET_FEATURE

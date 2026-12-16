@@ -18,14 +18,8 @@
  Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 */
 #include "../../../include/esp3d_config.h"
-#if defined(HTTP_FEATURE)
 #include "../http_server.h"
-#if defined(ARDUINO_ARCH_ESP32)
-#include <WebServer.h>
-#endif  // ARDUINO_ARCH_ESP32
-#if defined(ARDUINO_ARCH_ESP8266)
 #include <ESP8266WebServer.h>
-#endif  // ARDUINO_ARCH_ESP8266
 #include "../../../core/esp3d_commands.h"
 #include "../../../core/esp3d_message.h"
 #include "../../../core/esp3d_settings.h"
@@ -107,4 +101,3 @@ void HTTP_Server::handle_web_command() {
   }
   return;
 }
-#endif  // HTTP_FEATURE

@@ -18,7 +18,6 @@
  Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 */
 #include "../../include/esp3d_config.h"
-#if defined(AUTHENTICATION_FEATURE)
 #include "../../modules/authentication/authentication_service.h"
 #include "../esp3d_commands.h"
 #include "../esp3d_settings.h"
@@ -94,10 +93,8 @@ void ESP3DCommands::ESP510(int cmd_params_pos, ESP3DMessage* msg) {
     if (!hasError && hasHttp) {
       if (ESP3DSettings::writeByte(ESP_SESSION_TIMEOUT,
                                    (uint8_t)httpTimeout.toInt())) {
-#if defined(HTTP_FEATURE)
         AuthenticationService::setSessionTimeout(1000 * 60 *
                                                  httpTimeout.toInt());
-#endif  // HTTP_FEATURE
       } else {
         hasError = true;
         error_msg = "Set failed";
@@ -119,4 +116,3 @@ void ESP3DCommands::ESP510(int cmd_params_pos, ESP3DMessage* msg) {
   }
 }
 
-#endif  // AUTHENTICATION_FEATURE
