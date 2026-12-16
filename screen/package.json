@@ -20,7 +20,6 @@
   "author": "",
   "license": "ISC",
   "devDependencies": {
-    "@fontsource-variable/jetbrains-mono": "^5.3.1",
     "@gfx/zopfli": "^1.0.15",
     "@testing-library/preact": "^3.2.6",
     "@vitest/coverage-v8": "^5.1.2",
@@ -30,7 +29,6 @@
     "express-fileupload": "^1.6.0",
     "happy-dom": "^21.0.4",
     "html-minifier-terser": "^7.2.0",
-    "inter-ui": "^4.1.1",
     "nodemon": "^3.1.9",
     "typescript": "^5.7.2",
     "vite": "^8.4.2",

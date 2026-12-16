@@ -4,9 +4,9 @@ The page the bridge firmware serves at `/`: configure the ESP8266 (Wi-Fi,
 ports, UART, passwords), update its firmware, and talk to the UART from the
 browser. It knows nothing about what is behind the UART.
 
-One gzipped page (about 44 KB) built with [Vite](https://vite.dev), in
-TypeScript with [Preact](https://preactjs.com). Everything is inlined, fonts
-included: the board's network may have no internet.
+One gzipped page (about 20 KB) built with [Vite](https://vite.dev), in
+TypeScript with [Preact](https://preactjs.com). Everything is inlined, and the
+page uses the system's fonts: the board's network may have no internet.
 
 ## How it talks to the board
 
@@ -84,10 +84,3 @@ firmware's. A change to a command's answer goes in both.
 Pages are addressed by hash (`#/wifi?back=main`); `back=` sets where the
 header's back button goes.
 
-## Fonts
-
-Inter and JetBrains Mono are inlined from `src/fonts/`: small subsets made by
-`tools/subset_fonts.py` (only the characters the UI uses). After adding a new
-symbol, regenerate them (`pip install fonttools brotli`, then
-`python tools/subset_fonts.py`). Both are under the SIL Open Font License
-(`src/fonts/LICENSE-*.txt`).

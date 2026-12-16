@@ -57,7 +57,7 @@ pio device monitor -e esp01_1m   # 115200
 
 No layout has a filesystem: an update over HTTP writes the new image next to
 the running one, so the firmware must fit twice in the sketch space (about
-500 KB on 1 MB boards; it is about 450 KB). Later updates go through the web
+500 KB on 1 MB boards; it is about 430 KB). Later updates go through the web
 app's **Update** page with `firmware.bin` (or a gzipped `firmware.bin.gz`).
 
 UART defaults per board can be set with build flags, e.g.
