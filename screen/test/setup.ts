@@ -1,10 +1,7 @@
 /*
- * Runs before every test file.
- *
- * The printer model is a module singleton that ticks every second. Timers are
- * faked before it is imported (vi.hoisted runs ahead of the imports), so tests
- * move time explicitly with vi.advanceTimersByTime(), and every test starts
- * from a fresh printer.
+ * Runs before every test file. Timers are faked (tests move time with
+ * vi.advanceTimersByTime()), the browser's WebSocket is a FakeSocket, and every
+ * test starts from a fresh board and app.
  */
 import { cleanup } from "@testing-library/preact";
 import { afterEach, beforeEach, vi } from "vitest";
@@ -16,8 +13,8 @@ vi.hoisted(() => {
 });
 
 beforeEach(() => {
-    resetApp();
     FakeSocket.all = [];
-    vi.stubGlobal("WebSocket", FakeSocket); // the printer link's socket
+    vi.stubGlobal("WebSocket", FakeSocket);
+    resetApp();
 });
 afterEach(() => cleanup());

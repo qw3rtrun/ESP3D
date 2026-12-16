@@ -1,9 +1,8 @@
 /*
  * ESP3D commands ([ESPxxx]) through the firmware's `/command` endpoint
- * (http/handlers/handle-command.cpp), like the terminal of ../embedded.
- * The board runs [ESPxxx] commands itself and answers with their output (text,
- * or JSON with `json`); anything else goes to the printer and the answer is
- * "ESP3D says: command forwarded". Guests are refused (HTTP 401).
+ * (http/handlers/handle-command.cpp). The board answers with the command's
+ * output (text, or JSON with `json`). Anything else is refused (HTTP 400):
+ * the UART belongs to the bridge client. Guests are refused (HTTP 401).
  */
 import { AuthError } from "./espauth";
 
@@ -18,6 +17,7 @@ export class HttpEspCommands implements EspCommands {
     async send(cmd: string): Promise<string> {
         const res = await fetch(`${this.endpoint}?${new URLSearchParams({ cmd })}`);
         if (res.status === 401) throw new AuthError();
+        if (res.status === 400) throw new Error((await res.text()).trim() || "Refused");
         if (!res.ok) throw new Error(`The board answered ${res.status}`);
         return res.text();
     }
@@ -30,7 +30,7 @@ export function setEspCommands(c: EspCommands) {
     espCommands = c;
 }
 
-/** JSON answers pretty-printed (like the embedded page), others as they come. */
+/** JSON answers pretty-printed, others as they come. */
 export function formatAnswer(text: string): string {
     const t = text.trim();
     if (t.startsWith("{") || t.startsWith("[")) {
@@ -52,7 +52,7 @@ export interface TermLine {
     kind: TermKind;
 }
 
-/** Lines kept, like the 300 of the embedded page. */
+/** Lines kept. */
 export const TERM_LINES = 300;
 
 /** The terminal's log: kept while the app runs, so it survives leaving the screen. */

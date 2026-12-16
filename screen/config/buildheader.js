@@ -3,15 +3,10 @@ const fs = require("fs");
 const chalk = require("chalk");
 
 /*
- * Converts dist/index.html.gz into a C header (dist/screen.h), the same way
- * embedded/config/buildheader.js builds esp3d/src/modules/http/embedded.h.
- *
- * The header is also copied into the firmware sources, where
- * handlers/handle-screen.cpp serves it at /screen (SCREEN_UI_FEATURE).
+ * Converts dist/index.html.gz into a C header (dist/screen.h) and copies it
+ * into the firmware sources, where handlers/handle-root.cpp serves it at /.
  */
-const FIRMWARE_HEADER_PATH = path.normalize(
-    __dirname + "/../../esp3d/src/modules/http/screen.h"
-);
+const FIRMWARE_HEADER_PATH = path.normalize(__dirname + "/../../esp3d/src/modules/http/screen.h");
 
 let distPath = path.normalize(__dirname + "/../dist/");
 let srcPath = path.normalize(__dirname + "/../src/");
@@ -25,13 +20,10 @@ if (!fs.existsSync(distPath + "index.html.gz")) {
     process.exit(1);
 }
 
-const data = new Uint8Array(
-    fs.readFileSync(distPath + "index.html.gz", { flag: "r" })
-);
+const data = new Uint8Array(fs.readFileSync(distPath + "index.html.gz", { flag: "r" }));
 console.log("data size is ", data.length);
 let out = "#define screen_html_gz_size  " + data.length + "\n";
-out +=
-    "const unsigned char screen_html_gz[" + data.length + "] PROGMEM = {\n   ";
+out += "const unsigned char screen_html_gz[" + data.length + "] PROGMEM = {\n   ";
 let nb = 0;
 data.forEach((byte, index) => {
     out += " 0x" + byte.toString(16).padStart(2, "0");
@@ -56,9 +48,6 @@ console.log(chalk.green("[ok] " + distPath + "screen.h"));
 
 if (FIRMWARE_HEADER_PATH) {
     console.log(chalk.yellow("Overwriting header in sources"));
-    fs.writeFileSync(
-        FIRMWARE_HEADER_PATH,
-        fs.readFileSync(distPath + "screen.h")
-    );
+    fs.writeFileSync(FIRMWARE_HEADER_PATH, fs.readFileSync(distPath + "screen.h"));
     console.log(chalk.green("[ok] " + FIRMWARE_HEADER_PATH));
 }

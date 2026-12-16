@@ -1,13 +1,13 @@
 /*
- * Vite build for the screen UI.
+ * Vite build for the bridge web app.
  *
  * `npm run front` serves src/ with hot reload on :8088. Every other request
- * (/login, /files, /updatefw, the flash files, ...) goes to the ESP3D
- * simulator, config/server.js, on :8090, as if the page came from the board.
+ * (/login, /command, /updatefw) goes to the bridge simulator,
+ * config/server.js, on :8090, as if the page came from the board.
  * `npm run pack` produces ONE file, dist/index.html.gz: JS and CSS are inlined
  * into index.html (vite-plugin-singlefile), the HTML is minified and then
  * compressed with zopfli (standard gzip, smaller than zlib -9). The plain
- * index.html is removed, like the webpack build of ../embedded does.
+ * index.html is removed.
  */
 import { existsSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -42,9 +42,7 @@ function gzipPage(): Plugin {
                 minifyJS: false,
             });
             const gz: Uint8Array = await new Promise((resolve, reject) =>
-                zopfli.gzip(Buffer.from(html), { numiterations: 50 }, (err: Error | null, out: Uint8Array) =>
-                    err ? reject(err) : resolve(out)
-                )
+                zopfli.gzip(Buffer.from(html), { numiterations: 50 }, (err: Error | null, out: Uint8Array) => (err ? reject(err) : resolve(out)))
             );
             writeFileSync(`${file}.gz`, gz);
             rmSync(file);

@@ -3,7 +3,8 @@ import { fireEvent, screen } from "@testing-library/preact";
 import { describe, expect, it, vi } from "vitest";
 import { AuthError } from "../../src/core/espauth";
 import { espFirmware } from "../../src/core/espfw";
-import { button, byLabel, flush, h1, printer, renderApp } from "../helpers";
+import { board } from "../../src/core/board";
+import { button, byLabel, flush, h1, renderApp } from "../helpers";
 
 const picker = () => byLabel("Firmware file") as HTMLInputElement;
 const updateBtn = () => button(/^Update$/) as HTMLButtonElement;
@@ -14,7 +15,8 @@ function choose(file: File) {
 }
 
 async function startUpdate(file = new File(["firmware"], "esp3d.bin")) {
-    renderApp("espupdate?back=esp");
+    renderApp("espupdate?back=main");
+    await flush();
     choose(file);
     fireEvent.click(updateBtn());
     fireEvent.click(screen.getByRole("alertdialog").querySelector(".btn-green")!);
@@ -22,40 +24,42 @@ async function startUpdate(file = new File(["firmware"], "esp3d.bin")) {
 }
 
 describe("Firmware update", () => {
-    it("shows the running version and how to update", () => {
-        renderApp("espupdate?back=esp");
+    it("shows the running version and how to update", async () => {
+        renderApp("espupdate?back=main");
+        await flush();
         expect(h1()).toBe("Firmware update");
-        expect(screen.getByText("ESP3D v3.0.0")).toBeTruthy();
+        expect(screen.getByText("ESP3D v3.0.0-minimal")).toBeTruthy();
         expect(screen.getByText("Running on esp3d")).toBeTruthy();
         expect(screen.getByText("How to update")).toBeTruthy();
-        expect(byLabel("Back").getAttribute("href")).toBe("#/esp");
+        expect(byLabel("Back").getAttribute("href")).toBe("#/main");
         expect(updateBtn().disabled).toBe(true);
     });
 
-    it("opens the file picker for .bin files", () => {
+    it("opens the file picker for .bin and .bin.gz files", () => {
         renderApp("espupdate");
         const click = vi.spyOn(picker(), "click");
-        fireEvent.click(button(/Choose .bin/));
+        fireEvent.click(button(/Choose file/));
         expect(click).toHaveBeenCalled();
-        expect(picker().accept).toBe(".bin");
+        expect(picker().accept).toBe(".bin,.gz");
     });
 
-    it("refuses a file that is not a .bin", () => {
+    it("refuses a file that is not a .bin or .bin.gz", () => {
         renderApp("espupdate");
         choose(new File(["x"], "notes.txt"));
-        expect(screen.getByRole("status").textContent).toBe("Choose a .bin firmware file");
+        expect(document.querySelector(".toast")!.textContent).toBe("Choose a .bin or .bin.gz firmware file");
         expect(updateBtn().disabled).toBe(true);
     });
 
     it("shows the chosen file and asks before updating", async () => {
         const update = vi.spyOn(espFirmware, "update");
         renderApp("espupdate");
-        choose(new File(["firmware"], "ESP3D.BIN"));
-        expect(screen.getByText("ESP3D.BIN")).toBeTruthy();
+        await flush();
+        choose(new File(["firmware"], "ESP3D.BIN.GZ"));
+        expect(screen.getByText("ESP3D.BIN.GZ")).toBeTruthy();
         expect(screen.getByText("8 B")).toBeTruthy();
         expect(button(/Change file/)).toBeTruthy();
         fireEvent.click(updateBtn());
-        expect(screen.getByRole("alertdialog", { name: "Update the ESP firmware?" }).textContent).toContain("ESP3D.BIN replaces ESP3D v3.0.0");
+        expect(screen.getByRole("alertdialog", { name: "Update the ESP firmware?" }).textContent).toContain("ESP3D.BIN.GZ replaces ESP3D v3.0.0-minimal");
         fireEvent.click(button("Cancel"));
         await flush();
         expect(update).not.toHaveBeenCalled();
@@ -109,12 +113,14 @@ describe("Firmware update", () => {
         vi.spyOn(espFirmware, "update").mockRejectedValue(new AuthError());
         await startUpdate();
         expect(screen.getByRole("alert").textContent).toBe("Only admin can update the firmware");
-        expect(screen.getByText("Log in as admin").closest("a")!.getAttribute("href")).toBe("#/login?back=espupdate%3Fback%3Desp&as=admin");
+        expect(screen.getByText("Log in as admin").closest("a")!.getAttribute("href")).toBe("#/login?back=espupdate%3Fback%3Dmain&as=admin");
     });
 
-    it("explains when web update is off", () => {
-        printer.esp.webUpdate = false;
+    it("explains when web update is off", async () => {
+        vi.spyOn(board, "loadInfo").mockResolvedValue();
+        board.info = { ...board.info, version: "3.0.0", webUpdate: false };
         renderApp("espupdate");
+        await flush();
         expect(screen.getByText("Web update is off")).toBeTruthy();
         expect(screen.queryByLabelText("Firmware file")).toBeNull();
     });

@@ -65,7 +65,7 @@
     --font-mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
 
     /* Spacing */
-    --pad-top: max(52px, env(safe-area-inset-top));
+    --pad-top: max(20px, env(safe-area-inset-top));
     --pad-x: 16px;
     --pad-bottom: max(28px, env(safe-area-inset-bottom));
 }
@@ -99,7 +99,8 @@ svg {
     flex: none;
 }
 button,
-input {
+input,
+select {
     font-family: inherit;
     color: inherit;
 }
@@ -134,28 +135,15 @@ h1 {
     margin: 0;
 }
 
-/* The app is one phone viewport. On a large desktop window it is drawn as a
-   390 x 844 device frame (the design frame) so it looks like the canvas. */
+/* One column, phone width; centred on a desktop. */
 #app {
     position: relative;
     width: 100%;
-    max-width: 520px;
+    max-width: 560px;
     height: 100dvh;
     margin: 0 auto;
     overflow: hidden;
     background: var(--bg);
-}
-@media (min-width: 700px) and (min-height: 900px) {
-    #app {
-        width: 390px;
-        height: 844px;
-        margin-top: calc((100dvh - 844px) / 2);
-        border-radius: 48px;
-        box-shadow:
-            0 0 0 10px #1b1e24,
-            0 0 0 11px #2a2e36,
-            0 40px 90px rgba(0, 0, 0, 0.6);
-    }
 }
 
 /* ---------------------------------------------------------------- layout */
@@ -179,8 +167,7 @@ h1 {
     min-height: 0;
 }
 .grid-2,
-.grid-3,
-.grid-4 {
+.grid-3 {
     display: grid;
     gap: 8px;
 }
@@ -190,9 +177,7 @@ h1 {
 .grid-3 {
     grid-template-columns: repeat(3, minmax(0, 1fr));
 }
-.grid-4 {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-}
+
 .row-2 {
     display: flex;
     gap: 8px;
@@ -205,9 +190,6 @@ h1 {
     flex-direction: column;
     min-width: 0;
 }
-.spacer {
-    flex: 1;
-}
 
 /* ------------------------------------------------------------------ type */
 
@@ -215,9 +197,7 @@ h1 {
     font-family: var(--font-mono);
     font-weight: 700;
 }
-.muted {
-    color: var(--muted);
-}
+
 .cap {
     font-size: 12px;
     color: var(--muted);
@@ -230,18 +210,6 @@ h1 {
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-}
-.c-green {
-    color: var(--green);
-}
-.c-orange {
-    color: var(--orange);
-}
-.c-blue {
-    color: var(--blue);
-}
-.c-red {
-    color: var(--red);
 }
 
 /* ---------------------------------------------------------------- header */
@@ -316,10 +284,7 @@ h1 {
     flex-direction: column;
     gap: 12px;
 }
-.card-title {
-    font-size: 14px;
-    font-weight: 600;
-}
+
 .tip {
     background: var(--surface);
     border-radius: 18px;
@@ -342,14 +307,6 @@ h1 {
     display: grid;
     place-items: center;
     flex: none;
-}
-.temps3 {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-.temps3 > * + * {
-    border-left: 1px solid var(--line);
-    padding-left: 12px;
 }
 
 /* ----------------------------------------------------------------- tiles */
@@ -388,12 +345,7 @@ h1 {
 .bg-blue-tint {
     background: var(--blue-tint);
 }
-.bg-red-tint {
-    background: var(--red-tint);
-}
-.bg-surface {
-    background: var(--surface);
-}
+
 .fill-green {
     background: var(--green);
     color: var(--on-green);
@@ -405,14 +357,6 @@ h1 {
 .fill-blue {
     background: var(--blue);
     color: var(--on-blue);
-}
-.fill-red {
-    background: var(--red);
-    color: var(--on-red);
-}
-.fill-neutral {
-    background: var(--surface-3);
-    color: var(--text);
 }
 
 /* --------------------------------------------------------------- buttons */
@@ -449,49 +393,10 @@ h1 {
     font-size: 15px;
     font-weight: 600;
 }
-.btn-outline {
-    border: 1px solid var(--line-strong);
-    background: transparent;
-    font-size: 15px;
-    font-weight: 600;
-}
-.btn-danger {
-    background: var(--red-tint);
-    color: var(--red);
-    font-size: 15px;
-    font-weight: 600;
-}
+
 .btn-sm {
     height: 52px;
     border-radius: 16px;
-}
-.quick-btn {
-    height: 48px;
-    border-radius: 14px;
-    background: var(--surface-2);
-    font-size: 14px;
-    font-weight: 600;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 6px;
-}
-
-/* Stepper [-] value [+] */
-.step-btn {
-    width: 48px;
-    height: 48px;
-    flex: none;
-    border-radius: 14px;
-    background: var(--surface-3);
-    color: var(--text);
-    display: grid;
-    place-items: center;
-}
-.step-btn.sm {
-    width: 46px;
-    height: 46px;
-    border-radius: 13px;
 }
 
 /* Segmented control */
@@ -634,6 +539,39 @@ h1 {
     align-items: center;
     gap: 4px;
 }
+/* Settings form: label on the left, field on the right */
+.field-row {
+    padding: 8px 0;
+}
+.field {
+    width: 46%;
+    max-width: 240px;
+    height: 40px;
+    border-radius: 11px;
+    border: 1px solid var(--line);
+    background: var(--surface-2);
+    padding: 0 10px;
+    font-size: 15px;
+    outline: 0;
+}
+.field:focus {
+    border-color: var(--blue);
+}
+.field[aria-invalid="true"] {
+    border-color: var(--red);
+}
+select.field {
+    appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2398a2b3' stroke-width='2'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 8px center;
+    background-size: 16px;
+    padding-right: 28px;
+}
+.scroll-y {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
 .group-title {
     font-size: 12px;
     font-weight: 600;
@@ -744,115 +682,6 @@ h1 {
     flex: none;
 }
 
-/* Motion jog pad */
-.jog {
-    border-radius: 18px;
-    font-size: 16px;
-    font-weight: 700;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 2px;
-    min-height: 0;
-}
-
-/* Files */
-.file-row {
-    border-radius: 18px;
-    background: var(--surface);
-    border: 1px solid transparent;
-    display: flex;
-    align-items: center;
-    gap: 14px;
-    padding: 0 14px;
-    text-align: left;
-    min-height: 0;
-    overflow: hidden;
-}
-.file-row.last {
-    background: var(--surface-selected);
-    border-color: var(--red);
-}
-
-/* Printing progress ring: shrinks with the card on short phones */
-.ring {
-    position: relative;
-    flex: 0 1 200px;
-    min-height: 0;
-    aspect-ratio: 1;
-}
-.ring svg {
-    width: 100%;
-    height: 100%;
-}
-.ring circle {
-    transition: stroke-dasharray 0.6s ease;
-}
-.ring-label {
-    position: absolute;
-    inset: 0;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 2px;
-}
-
-/* Tuning tiles */
-.tune-tile {
-    border-radius: 18px;
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    padding: 0 14px;
-    text-align: left;
-    min-height: 0;
-}
-
-/* Leveling bed: a square that fits the flexible block */
-.bed-wrap {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    container-type: size;
-}
-.bed {
-    position: relative;
-    width: min(100cqw, 100cqh);
-    height: min(100cqw, 100cqh);
-    background: var(--surface);
-    border-radius: 24px;
-    border: 1px solid var(--line);
-}
-
-/* Endstop state boxes */
-.es {
-    flex: 1;
-    height: 48px;
-    border-radius: 14px;
-    background: var(--bg);
-    border: 1px solid var(--line-strong);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
-    font-size: 14px;
-    font-weight: 600;
-    color: var(--muted);
-}
-.es-none {
-    border-style: dashed;
-    border-color: var(--line);
-    font-weight: 500;
-    opacity: 0.6;
-}
-.es-on {
-    background: var(--orange);
-    border-color: var(--orange);
-    color: var(--on-orange);
-    font-weight: 700;
-}
 .dot.live {
     animation: pulse 1s ease-in-out infinite;
 }
@@ -935,33 +764,7 @@ input::placeholder {
     font-weight: 600;
     color: var(--text);
 }
-.legend {
-    display: flex;
-    align-items: center;
-    gap: 5px;
-}
-.legend > span {
-    width: 10px;
-    height: 3px;
-    border-radius: 2px;
-}
-.big-btn {
-    border-radius: 24px;
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    justify-content: space-between;
-    padding: 18px;
-    text-align: left;
-    min-height: 0;
-}
-.big-icon {
-    width: 52px;
-    height: 52px;
-    border-radius: 16px;
-    display: grid;
-    place-items: center;
-}
+
 .cell {
     background: var(--surface);
     border-radius: 18px;
@@ -969,22 +772,4 @@ input::placeholder {
     display: flex;
     flex-direction: column;
     gap: 2px;
-}
-.ctl {
-    width: 64px;
-    height: 64px;
-    flex: none;
-    border-radius: 20px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-}
-.tune-row {
-    height: 62px;
-    background: var(--surface);
-    border-radius: 18px;
-    padding: 0 8px 0 14px;
-    display: flex;
-    align-items: center;
-    gap: 10px;
 }

@@ -1,11 +1,10 @@
 /*
- * Firmware update of the ESP3D board, through the firmware's `/updatefw`
- * endpoint (http/handlers/upload-updatefw.cpp, handle-updatefw.cpp): the same
- * API the fallback page in ../embedded uses. Needs WEB_UPDATE_FEATURE and,
- * with authentication on, an admin login.
+ * Firmware update through the firmware's `/updatefw` endpoint
+ * (http/handlers/upload-updatefw.cpp, handle-updatefw.cpp). Needs an admin
+ * login when authentication is on.
  *
  * On success the board answers {"status":"ok"} and restarts about a second
- * later; the page can reload once it is back (the embedded page waits 40 s).
+ * later; the page reloads once it is back.
  */
 import { postForm, uploadForm } from "./upload";
 

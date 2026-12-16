@@ -1,4 +1,4 @@
-/* ESP terminal: chips, typed commands, answers, errors, login, clear. */
+/* Commands: chips, typed commands, answers, errors, login, clear. */
 import { fireEvent, screen } from "@testing-library/preact";
 import { describe, expect, it, vi } from "vitest";
 import { AuthError } from "../../src/core/espauth";
@@ -16,12 +16,13 @@ async function type(cmd: string, how: "enter" | "button" = "enter") {
 }
 
 describe("ESP terminal", () => {
-    it("opens from ESP3D settings", () => {
-        renderApp("esp");
-        expect(screen.getByText("Terminal").closest("a")!.getAttribute("href")).toBe("#/espterm?back=esp");
-        nav("espterm?back=esp");
-        expect(h1()).toBe("ESP terminal");
-        expect(byLabel("Back").getAttribute("href")).toBe("#/esp");
+    it("opens from Home", async () => {
+        renderApp("main");
+        await flush();
+        expect(screen.getByText("Commands").closest("a")!.getAttribute("href")).toBe("#/espterm?back=main");
+        nav("espterm?back=main");
+        expect(h1()).toBe("Commands");
+        expect(byLabel("Back").getAttribute("href")).toBe("#/main");
         expect(lines()[0]).toMatch(/^Type an \[ESPxxx\] command/);
     });
 
@@ -29,13 +30,8 @@ describe("ESP terminal", () => {
         renderApp("espterm");
         fireEvent.click(button(/^\[ESP\]\s*Help/));
         await flush();
-        expect(lines()).toEqual([
-            ">>> [ESP]",
-            "[List of ESP3D commands]",
-            "[ESP] (id) - display this help",
-            "[ESP111](OUTPUT=PRINT)(ALL) display current IP and network informations",
-            "ok",
-        ]);
+        expect(lines().slice(0, 3)).toEqual([">>> [ESP]", "[List of ESP3D commands]", "[ESP] (id) - display this help"]);
+        expect(lines()[lines().length - 1]).toBe("ok");
     });
 
     it("sends a typed command with Enter or the button, and empties the field", async () => {
@@ -43,7 +39,16 @@ describe("ESP terminal", () => {
         await type("  [ESP111]  ");
         expect(field().value).toBe("");
         await type("[ESP111] json", "button");
-        expect(lines()).toEqual([">>> [ESP111]", "192.168.1.57", ">>> [ESP111] json", "{", '  "cmd": "111",', '  "status": "ok",', '  "data": "192.168.1.57"', "}"]);
+        expect(lines()).toEqual([
+            ">>> [ESP111]",
+            "192.168.1.57",
+            ">>> [ESP111] json",
+            "{",
+            '  "cmd": "111",',
+            '  "status": "ok",',
+            '  "data": "192.168.1.57"',
+            "}",
+        ]);
     });
 
     it("ignores an empty command", async () => {
@@ -60,16 +65,16 @@ describe("ESP terminal", () => {
         const spans = [...document.querySelectorAll(".console-log span")] as HTMLElement[];
         expect(spans.map((s) => [s.textContent, s.style.color])).toEqual([
             [">>> [ESP999]", "var(--log-cmd)"],
-            ["Invalid Command: [ESP999]", "var(--log-warn)"],
+            ["Invalid Command", "var(--log-warn)"],
             [">>> G28", "var(--log-cmd)"],
-            ["ESP3D says: command forwarded", "var(--log-ok)"],
+            ["error: only [ESPxxx] commands are accepted", "var(--log-warn)"],
         ]);
     });
 
     it("keeps the log when leaving and coming back, and clears it", async () => {
         renderApp("espterm");
         await type("[ESP111]");
-        nav("esp");
+        nav("status");
         nav("espterm");
         expect(lines()).toContain("192.168.1.57");
         fireEvent.click(button("Clear"));
@@ -78,11 +83,11 @@ describe("ESP terminal", () => {
 
     it("offers a login when the board refuses, until a command goes through", async () => {
         const send = vi.spyOn(espCommands, "send").mockRejectedValueOnce(new AuthError());
-        renderApp("espterm?back=esp");
+        renderApp("espterm?back=main");
         await type("[ESP420]");
         expect(lines()).toContain("Log in to send commands");
         const login = screen.getByText("Log in to send commands", { selector: "a" });
-        expect(login.getAttribute("href")).toBe("#/login?back=espterm%3Fback%3Desp&as=user");
+        expect(login.getAttribute("href")).toBe("#/login?back=espterm%3Fback%3Dmain&as=user");
         expect(screen.queryByRole("button", { name: /Help/ })).toBeNull();
         await type("[ESP111]");
         expect(send).toHaveBeenCalledTimes(2);

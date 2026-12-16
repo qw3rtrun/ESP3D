@@ -1,100 +1,33 @@
 /*
- * In-memory stand-ins for the ESP3D board, used by the tests. They answer like
- * the firmware (and like config/server.js, the simulator used by `npm run dev`).
+ * In-memory stand-ins for the board, used by the tests. Commands are answered
+ * by the same simulated firmware as `npm run dev` (config/simboard.js).
  */
 import { Account, AuthError, EspAuth, Level, Session } from "../src/core/espauth";
-import { EspFile, EspFs, EspListing, formatBytes, joinPath } from "../src/core/espfs";
 import { EspCommands } from "../src/core/espcmd";
 import { EspFirmware } from "../src/core/espfw";
+// @ts-expect-error: CommonJS module without type declarations
+import { SimBoard as SimBoardJs } from "../config/simboard.js";
 
-// ------------------------------------------------------------- files
-interface Node {
-    /** bytes; absent for a folder */
-    size?: number;
-    children?: Map<string, Node>;
+export interface SimSetting {
+    F: string;
+    P: number;
+    T: string;
+    V: string;
+    H: string;
 }
 
-const file = (size: number): Node => ({ size });
-const dir = (entries: Array<[string, Node]> = []): Node => ({ children: new Map(entries) });
+/** What the tests use of config/simboard.js. */
+export interface SimBoard {
+    settings: SimSetting[];
+    accounts: Record<Account, string>;
+    counters: { toUart: number; fromUart: number };
+    value(group: string, name: string): string;
+    setting(group: string, name: string): SimSetting;
+    run(line: string, level: Level): string | { code: number; text: string } | null;
+}
 
-/** In-memory flash filesystem answering like the firmware. */
-export class MockEspFs implements EspFs {
-    readonly total = 1_441_792; // 1.38 MB: a 1.5 MB LittleFS partition
-    root = dir([
-        ["index.html.gz", file(118_420)],
-        ["favicon.ico", file(1_150)],
-        ["preferences.json", file(2_310)],
-        ["macros", dir([["home_all.gco", file(64)], ["level_bed.gco", file(212)]])],
-        ["www", dir([["logo.png", file(9_870)]])],
-    ]);
-
-    private folderAt(path: string): Node | undefined {
-        let n: Node | undefined = this.root;
-        for (const part of path.split("/").filter(Boolean)) n = n?.children?.get(part);
-        return n?.children ? n : undefined;
-    }
-
-    private usedBytes(n: Node = this.root): number {
-        if (!n.children) return n.size ?? 0;
-        let sum = 0;
-        n.children.forEach((c) => (sum += this.usedBytes(c)));
-        return sum;
-    }
-
-    private answer(path: string, status = "ok"): EspListing {
-        const p = joinPath(path.trim().replace(/\/\/+/g, "/"), "");
-        const folder = this.folderAt(p);
-        const files: EspFile[] = [];
-        folder?.children!.forEach((n, name) => files.push({ name, size: n.children ? "-1" : formatBytes(n.size ?? 0) }));
-        if (!folder) status = `${p} does not exists!`;
-        const used = this.usedBytes();
-        return {
-            files,
-            path: p,
-            occupation: String(Math.round((100 * used) / this.total)),
-            status,
-            total: formatBytes(this.total),
-            used: formatBytes(used),
-        };
-    }
-
-    async list(path: string) {
-        return this.answer(path);
-    }
-
-    async remove(path: string, name: string, folder: boolean) {
-        const kids = this.folderAt(path)?.children;
-        const n = kids?.get(name);
-        if (!n || !!n.children !== folder) return this.answer(path, `${name} does not exists!`);
-        kids!.delete(name);
-        return this.answer(path, `${name} deleted`);
-    }
-
-    async mkdir(path: string, name: string) {
-        const kids = this.folderAt(path)?.children;
-        if (!kids) return this.answer(path); // "... does not exists!"
-        if (kids.has(name)) return this.answer(path, `${name} already exists!`);
-        kids.set(name, dir());
-        return this.answer(path, `${name} created`);
-    }
-
-    /** Sends in four steps of 250 ms, like a slow link. */
-    upload(path: string, files: File[], onProgress: (pct: number) => void): Promise<EspListing> {
-        return new Promise((resolve) => {
-            let pct = 0;
-            const step = () => {
-                pct += 25;
-                onProgress(pct);
-                if (pct < 100) return void setTimeout(step, 250);
-                const kids = this.folderAt(path)?.children;
-                const size = files.reduce((s, f) => s + f.size, 0);
-                if (!kids || this.usedBytes() + size > this.total) return resolve(this.answer(path, "Upload failed"));
-                files.forEach((f) => kids.set(f.name, file(f.size)));
-                resolve(this.answer(path));
-            };
-            setTimeout(step, 250);
-        });
-    }
+export function newSimBoard(opts: { owner?: () => { kind: string; ip: string } | null; onRestart?: () => void } = {}): SimBoard {
+    return new SimBoardJs({ bridge: () => ({ owner: opts.owner?.() ?? null }), onRestart: opts.onRestart }) as SimBoard;
 }
 
 // ---------------------------------------------------------- firmware
@@ -144,23 +77,26 @@ export class MockEspAuth implements EspAuth {
 
 // ---------------------------------------------------------- commands
 
-/** A few [ESPxxx] commands, answered like the firmware (and config/server.js). */
+/**
+ * /command answered by the simulated firmware, at a login level: admin unless
+ * a test says otherwise (the page's own session is MockEspAuth's).
+ */
 export class MockEspCommands implements EspCommands {
     sent: string[] = [];
+    level: Level = "admin";
+
+    constructor(readonly sim: SimBoard = newSimBoard()) {}
 
     async send(cmd: string): Promise<string> {
         this.sent.push(cmd);
-        const m = /^\[ESP(\d*)\](.*)$/.exec(cmd.trim());
-        if (!m) return "ESP3D says: command forwarded";
-        const json = /(^|\s)json(=(yes|true|1))?(\s|$)/i.test(m[2]);
-        switch (Number(m[1] || 0)) {
-            case 0:
-                return "[List of ESP3D commands]\n[ESP] (id) - display this help\n[ESP111](OUTPUT=PRINT)(ALL) display current IP and network informations\nok\n";
-            case 111:
-                return json ? '{"cmd":"111","status":"ok","data":"192.168.1.57"}' : "192.168.1.57\n";
-            default:
-                return json ? `{"cmd":"${m[1]}","status":"error","data":"Invalid Command"}` : `Invalid Command: [ESP${m[1]}]\n`;
+        if (this.level === "guest") throw new AuthError();
+        const answer = this.sim.run(cmd, this.level);
+        if (answer === null) throw new Error("error: only [ESPxxx] commands are accepted");
+        if (typeof answer !== "string") {
+            if (answer.code === 401) throw new AuthError();
+            throw new Error(`The board answered ${answer.code}`);
         }
+        return answer;
     }
 }
 
@@ -168,8 +104,9 @@ export class MockEspCommands implements EspCommands {
 
 /**
  * Stand-in for the browser's WebSocket, installed as the global one by
- * test/setup.ts. Tests play the board: receive() delivers a TEXT frame, drop()
- * closes the connection from the board's side; sent holds what the page sent.
+ * test/setup.ts. Tests play the board: accept() opens it, receive() delivers a
+ * frame (a string is a text frame, bytes a binary one), drop() closes it from
+ * the board's side; sent holds what the page sent.
  */
 export class FakeSocket {
     static all: FakeSocket[] = [];
@@ -179,8 +116,10 @@ export class FakeSocket {
         return ws;
     }
 
-    sent: string[] = [];
+    binaryType = "blob";
+    sent: Uint8Array[] = [];
     closed = false;
+    onopen: ((e: object) => void) | null = null;
     onmessage: ((e: { data: unknown }) => void) | null = null;
     onclose: ((e: object) => void) | null = null;
 
@@ -188,7 +127,7 @@ export class FakeSocket {
         FakeSocket.all.push(this);
     }
 
-    send(data: string) {
+    send(data: Uint8Array) {
         this.sent.push(data);
     }
 
@@ -196,12 +135,21 @@ export class FakeSocket {
         this.closed = true;
     }
 
-    receive(data: unknown) {
-        this.onmessage?.({ data });
+    accept() {
+        this.onopen?.({});
+    }
+
+    receive(data: string | Uint8Array) {
+        this.onmessage?.({ data: typeof data === "string" ? data : data.slice().buffer });
     }
 
     drop() {
         this.closed = true;
         this.onclose?.({});
+    }
+
+    /** What was sent, as text. */
+    text(): string[] {
+        return this.sent.map((b) => new TextDecoder().decode(b));
     }
 }

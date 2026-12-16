@@ -1,6 +1,6 @@
 /*
- * Multipart upload in the format of ESP3D's upload handlers (upload-files.cpp,
- * upload-updatefw.cpp): each file's size goes first, as "<name>S", so the
+ * Multipart upload in the format of the firmware's upload handler
+ * (upload-updatefw.cpp): each file's size goes first, as "<name>S", so the
  * firmware can check the upload is complete.
  */
 

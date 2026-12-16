@@ -20,8 +20,10 @@ describe("HTTP commands", () => {
     it("throws AuthError on 401 and an error otherwise", async () => {
         stub(401, "Wrong authentication!");
         await expect(new HttpEspCommands().send("[ESP420]")).rejects.toBeInstanceOf(AuthError);
-        stub(400, "Invalid command");
-        await expect(new HttpEspCommands().send("[ESP420]")).rejects.toThrow("The board answered 400");
+        stub(400, "error: only [ESPxxx] commands are accepted\n");
+        await expect(new HttpEspCommands().send("G28")).rejects.toThrow("error: only [ESPxxx] commands are accepted");
+        stub(500, "");
+        await expect(new HttpEspCommands().send("[ESP420]")).rejects.toThrow("The board answered 500");
     });
 });
 

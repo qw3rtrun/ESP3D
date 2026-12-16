@@ -1,6 +1,6 @@
 /*
- * ESP terminal: send [ESPxxx] commands to the ESP3D board and read its
- * answers. The terminal of ../embedded. Printer G-code has its own console.
+ * Commands: send [ESPxxx] commands to the board and read its answers. The
+ * UART has its own terminal (serial.tsx).
  */
 import { useEffect, useReducer, useRef } from "preact/hooks";
 import { backOf, loginLink, ScreenProps } from "../core/app";
@@ -16,7 +16,7 @@ const CHIPS: Array<[string, string]> = [
     ["[ESP800]", "Board info"],
     ["[ESP111]", "IP address"],
     ["[ESP111]ALL", "Network"],
-    ["[ESP112]", "Hostname"],
+    ["[ESP400]", "Settings"],
 ];
 
 /** Set when the board refused a command, until one goes through. */
@@ -60,7 +60,7 @@ export function EspTermScreen({ params }: ScreenProps) {
 
     return (
         <div class="screen">
-            <Header title="ESP terminal" back={backOf(params, "esp")}>
+            <Header title="Commands" back={backOf(params, "main")}>
                 <button
                     class="text-btn"
                     onClick={() => {

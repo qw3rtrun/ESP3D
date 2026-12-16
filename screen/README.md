@@ -1,180 +1,86 @@
-# ESP3D screen UI
+# ESP3D bridge web app
 
-Touch-screen web UI for a phone, built from the TS35 mobile design in
-[`design/ts35-mobile`](design/ts35-mobile/DESIGN.md). Same layout and
-outputs as [`../embedded`](../embedded) (one gzipped page plus a C header), built
-with [Vite](https://vite.dev) instead of webpack, in TypeScript with
-[Preact](https://preactjs.com) (TSX components, hooks).
+The page the bridge firmware serves at `/`: configure the ESP8266 (Wi-Fi,
+ports, UART, passwords), update its firmware, and talk to the UART from the
+browser. It knows nothing about what is behind the UART.
 
-**Being wired to the printer page by page.** Every action calls
-`printer.send()` with the Marlin G-code from DESIGN.md, and that G-code now goes
-to the printer over the printer link (`src/core/link.ts`). Wired so far: the
-G-code console (the printer's real output), Home (the printer's
-temperatures, from `M155` reports or `M105` polls, and the link status) and
-Motion (the position from `M114` after every move), Preheat (real
-readings in the chart, the nozzle count from the reports) and Filament (the
-cold-extrusion limit from `M302`, the printer's refusals as toasts) and
-Endstops (the fitted switches and runout sensors from `M119`, polled every
-second) and Leveling (points on the bed size from `M211`, the instruction shown
-once `M400` + `M114` report the nozzle there) and Printer settings (the
-EEPROM values from `M503`, edited on the keypad, `M500` / `M501`); Settings on
-Main holds only the screen's own options. Temperatures, position and
-switches are real on every page; print progress is still simulated in
-`src/core/printer.ts` until its pages are wired.
+One gzipped page (about 44 KB) built with [Vite](https://vite.dev), in
+TypeScript with [Preact](https://preactjs.com). Everything is inlined, fonts
+included: the board's network may have no internet.
 
-The printer link is ESP3D's data WebSocket (`WS_DATA_FEATURE`) in plain text:
-`ws://<board>:8282/` (port from `[ESP161]`) with no subprotocol. G-code goes out
-as text lines and the printer's lines come back as text. One command is out at
-a time; the next leaves on Marlin's `ok` (or after 3 s). When the board needs a
-login, the link logs in with `[ESP500] pwd=` using the password typed on the
-Log in screen, kept for the browser tab (`sessionStorage`). The socket takes
-one client at a time; the console says so when another client holds it.
-ESP3D's own commands (`[ESPxxx]`) stay on HTTP `/command`.
+## How it talks to the board
 
-The ESP files, ESP terminal, Firmware update and Log in screens are the
-exception: `src/core/espfs.ts`, `espcmd.ts`, `espfw.ts` and `espauth.ts` talk to
-the firmware's `/files`, `/command`, `/updatefw` and `/login` endpoints. On the
-board they manage the real flash files, run real `[ESPxxx]` commands, update
-the real firmware and log in for real.
-
-## ESP3D simulator
-
-In development the page talks to `config/server.js` instead of a board: Vite
-forwards every request that is not its own (`/login`, `/files`, the flash
-files, …) to it on port 8090, as if the page came from the board. It answers
-like the firmware's HTTP handlers:
-
-| URL | Firmware handler | Simulated |
+| What | How | Code |
 |---|---|---|
-| `/login` | `handle-login.cpp` | accounts `admin`/`admin` and `user`/`user`, `ESPSESSIONID` cookie, logout |
-| `/files` | `handle-files.cpp`, `upload-files.cpp` | list, delete, delete folder, new folder, upload; refuses guests |
-| `/updatefw` | `upload-updatefw.cpp` | admin only; on success "restarts", which logs everybody out |
-| `/command` | `handle-command.cpp`, `core/commands/ESPxxx.cpp` | refuses guests; `[ESP]` (help read from `ESP0.cpp`), `[ESP111]`, `[ESP112]`, `[ESP420]`, `[ESP800]`, plain or `json`; other `[ESPxxx]` say they are not simulated, unknown ones are `Invalid Command`; G-code is "forwarded" |
-| other paths | | the flash files, served at their path |
-| `ws://…:8282/` | `websocket_server.cpp` (data socket, no subprotocol) | one client; welcome line; `[ESP500] pwd=` login, guests refused; G-code to the Marlin emulator (`config/marlin.js`), its lines back |
+| Login | `/login` (`handle-login.cpp`), `ESPSESSIONID` cookie | `src/core/espauth.ts` |
+| Board info, settings, status, scan, restart | `/command` with `[ESP800]`, `[ESP400]`, `[ESP401]`, `[ESP420]`, `[ESP410]`, `[ESP444]`, as `json` | `src/core/board.ts` (`espcmd.ts` sends) |
+| Firmware update | `POST /updatefw` (`upload-updatefw.cpp`), `.bin` or `.bin.gz` | `src/core/espfw.ts`, `upload.ts` |
+| Serial terminal | the WebSocket bridge, `ws://<board>:<port>/` ([ESP800] `WebSocketPort`): bytes out, UART bytes back as binary frames | `src/core/uart.ts` |
 
-The Marlin emulator answers what the screens use: moves (`G0/G1`, `G90/G91`,
-`G92`), `G28` (with `busy:`), heaters (`M104/M109/M140/M190`, `M105`, `M155`
-reports), `M114`, `M115`, `M119`, fan, speed and flow, `M500/M501/M503`; other
-commands get Marlin's `Unknown command`. G-code sent to `/command` reaches it too.
-`ESP3D_PORT` and `ESP3D_STREAM_PORT` move the simulator off 8090 / 8282.
+`/command` runs `[ESPxxx]` only; anything else is refused (400), since the
+UART belongs to the bridge client. The UART has one client at a time across
+telnet and WebSocket: the terminal holds it while its page is open, and a
+refused connection gets one text frame saying who has it.
 
-**Real Marlin.** `npm run dev:marlin` puts a real Marlin behind the printer
-socket instead of the emulator: Marlin's own simulator (`MarlinSimulator`, its
-serial port on TCP 127.0.0.1:8099), forwarded line by line like the board's
-serial port (`config/marlin-tcp.js`). Any other address:
-`node config/server.js --marlin=<host:port>` (or `ESP3D_MARLIN=<host:port>`),
-for example a serial-to-TCP bridge to a printer. The simulator reconnects if
-Marlin restarts.
+The settings pages (Wi-Fi, Ports, UART, Security) are one form,
+`src/core/form.tsx`, over `[ESP400]`'s list: each field names a setting by its
+group and firmware name (`uart/uart` + `baud`), and the type, options and
+limits come from the firmware. Save writes the changed ones with `[ESP401]`
+and offers a restart when one of them needs it.
 
-The flash filesystem is the folder `server/flash` (1.38 MB, created with sample
-files on first start, ignored by git; delete it to start over). Run with
-`ESP3D_AUTH=off` to simulate a firmware without `AUTHENTICATION_FEATURE`.
-The tests do not use the simulator: they swap in the in-memory stand-ins of
-`test/mocks.ts` (`setEspFs`, `setEspFirmware`, `setEspAuth`, `setEspCommands`)
-and a fake WebSocket (`FakeSocket`) for the printer link.
+## Develop
 
 ```sh
 npm install
-npm run dev        # Vite dev server on http://localhost:8088 + ESP3D simulator on :8090 (printer socket :8282)
-npm run dev:marlin # the same, with the printer socket forwarded to MarlinSimulator on TCP :8099
-npm run front      # the Vite dev server alone (ESP screens then get no answers)
-npm run server     # the ESP3D simulator alone (config/server.js)
+npm run dev        # Vite on http://localhost:8088 + the bridge simulator on :8090
 npm run typecheck  # tsc --noEmit
-npm test           # Vitest unit + component tests (test:watch, coverage)
-npm run pack       # vite build -> dist/index.html.gz (the only page file)
-npm run build      # typecheck + test + pack + dist/screen.h
+npm test           # Vitest (test:watch, coverage)
+npm run build      # typecheck + test + pack + header
 ```
 
-The production build (`config/vite.config.mts`) inlines JS and CSS into
-index.html (`vite-plugin-singlefile`), minifies the HTML and compresses it with
-zopfli (standard gzip format), leaving only `dist/index.html.gz`: about 57 KB,
-of which the two embedded fonts are about 23 KB and Preact roughly 5–7 KB. JSX is compiled by Vite from tsconfig.json
-(`jsxImportSource: "preact"`), so the dev server does full reloads, not hot swaps.
+`npm run pack` writes `dist/index.html.gz` (JS and CSS inlined, minified,
+zopfli). `npm run convert-page` turns it into `dist/screen.h` and copies it to
+`esp3d/src/modules/http/screen.h`, which `handle-root.cpp` serves. Commit the
+regenerated header with the change. Format with Prettier at width 160.
 
-`config/buildheader.js` turns the page into a C array (`screen_html_gz`) in
-`dist/screen.h` and copies it to `esp3d/src/modules/http/screen.h`, like
-`../embedded` does for `embedded.h`. Commit the regenerated header with the UI
-change. Format with `python tools/format_sources.py`.
+### Bridge simulator
 
-## In the firmware
+`config/server.js` stands in for the board. Vite forwards every request that
+is not its own to it, as if the page came from the board.
 
-With `SCREEN_UI_FEATURE` defined (in `esp3d/myconfig.h`; it needs
-`HTTP_FEATURE`), the ESP3D web server serves the page at
-`http://<esp-address>/screen` (`handlers/handle-screen.cpp`), gzipped, next to
-the WebUI on `/`. It adds about 62 KB of flash. The page has no other files and
-navigates with `#/...` hashes, so `/screen` is the only route it needs.
+- `/login`: `admin`/`admin` and `user`/`user` (`ESP3D_AUTH=off`: no login).
+- `/command`: the commands the app uses, from `config/simboard.js`, which
+  holds `[ESP400]`'s settings with the firmware's groups, names and limits.
+  Help comes from `ESP0.cpp`.
+- `/updatefw`: admin only; a good upload "restarts".
+- The bridges: WebSocket on 8282, telnet (raw TCP) on 2323, one client across
+  both. The UART echoes each line (`echo: <line>`), or with
+  `node config/server.js --uart=<host:port>` (or `ESP3D_UART`) it is a TCP
+  connection, e.g. to a serial-to-TCP tool.
 
-## Fonts
-
-The page must work without internet (the printer's network usually has none),
-so it loads nothing from outside: the Inter and JetBrains Mono fonts are inlined
-from `src/fonts/`. Those files are small subsets made by
-`tools/subset_fonts.py` from the `inter-ui` and `@fontsource-variable/jetbrains-mono`
-packages: only the weights and characters the UI uses (Inter: ASCII and the
-UI's symbols; JetBrains Mono: ASCII and a few symbols) and only kerning as
-OpenType feature. Accented letters in file or network names are drawn with
-a system font. After adding a
-new symbol to the UI, regenerate them (`pip install fonttools brotli`, then
-`python tools/subset_fonts.py`); the script lists characters a font lacks.
-Both fonts are under the SIL Open Font License (`src/fonts/LICENSE-*.txt`).
+The tests use the same `simboard.js` behind a mock `/command`
+(`test/mocks.ts`), so the board code runs against the simulated firmware.
 
 ## Layout
 
 | Path | What |
 |---|---|
-| `src/index.tsx` | App start |
-| `src/routes.ts` | Routes (DESIGN.md §7 navigation map), job-end redirect |
-| `src/core/app.tsx` | App shell: hash router, `toast()`, `confirm()` and `ask()` sheets |
-| `src/core/printer.ts` | Printer model: the G-code each action sends, the console log; simulated state for pages not yet wired |
-| `src/core/link.ts` | Printer link: the data WebSocket in plain text, its login, `ok` pacing, reconnects |
-| `src/core/espfs.ts` | ESP flash files: HTTP client for `/files` |
-| `src/core/espfw.ts` | ESP firmware update: HTTP client for `/updatefw` |
-| `src/core/espcmd.ts` | ESP commands: HTTP client for `/command`, the terminal log |
-| `src/core/espauth.ts` | ESP login: HTTP client for `/login`, the shared session |
-| `src/core/upload.ts` | Multipart upload in the firmware's format, with progress |
-| `src/core/ui.tsx`, `icons.tsx` | Shared components (Header, Toggle, Seg, Stat, …) and icons |
-| `src/screens/*.tsx` | One component per screen |
-| `src/style.css` | Design tokens and component styles |
+| `src/core/app.tsx` | Shell: hash router, `toast()`, `confirm()`, `ask()` |
+| `src/core/board.ts` | The board model: info, settings, status, scan, restart |
+| `src/core/form.tsx` | Settings form over `[ESP400]` |
+| `src/core/uart.ts` | The WebSocket bridge client, line encoding |
+| `src/core/esp*.ts` | `/login`, `/command`, `/updatefw` clients |
+| `src/core/ui.tsx`, `icons.tsx` | Shared components and icons |
+| `src/screens/*.tsx` | One component per page: `main` (Home), `serial`, `uart`, `wifi`, `ports`, `security`, `espupdate`, `espterm` (Commands), `status`, `login`, `restart` |
+| `test/` | Unit tests and page tests rendered in the real app |
 
-Screens are addressed by hash: `#/main`, `#/preheat`, `#/keypad?h=e0`, `#/esp`, `#/network`, `#/espfiles`, `#/espupdate`, `#/espterm`, `#/login`, `#/files`,
-`#/printing`, … Each screen gets the query string as `params`; an optional `back=<route>` parameter sets where the header's
-back button goes.
+Pages are addressed by hash (`#/wifi?back=main`); `back=` sets where the
+header's back button goes.
 
-**Offline mode.** The app starts in offline mode: it talks to the ESP3D board
-only and opens no printer connection. The switch in Home's header (or
-**Connect** on the status card) connects to the printer; switching it off
-disconnects. If the board asks for a password, the app opens the Log in screen
-and comes back once logged in; the Log in screen asks for the password even
-when the board session is open, since the printer connection has no cookie. Pages are either online pages, about the printer (Preheat,
-Keypad, Motion, Filament, Files, Confirm, Printing, Tuning, Finished, Recovery,
-Tools, Leveling, Endstops, Console: `ONLINE_ROUTES` in `src/routes.ts`), or
-offline pages, about the screen and the board (Home, ESP3D settings, Wi-Fi, ESP
-files, ESP terminal, Firmware update, Log in, Settings, About). An online page
-opened while the printer is not connected shows "Printer not connected" with
-the link status and **Connect** instead, and turns into the page once
-connected. On Home the printer tiles, the Print card and the quick actions are
-faded until then.
+## Fonts
 
-## Tests
-
-`test/` holds [Vitest](https://vitest.dev) tests, run in happy-dom with
-[Testing Library](https://testing-library.com/docs/preact-testing-library/intro):
-
-| File | Covers |
-|---|---|
-| `html.test.ts` | Formatting helpers |
-| `printer.test.ts` | Printer model: the console log from the link, state, the G-code each action sends, the 1 s simulation |
-| `link.test.ts` | Printer link: port, welcome, login, line splitting, `ok` pacing, reconnects |
-| `marlin.test.ts` | The simulator's Marlin emulator |
-| `espfs.test.ts` | ESP files client: path helpers, the mock filesystem, the HTTP requests |
-| `espcmd.test.ts` | ESP commands client: the request, errors, answer formatting, the log cap |
-| `espauth.test.ts` | ESP login client: the HTTP requests and answers, the mock |
-| `espfw.test.ts` | ESP firmware update client: the mock, the HTTP request and its errors |
-| `app.test.tsx` | Router, `toast()`, `confirm()` and `ask()` sheets, job-end redirect |
-| `screens/*.test.tsx` | Every screen, rendered inside the real app and driven by clicks |
-| `mocks.ts` | In-memory ESP3D board (files, firmware update, login, commands) and `FakeSocket` for the tests |
-
-`test/setup.ts` fakes timers before the printer is created, so tests move the
-printer clock explicitly (`tick()` in `test/helpers.tsx`) and each test starts
-from a fresh printer and a fresh, logged-out board from `test/mocks.ts`. `npm run coverage` writes an HTML report to `coverage/`.
+Inter and JetBrains Mono are inlined from `src/fonts/`: small subsets made by
+`tools/subset_fonts.py` (only the characters the UI uses). After adding a new
+symbol, regenerate them (`pip install fonttools brotli`, then
+`python tools/subset_fonts.py`). Both are under the SIL Open Font License
+(`src/fonts/LICENSE-*.txt`).

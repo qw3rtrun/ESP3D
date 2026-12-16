@@ -1,20 +1,21 @@
 /*
- * Firmware update of the ESP3D board: pick a .bin, send it, wait for the
- * restart, reload. The firmware updater of ../embedded.
+ * Firmware update: pick a .bin (or .bin.gz), send it, wait for the restart,
+ * reload. The image must fit in the free sketch space ([ESP420] "size for
+ * update"), which the board checks.
  */
 import { useEffect, useRef, useState } from "preact/hooks";
 import { backOf, confirm, loginLink, ScreenProps, toast } from "../core/app";
+import { board } from "../core/board";
 import { AuthError } from "../core/espauth";
 import { espFirmware, RESTART_SECONDS } from "../core/espfw";
-import { formatBytes } from "../core/espfs";
+import { fileSize } from "../core/html";
 import { Icon } from "../core/icons";
-import { printer } from "../core/printer";
 import { Empty, Header, ProgressBar, Step } from "../core/ui";
 
 type Phase = { kind: "idle" } | { kind: "sending"; pct: number } | { kind: "restarting"; left: number };
 
 function Current() {
-    const e = printer.esp;
+    const e = board.info;
     return (
         <div class="card" style="flex-direction:row;align-items:center;gap:12px">
             <span class="fill-blue" style="width:48px;height:48px;border-radius:14px;display:grid;place-items:center">
@@ -22,7 +23,7 @@ function Current() {
             </span>
             <span class="col" style="gap:2px">
                 <span style="font-size:17px;font-weight:600">ESP3D v{e.version}</span>
-                <span class="cap">Running on {e.hostname}</span>
+                <span class="cap">Running on {e.hostname || location.hostname}</span>
             </span>
         </div>
     );
@@ -46,6 +47,7 @@ export function EspUpdateScreen({ params }: ScreenProps) {
     const [error, setError] = useState("");
     const [needLogin, setNeedLogin] = useState(false);
     const picker = useRef<HTMLInputElement>(null);
+    useEffect(() => void board.loadInfo(), []);
 
     // Count down while the board restarts, then reload the page.
     useEffect(() => {
@@ -57,7 +59,7 @@ export function EspUpdateScreen({ params }: ScreenProps) {
 
     const pick = (f: File | undefined) => {
         if (!f) return;
-        if (!f.name.toLowerCase().endsWith(".bin")) return toast("Choose a .bin firmware file");
+        if (!/\.bin(\.gz)?$/i.test(f.name)) return toast("Choose a .bin or .bin.gz firmware file");
         setFile(f);
         setError("");
     };
@@ -66,7 +68,7 @@ export function EspUpdateScreen({ params }: ScreenProps) {
         if (!file) return;
         const ok = await confirm({
             title: "Update the ESP firmware?",
-            body: `${file.name} replaces ESP3D v${printer.esp.version}. Keep the board powered until it restarts.`,
+            body: `${file.name} replaces ESP3D v${board.info.version}. Keep the board powered until it restarts.`,
             confirmLabel: "Update",
         });
         if (!ok) return;
@@ -84,13 +86,13 @@ export function EspUpdateScreen({ params }: ScreenProps) {
         }
     };
 
-    if (!printer.esp.webUpdate) {
+    if (board.info.version && !board.info.webUpdate) {
         return (
             <div class="screen">
-                <Header title="Firmware update" back={backOf(params, "esp")} />
+                <Header title="Firmware update" back={backOf(params, "main")} />
                 <Current />
                 <Empty icon="download" title="Web update is off">
-                    Build ESP3D with WEB_UPDATE_FEATURE to update it from here.
+                    This firmware is built without update over HTTP.
                 </Empty>
             </div>
         );
@@ -99,7 +101,7 @@ export function EspUpdateScreen({ params }: ScreenProps) {
     const busy = phase.kind !== "idle";
     return (
         <div class="screen">
-            <Header title="Firmware update" back={busy ? undefined : backOf(params, "esp")} />
+            <Header title="Firmware update" back={busy ? undefined : backOf(params, "main")} />
             <Current />
 
             {phase.kind === "restarting" ? (
@@ -108,7 +110,7 @@ export function EspUpdateScreen({ params }: ScreenProps) {
                 <div class="fill" style="display:flex;flex-direction:column;gap:10px">
                     <div class="card">
                         <span style="font-size:15px;font-weight:600">How to update</span>
-                        <Step n={1}>Get the ESP3D .bin built for this board</Step>
+                        <Step n={1}>Get the firmware.bin built for this board</Step>
                         <Step n={2}>Choose it below and tap Update</Step>
                         <Step n={3}>The board restarts and this page reloads</Step>
                     </div>
@@ -120,7 +122,7 @@ export function EspUpdateScreen({ params }: ScreenProps) {
                                 <span class="ellipsis" style="font-size:15px;font-weight:600">
                                     {file.name}
                                 </span>
-                                <span class="cap">{formatBytes(file.size)}</span>
+                                <span class="cap">{fileSize(file.size)}</span>
                             </span>
                         </div>
                     )}
@@ -160,7 +162,7 @@ export function EspUpdateScreen({ params }: ScreenProps) {
                 <div class="row-2">
                     <button class="btn btn-secondary" onClick={() => picker.current?.click()}>
                         <Icon name="folder" size={20} />
-                        {file ? "Change file" : "Choose .bin"}
+                        {file ? "Change file" : "Choose file"}
                     </button>
                     <button class="btn btn-blue" disabled={!file} onClick={start}>
                         <Icon name="arrowUp" size={20} />
@@ -171,7 +173,7 @@ export function EspUpdateScreen({ params }: ScreenProps) {
             <input
                 ref={picker}
                 type="file"
-                accept=".bin"
+                accept=".bin,.gz"
                 hidden
                 aria-label="Firmware file"
                 onChange={(e) => {

@@ -2,13 +2,14 @@
  * App shell: hash router, app-wide toast, confirm and ask sheets.
  *
  * Screens are components that receive the route's query string as `params`.
- * The whole tree re-renders whenever the printer model changes (it ticks once
- * a second); Preact's diff keeps that cheap and preserves focus and taps.
+ * The whole tree re-renders whenever the board model or the UART link
+ * changes; Preact's diff keeps that cheap and preserves focus and taps.
  */
 import { ComponentType } from "preact";
 import { useEffect, useReducer, useState } from "preact/hooks";
 import { Icon } from "./icons";
-import { printer } from "./printer";
+import { board } from "./board";
+import { uart } from "./uart";
 
 export interface ScreenProps {
     params: URLSearchParams;
@@ -16,7 +17,7 @@ export interface ScreenProps {
 
 export type ScreenComponent = ComponentType<ScreenProps>;
 
-/** "#/keypad?h=e0" for route "keypad" and params {h: "e0"}. */
+/** "#/wifi?back=main" for route "wifi" and params {back: "main"}. */
 export function link(route: string, params: Record<string, string> = {}): string {
     const q = new URLSearchParams(params).toString();
     return `#/${route}${q ? "?" + q : ""}`;
@@ -155,11 +156,13 @@ export function App({ routes, home }: { routes: Record<string, ScreenComponent>;
         };
         addEventListener("hashchange", onHash);
         overlayListeners.add(rerender);
-        const unsubscribe = printer.subscribe(rerender);
+        const offBoard = board.subscribe(rerender);
+        const offUart = uart.subscribe(rerender);
         return () => {
             removeEventListener("hashchange", onHash);
             overlayListeners.delete(rerender);
-            unsubscribe();
+            offBoard();
+            offUart();
         };
     }, []);
 
