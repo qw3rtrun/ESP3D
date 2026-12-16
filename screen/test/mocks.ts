@@ -19,15 +19,23 @@ export interface SimSetting {
 /** What the tests use of config/simboard.js. */
 export interface SimBoard {
     settings: SimSetting[];
+    /** [ESP800]setup=1 was sent; the tests start with a board set up */
+    setupDone: boolean;
+    uartOn: boolean;
     accounts: Record<Account, string>;
     counters: { toUart: number; fromUart: number };
     value(group: string, name: string): string;
     setting(group: string, name: string): SimSetting;
-    run(line: string, level: Level): string | { code: number; text: string } | null;
+    run(line: string, level: Level, ctx?: { logout?: () => void }): string | { code: number; text: string } | null;
 }
 
-export function newSimBoard(opts: { owner?: () => { kind: string; ip: string } | null; onRestart?: () => void } = {}): SimBoard {
-    return new SimBoardJs({ bridge: () => ({ owner: opts.owner?.() ?? null }), onRestart: opts.onRestart }) as SimBoard;
+/** A simulated board, already set up unless opts.firstStart. */
+export function newSimBoard(
+    opts: { owner?: () => { kind: string; ip: string } | null; onRestart?: () => void; onClose?: (kind: string) => void; firstStart?: boolean } = {}
+): SimBoard {
+    const sim = new SimBoardJs({ bridge: () => ({ owner: opts.owner?.() ?? null }), onRestart: opts.onRestart, onClose: opts.onClose }) as SimBoard;
+    sim.setupDone = !opts.firstStart;
+    return sim;
 }
 
 // ---------------------------------------------------------- firmware

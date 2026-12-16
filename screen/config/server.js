@@ -13,8 +13,8 @@ const { SimBoard, VERSION } = require("./simboard");
  * It answers like the firmware's HTTP handlers (esp3d/src/modules/http/handlers):
  *   /login     handle-login.cpp     admin/admin and user/user, ESPSESSIONID cookie
  *   /updatefw  upload-updatefw.cpp  admin only; "restarts" (forgets the sessions)
- *   /command   handle-command.cpp   [ESPxxx] only (anything else: 400); the
- *                                   commands the web app uses (simboard.js)
+ *   /command   handle-command.cpp   [ESPxxx] only (anything else: 400); every
+ *                                   command of docs/Commands.md (simboard.js)
  *
  * The bridges, one client at a time across both, like modules/bridge:
  *   WebSocket on :8282 ([ESP161]): text or binary in, UART bytes out as binary
@@ -60,10 +60,9 @@ const sim = new SimBoard({
     ports: { http: port, telnet: TELNET_PORT, websocket: WS_PORT },
     bridge: () => bridge,
     onRestart: () => setTimeout(restart, 1000),
+    onClose: (kind) => bridge.owner?.kind === kind && bridge.owner.close(),
     log: (text) => log("command", chalk.blue, text),
 });
-const ACCOUNTS = sim.accounts;
-const counters = sim.counters;
 
 // ---------------------------------------------------------------- app
 
@@ -88,7 +87,7 @@ app.get("/login", (req, res) => {
     let status = "Wrong authentication!";
     if (q.SUBMIT !== undefined) {
         const user = String(q.USER || "");
-        if (ACCOUNTS[user] !== undefined && ACCOUNTS[user] === String(q.PASSWORD)) {
+        if (sim.accounts[user] !== undefined && sim.accounts[user] === String(q.PASSWORD)) {
             code = 200;
             status = "ok";
             if (level !== user) {
@@ -131,7 +130,7 @@ app.get("/command", (req, res) => {
     const level = levelOf(req);
     if (level === "guest") return refuse(res);
     const cmd = String(req.query.cmd || "");
-    const answer = sim.run(cmd, level);
+    const answer = sim.run(cmd, level, { logout: () => sessions.delete(sessionId(req)) });
     if (answer === null) return res.status(400).type("text/plain").send("error: only [ESPxxx] commands are accepted");
     const { code, text } = typeof answer === "string" ? { code: 200, text: answer } : answer;
     log("command", chalk.white, `${cmd} -> ${text.split("\n")[0].slice(0, 100)}`);
@@ -147,7 +146,8 @@ const uart = {
     socket: null,
     rx: "",
     write(bytes) {
-        counters.toUart += bytes.length;
+        if (!sim.uartOn) return; // [ESP900]DISABLE: bytes to the UART are dropped
+        sim.counters.toUart += bytes.length;
         if (UART_TCP) {
             if (!this.socket) this.connect();
             return this.socket.write(bytes);
@@ -165,7 +165,8 @@ const uart = {
         this.socket.on("close", () => (this.socket = null));
     },
     emit(bytes) {
-        counters.fromUart += bytes.length;
+        if (!sim.uartOn) return;
+        sim.counters.fromUart += bytes.length;
         bridge.owner?.send(bytes); // dropped when nobody has the UART
     },
 };

@@ -16,7 +16,7 @@ export interface BoardInfo {
     hostname: string;
     /** "STA", "AP", "Setup", "none" ... as [ESP800] says it */
     wifiMode: string;
-    /** the setup page is on (AP setup mode) */
+    /** first start: setup is not marked done yet ([ESP800]setup=1) */
     setup: boolean;
     /** the firmware asks for a login */
     authentication: boolean;
@@ -215,6 +215,14 @@ export class Board {
                 uartClient: d.UARTClient || "none",
                 webUpdate: d.WebUpdate === "Enabled",
             };
+        });
+    }
+
+    /** Marks the first setup done: Home stops showing the setup note. */
+    finishSetup(): Promise<void> {
+        return this.guard(async () => {
+            await command("[ESP800]setup=1");
+            this.info = { ...this.info, setup: false };
         });
     }
 

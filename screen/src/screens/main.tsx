@@ -113,7 +113,10 @@ export function MainScreen() {
                 <div class="fill scroll-y" style="display:flex;flex-direction:column;gap:12px">
                     {i.setup && (
                         <div class="tip" role="note">
-                            <strong>Setup mode.</strong> Set the Wi-Fi network to join, then restart.
+                            <strong>First start.</strong> Set the Wi-Fi network to join and the passwords, then restart.{" "}
+                            <button type="button" class="text-btn" onClick={() => board.finishSetup()}>
+                                Done
+                            </button>
                         </div>
                     )}
                     <UartCard />

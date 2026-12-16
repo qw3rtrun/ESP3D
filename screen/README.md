@@ -49,9 +49,14 @@ regenerated header with the change. Format with Prettier at width 160.
 is not its own to it, as if the page came from the board.
 
 - `/login`: `admin`/`admin` and `user`/`user` (`ESP3D_AUTH=off`: no login).
-- `/command`: the commands the app uses, from `config/simboard.js`, which
-  holds `[ESP400]`'s settings with the firmware's groups, names and limits.
-  Help comes from `ESP0.cpp`.
+- `/command`: every command of [docs/Commands.md](../docs/Commands.md), from
+  `config/simboard.js`, with the firmware's answers (plain and `json`) and
+  access levels. It holds `[ESP400]`'s settings with the firmware's groups,
+  names and limits, so `[ESP110]`, `[ESP902]` and the others change the same
+  values. Help comes from `ESP0.cpp`. It starts as a first start
+  (`[ESP800]` `Setup: Enabled`); `[ESP130]`/`[ESP160]CLOSE` disconnect the
+  bridge's client, `[ESP900]DISABLE` stops the UART, `[ESP444]RESET` goes back
+  to the defaults, `[ESP500]LOGOUT` ends the session.
 - `/updatefw`: admin only; a good upload "restarts".
 - The bridges: WebSocket on 8282, telnet (raw TCP) on 2323, one client across
   both. The UART echoes each line (`echo: <line>`), or with
@@ -59,7 +64,9 @@ is not its own to it, as if the page came from the board.
   connection, e.g. to a serial-to-TCP tool.
 
 The tests use the same `simboard.js` behind a mock `/command`
-(`test/mocks.ts`), so the board code runs against the simulated firmware.
+(`test/mocks.ts`, a board already set up), so the board code runs against the
+simulated firmware; `test/simboard.test.ts` checks its answers against the
+firmware's. A change to a command's answer goes in both.
 
 ## Layout
 

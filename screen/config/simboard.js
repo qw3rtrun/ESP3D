@@ -2,11 +2,10 @@ const fs = require("fs");
 const path = require("path");
 
 /*
- * The firmware's [ESPxxx] commands, as the web app uses them: settings
- * ([ESP400]/[ESP401], same groups and names as core/commands/ESP400.cpp),
- * board info ([ESP800]), status ([ESP420]), Wi-Fi scan ([ESP410]),
- * restart ([ESP444]), help ([ESP]). Used by the simulator (server.js) and by
- * the tests (test/mocks.ts).
+ * The firmware's [ESPxxx] commands (docs/Commands.md), answered like
+ * core/commands/ESPxxx.cpp: same access levels, same plain and JSON answers,
+ * same settings ([ESP400]'s groups and names). Used by the simulator
+ * (server.js) and by the tests (test/mocks.ts).
  */
 const VERSION = "3.0.0-minimal";
 
@@ -119,19 +118,67 @@ const NETWORKS = [
     { SSID: 'Neighbour "5G"', SIGNAL: "34", IS_PROTECTED: "1" },
 ];
 
+const ON_OFF = { ON: "1", OFF: "0" };
+
+/**
+ * Commands that show or set one setting: [group, name, labels, options].
+ * labels: what the command takes and shows, to the stored value (else the
+ * value itself). options.password: never shown, NOPASSWORD for empty;
+ * options.access: "admin" to read too, "user" to set; options.close: CLOSE
+ * disconnects the bridge's client.
+ */
+const SETTING_COMMANDS = {
+    100: ["network/sta", "SSID"],
+    101: ["network/sta", "pwd", null, { password: true }],
+    102: ["network/sta", "ip mode", { DHCP: "1", STATIC: "0" }],
+    104: ["network/sta", "sta fallback mode", { "WIFI-SETUP": "5", OFF: "0" }],
+    105: ["network/ap", "SSID"],
+    106: ["network/ap", "pwd", null, { password: true }],
+    107: ["network/ap", "ip"],
+    108: ["network/ap", "channel"],
+    109: ["network/sta", "sta fallback retry", ON_OFF],
+    110: ["network/network", "radio mode", { "WIFI-STA": "1", "WIFI-AP": "2", "WIFI-SETUP": "5", OFF: "0" }],
+    112: ["network/network", "hostname"],
+    114: ["network/network", "radio_boot", ON_OFF],
+    120: ["service/http", "enable", ON_OFF],
+    121: ["service/http", "port"],
+    130: ["service/telnetp", "enable", ON_OFF, { close: "telnet" }],
+    131: ["service/telnetp", "port"],
+    160: ["service/websocketp", "enable", ON_OFF, { close: "websocket" }],
+    161: ["service/websocketp", "port"],
+    510: ["security/security", "session timeout", null, { access: "admin" }],
+    550: ["security/security", "adm pwd", null, { password: true, access: "admin" }],
+    555: ["security/security", "user pwd", null, { password: true, access: "user" }],
+    901: ["uart/uart", "baud"],
+    902: ["uart/uart", "framing", Object.fromEntries(FRAMINGS.map(([l, v]) => [l, String(v)]))],
+    903: ["uart/uart", "pins", { DEFAULT: "0", SWAPPED: "1", TX2: "2" }],
+};
+
+const STA_IP = { IP: "ip", GW: "gw", MSK: "msk", DNS: "DNS" };
+
 class SimBoard {
     /**
      * opts.auth: authentication on; opts.ports: { http, telnet, websocket };
-     * opts.bridge(): { owner: null | { kind, ip } }; opts.onRestart()
+     * opts.bridge(): { owner: null | { kind, ip } }; opts.onRestart();
+     * opts.onClose(kind): [ESP130]/[ESP160]CLOSE; opts.log(text)
      */
     constructor(opts = {}) {
         this.auth = opts.auth !== false;
         this.ports = { http: 80, telnet: 23, websocket: 8282, ...opts.ports };
         this.bridge = opts.bridge || (() => ({ owner: null }));
         this.onRestart = opts.onRestart || (() => {});
+        this.onClose = opts.onClose || (() => {});
         this.log = opts.log || (() => {});
+        this.reset();
+    }
+
+    /** Every setting back to its default ([ESP444]RESET, first start). */
+    reset() {
         this.accounts = { admin: "admin", user: "user" };
         this.counters = { toUart: 0, fromUart: 0 };
+        /** ESP_SETUP: [ESP800] says "Setup: Enabled" until setup=1 */
+        this.setupDone = false;
+        this.uartOn = true;
         this.settings = SETTINGS.map((s) => ({ ...s }));
         for (const s of this.settings) {
             if (s.F === "service/telnetp" && s.H === "port") s.V = String(this.ports.telnet);
@@ -148,9 +195,22 @@ class SimBoard {
         return this.setting(f, h).V;
     }
 
+    /** Stores a value; keeps the login passwords in step. */
+    store(s, v) {
+        s.V = v;
+        if (s.F === "security/security" && isPassword(s)) this.accounts[s.H === "adm pwd" ? "admin" : "user"] = v;
+        this.log(`${s.F}/${s.H} = ${isPassword(s) ? "********" : v}`);
+    }
+
     /** the bridge is on: its port, else 0 */
     servicePort(group) {
         return this.value(group, "enable") === "1" ? Number(this.value(group, "port")) : 0;
+    }
+
+    /** "sta", "ap" or "" (Wi-Fi off) */
+    wifiMode() {
+        if (this.value("network/network", "radio_boot") !== "1") return "";
+        return { 1: "sta", 2: "ap", 5: "ap" }[this.value("network/network", "radio mode")] || "";
     }
 
     status() {
@@ -159,7 +219,10 @@ class SimBoard {
         const owner = this.bridge().owner;
         const telnet = this.servicePort("service/telnetp");
         const ws = this.servicePort("service/websocketp");
-        const uart = value("uart/uart", "baud") + " " + optionLabel(setting("uart/uart", "framing")) + ", " + optionLabel(setting("uart/uart", "pins"));
+        const uart = this.uartOn
+            ? value("uart/uart", "baud") + " " + optionLabel(setting("uart/uart", "framing")) + ", " + optionLabel(setting("uart/uart", "pins"))
+            : "OFF";
+        const mode = this.wifiMode();
         const items = [
             ["chip id", "56398"],
             ["CPU Freq", "160Mhz"],
@@ -168,39 +231,57 @@ class SimBoard {
             ["SDK", "2.2.2-dev(38a443e)"],
             ["Arduino", "3.1.2"],
             ["flash size", "1.00 MB"],
-            ["size for update", "540.00 KB"],
+            ["size for update", "536.00 KB"],
             ["UART", uart],
             ["UART client", owner ? owner.kind : "none"],
             ["UART bytes", `${this.counters.toUart} sent / ${this.counters.fromUart} received`],
-            ["wifi", "ON"],
-            ["hostname", value("network/network", "hostname")],
-            ["MDNS", "ON"],
-            ["HTTP port", value("service/http", "port")],
         ];
+        if (mode) items.push(["sleep mode", "none"]);
+        items.push(["wifi", mode ? "ON" : "OFF"], ["hostname", value("network/network", "hostname")], ["MDNS", mode ? "ON" : "OFF"]);
+        if (value("service/http", "enable") === "1") items.push(["HTTP port", value("service/http", "port")]);
         if (telnet) items.push(["Telnet port", String(telnet)]);
         if (owner?.kind === "telnet") items.push(["Telnet Client", owner.ip]);
         if (ws) items.push(["Websocket port", String(ws)]);
         if (owner?.kind === "websocket") items.push(["Websocket Client", owner.ip]);
-        items.push(
-            ["wifi mode", "sta"],
-            ["mac", "84:F3:EB:12:34:56"],
-            ["SSID", value("network/sta", "SSID")],
-            ["signal", "88%"],
-            ["ip mode", value("network/sta", "ip mode") === "1" ? "dhcp" : "static"],
-            ["ip", "192.168.1.57"],
-            ["gw", "192.168.1.1"],
-            ["msk", "255.255.255.0"],
-            ["DNS", "192.168.1.1"],
-            ["FW ver", VERSION]
-        );
+        if (mode === "sta") {
+            const dhcp = value("network/sta", "ip mode") === "1";
+            items.push(
+                ["wifi mode", "sta"],
+                ["mac", "84:F3:EB:12:34:56"],
+                ["SSID", value("network/sta", "SSID")],
+                ["signal", "88%"],
+                ["phy mode", "11n"],
+                ["channel", "6"],
+                ["ip mode", dhcp ? "dhcp" : "static"],
+                ["ip", dhcp ? "192.168.1.57" : value("network/sta", "ip")],
+                ["gw", dhcp ? "192.168.1.1" : value("network/sta", "gw")],
+                ["msk", dhcp ? "255.255.255.0" : value("network/sta", "msk")],
+                ["DNS", dhcp ? "192.168.1.1" : value("network/sta", "DNS")]
+            );
+        } else if (mode === "ap") {
+            items.push(
+                ["wifi mode", "ap"],
+                ["mac", "86:F3:EB:12:34:56"],
+                ["SSID", value("network/ap", "SSID")],
+                ["visible", "yes"],
+                ["authentication", value("network/ap", "pwd") ? "WPA2" : "none"],
+                ["DHCP Server", "ON"],
+                ["ip", value("network/ap", "ip")],
+                ["gw", value("network/ap", "ip")],
+                ["msk", "255.255.255.0"],
+                ["clients", "0"]
+            );
+        }
+        items.push(["FW ver", VERSION]);
         return items;
     }
 
     /**
      * Answer of the firmware for one command line at a login level: the text,
      * { code: 401, text } when refused, or null if it is not [ESPxxx].
+     * ctx.logout(): ends the HTTP session ([ESP500]LOGOUT).
      */
-    run(line, level) {
+    run(line, level, ctx = {}) {
         const value = (f, h) => this.value(f, h);
         const owner = this.bridge().owner;
         const m = /^\[ESP(\d*)\](.*)$/.exec(line.trim());
@@ -209,10 +290,37 @@ class SimBoard {
         const args = m[2].trim();
         const json = /(^|\s)json(=(yes|true|1))?(\s|$)/i.test(args);
         const param = args.replace(/(^|\s)json(=\S*)?/gi, "").trim();
+        // get_clean_param: the parameter without tags, escapes resolved
+        const clean = param.replace(/\\(.)/g, "$1");
         const ok = (data) => JSON.stringify({ cmd: String(id), status: "ok", data });
         const err = (data) => (json ? JSON.stringify({ cmd: String(id), status: "error", data }) : data + "\n");
+        // dispatchAnswer: a plain answer, or {"data":"..."} (an object as it is)
+        const answer = (data) => (json ? ok(data) : (typeof data === "string" ? data : JSON.stringify(data)) + "\n");
         const lines = (pairs) => pairs.map(([k, v]) => `${k}: ${v}`).join("\n") + "\n";
         const denied = { code: 401, text: err("Wrong authentication level") };
+        const admin = level === "admin";
+
+        if (SETTING_COMMANDS[id]) {
+            const [group, name, labels, opt = {}] = SETTING_COMMANDS[id];
+            const s = this.setting(group, name);
+            if (opt.access === "admin" && !admin) return denied;
+            if (!clean) {
+                if (opt.password) return err(id === 101 || id === 106 ? "Password not displayable" : "Invalid parameters");
+                const label = labels && Object.keys(labels).find((k) => labels[k] === s.V);
+                return answer(labels ? label || "Unknown" : s.V);
+            }
+            if (!admin && opt.access !== "user") return denied;
+            if (opt.close && clean.toUpperCase() === "CLOSE") {
+                this.onClose(opt.close);
+                return answer("ok");
+            }
+            let v = clean;
+            if (labels) v = labels[clean.toUpperCase()] ?? labels[clean];
+            if (opt.password && clean === "NOPASSWORD") v = "";
+            if (v === undefined || !validFor(s, v)) return err("Invalid parameter");
+            this.store(s, v);
+            return answer("ok");
+        }
 
         switch (id) {
             case 0: {
@@ -223,31 +331,51 @@ class SimBoard {
                 }
                 return json ? ok(HELP.map((h) => ({ id: String(helpId(h)), help: h }))) : "[List of ESP3D commands]\n" + HELP.join("\n") + "\nok\n";
             }
+            case 103: {
+                if (!clean) {
+                    const ip = Object.fromEntries(Object.entries(STA_IP).map(([k, n]) => [k.toLowerCase(), value("network/sta", n)]));
+                    return answer(json ? ip : `IP: ${ip.ip}, GW: ${ip.gw}, MSK: ${ip.msk}, DNS: ${ip.dns}`);
+                }
+                if (!admin) return denied;
+                const given = Object.keys(STA_IP).filter((k) => getParam(param, k + "=") !== undefined);
+                if (!given.length || given.some((k) => !validFor(this.setting("network/sta", STA_IP[k]), getParam(param, k + "="))))
+                    return err("Invalid parameter");
+                for (const k of given) this.store(this.setting("network/sta", STA_IP[k]), getParam(param, k + "="));
+                return answer("ok");
+            }
             case 111: {
-                const all = { ip: "192.168.1.57", gw: "192.168.1.1", msk: "255.255.255.0", dns: "192.168.1.1" };
-                if (!/(^|\s)ALL(\s|$)/.test(param)) return json ? ok(all.ip) : all.ip + "\n";
+                const sta = this.wifiMode() === "sta";
+                const dhcp = value("network/sta", "ip mode") === "1";
+                const all = sta
+                    ? dhcp
+                        ? { ip: "192.168.1.57", gw: "192.168.1.1", msk: "255.255.255.0", dns: "192.168.1.1" }
+                        : { ip: value("network/sta", "ip"), gw: value("network/sta", "gw"), msk: value("network/sta", "msk"), dns: value("network/sta", "DNS") }
+                    : { ip: value("network/ap", "ip"), gw: value("network/ap", "ip"), msk: "255.255.255.0", dns: value("network/ap", "ip") };
+                if (!/(^|\s)ALL(\s|$)/.test(param)) return answer(all.ip);
                 return json ? ok(all) : `IP: ${all.ip}\nGW: ${all.gw}\nMSK: ${all.msk}\nDNS: ${all.dns}\n`;
             }
-            case 112:
-                return json ? ok(value("network/network", "hostname")) : value("network/network", "hostname") + "\n";
+            case 115:
+                if (!clean) return answer(this.wifiMode() ? "ON" : "OFF");
+                if (!admin) return denied;
+                if (!["ON", "OFF"].includes(clean.toUpperCase())) return err("Invalid parameter");
+                return answer("ok");
             case 400:
                 return json
                     ? ok(this.settings.map(settingJson))
                     : "Settings:\n" + this.settings.map((s) => `${s.F}/${s.H}: ${settingJson(s).V}`).join("\n") + "\nok\n";
             case 401: {
-                if (level !== "admin") return denied;
+                if (!admin) return denied;
                 const P = Number(getParam(param, "P=")),
                     T = getParam(param, "T="),
                     V = getParam(param, "V=");
                 const s = this.settings.find((x) => x.P === P);
                 if (!s || T !== s.T || V === undefined) return err("Invalid parameters");
                 if (!validFor(s, V)) return err("Invalid value for T");
-                s.V = V;
-                if (s.F === "security/security" && isPassword(s)) this.accounts[s.H === "adm pwd" ? "admin" : "user"] = V;
-                this.log(`${s.F}/${s.H} = ${isPassword(s) ? "********" : V}`);
-                return json ? ok("ok") : "ok\n";
+                this.store(s, V);
+                return answer("ok");
             }
             case 410:
+                if (!this.wifiMode()) return err("WiFi not enabled");
                 return json
                     ? ok(NETWORKS)
                     : "Start Scan\n" +
@@ -257,29 +385,58 @@ class SimBoard {
                 const items = this.status();
                 return json ? ok(items.map(([id, value]) => ({ id, value }))) : "Configuration:\n" + lines(items) + "ok\n";
             }
-            case 444:
-                if (level !== "admin") return denied;
-                if (!/RESTART/.test(param)) return err("Invalid parameters");
-                this.log("restart requested");
-                this.onRestart();
-                return json ? ok("Restart ongoing") : "Restart ongoing\n";
+            case 444: {
+                if (!admin) return denied;
+                const has = (tag) => new RegExp(`(^|\\s)${tag}(\\s|$)`).test(param);
+                if (!has("RESTART") && !has("RESET")) return err("Invalid parameters");
+                const done = [];
+                if (has("RESET")) {
+                    this.reset();
+                    this.log("settings reset");
+                    done.push("Reset done");
+                }
+                if (has("RESTART")) {
+                    this.log("restart requested");
+                    this.onRestart();
+                    done.push("Now restarting...");
+                }
+                return answer(done.join(", "));
+            }
+            case 450:
+                if (!this.wifiMode()) return err("Network not enabled");
+                return json ? ok([]) : "Start Scan\nEnd Scan\n";
+            case 500:
+                if (clean && clean.toUpperCase() !== "LOGOUT") return err("Invalid parameters");
+                if (clean) {
+                    ctx.logout?.();
+                    return answer("guest");
+                }
+                return answer(level);
             case 800: {
+                const setup = getParam(param, "setup=");
+                if (setup !== undefined) this.setupDone = setup === "1";
                 const info = {
                     FWVersion: VERSION,
-                    Setup: value("network/network", "radio mode") === "5" ? "Enabled" : "Disabled",
+                    Setup: this.setupDone ? "Disabled" : "Enabled",
                     Authentication: this.auth ? "Enabled" : "Disabled",
                     TelnetPort: String(this.servicePort("service/telnetp")),
                     WebSocketPort: String(this.servicePort("service/websocketp")),
                     UARTClient: owner ? owner.kind : "none",
                     Hostname: value("network/network", "hostname"),
-                    WiFiMode: "STA",
-                    WebUpdate: "Enabled",
                 };
+                const mode = this.wifiMode();
+                if (mode) info.WiFiMode = mode.toUpperCase();
+                info.WebUpdate = "Enabled";
                 return json ? ok(info) : lines(Object.entries(info));
             }
+            case 900:
+                if (!clean) return answer(this.uartOn ? "ENABLED" : "DISABLED");
+                if (!admin) return denied;
+                if (!["ENABLE", "DISABLE"].includes(clean.toUpperCase())) return err("Invalid parameters");
+                this.uartOn = clean.toUpperCase() === "ENABLE";
+                return answer("ok");
             default:
-                if (HELP.some((h) => helpId(h) === id)) return `ESP3D simulator: [ESP${id}] is not simulated\n`;
-                return err("Invalid Command");
+                return json ? JSON.stringify({ cmd: `[ESP${id}]`, status: "error", data: "Invalid Command" }) : `Invalid Command: [ESP${id}]\n`;
         }
     }
 }

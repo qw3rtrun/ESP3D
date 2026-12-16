@@ -40,10 +40,15 @@ describe("Home", () => {
         expect(screen.getByText("Log in").getAttribute("href")).toBe("#/login?back=main&as=admin");
     });
 
-    it("points to the Wi-Fi setup in setup mode", async () => {
-        cmds().sim.setting("network/network", "radio mode").V = "5";
+    it("points to the setup on first start, until it is marked done", async () => {
+        cmds().sim.setupDone = false;
         renderApp();
         await flush();
-        expect(screen.getByRole("note").textContent).toContain("Setup mode");
+        expect(screen.getByRole("note").textContent).toContain("First start");
+        screen.getByRole("button", { name: "Done" }).click();
+        await flush();
+        expect(cmds().sent).toContain("[ESP800]setup=1 json");
+        expect(cmds().sim.setupDone).toBe(true);
+        expect(screen.queryByRole("note")).toBeNull();
     });
 });

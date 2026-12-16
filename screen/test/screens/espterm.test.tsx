@@ -65,7 +65,7 @@ describe("ESP terminal", () => {
         const spans = [...document.querySelectorAll(".console-log span")] as HTMLElement[];
         expect(spans.map((s) => [s.textContent, s.style.color])).toEqual([
             [">>> [ESP999]", "var(--log-cmd)"],
-            ["Invalid Command", "var(--log-warn)"],
+            ["Invalid Command: [ESP999]", "var(--log-warn)"],
             [">>> G28", "var(--log-cmd)"],
             ["error: only [ESPxxx] commands are accepted", "var(--log-warn)"],
         ]);
