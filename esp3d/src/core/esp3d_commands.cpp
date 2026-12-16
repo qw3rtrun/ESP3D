@@ -20,29 +20,10 @@
 #include "esp3d_commands.h"
 
 #include "../include/esp3d_config.h"
+#include "../modules/http/http_server.h"
 #include "esp3d.h"
 #include "esp3d_settings.h"
 #include "esp3d_string.h"
-
-#if defined(ESP_LOG_FEATURE)
-const char* const esp3dclientstr[] = {"no_client", "http", "command", "system"};
-#define GETCLIENTSTR(id)                                            \
-  static_cast<uint8_t>(id) < sizeof(esp3dclientstr) / sizeof(char*) \
-      ? esp3dclientstr[static_cast<uint8_t>(id)]                    \
-      : "Out of index"
-
-const char* const esp3dmsgstr[] = {"head", "core", "tail", "unique"};
-static_assert(sizeof(esp3dmsgstr) / sizeof(esp3dmsgstr[0]) ==
-                  static_cast<uint8_t>(ESP3DMessageType::unique) + 1,
-              "esp3dmsgstr out of sync with ESP3DMessageType");
-#define GETMSGTYPESTR(id)                                                    \
-  static_cast<uint8_t>(id) <= static_cast<uint8_t>(ESP3DMessageType::unique) \
-      ? esp3dmsgstr[static_cast<uint8_t>(id)]                                \
-      : "Out of index"
-
-#endif  // defined(ESP_LOG_FEATURE)
-
-#include "../modules/http/http_server.h"
 
 ESP3DCommands esp3d_commands;
 
@@ -62,34 +43,6 @@ bool ESP3DCommands::is_esp_command(uint8_t* sbuf, size_t len) {
     return true;
   }
   return false;
-}
-
-const char* ESP3DCommands::format_response(uint cmdID, bool isjson, bool isok,
-                                           const char* message) {
-  static String res;
-  res = "";
-  if (!isjson) {
-    res += message;
-  } else {
-    res = "{\"cmd\":\"";
-    res += String(cmdID);
-    res += "\",\"status\":\"";
-    if (isok) {
-      res += "ok";
-    } else {
-      res += "error";
-    }
-    res += "\",\"data\":";
-    if (message[0] != '{') {
-      res += "\"";
-    }
-    res += message;
-    if (message[0] != '{') {
-      res += "\"";
-    }
-    res += "}";
-  }
-  return res.c_str();
 }
 
 bool ESP3DCommands::hasTag(ESP3DMessage* msg, uint start, const char* label) {
@@ -151,12 +104,8 @@ const char* ESP3DCommands::get_param(ESP3DMessage* msg, uint start,
     esp3d_log_e("no message");
     return "";
   }
-  return get_param((const char*)msg->data, msg->size, start, label, found);
-}
-
-const char* ESP3DCommands::get_param(const char* data, uint size, uint start,
-                                     const char* label, bool* found) {
-  esp3d_log("get_param %s", label);
+  const char* data = (const char*)msg->data;
+  uint size = msg->size;
   int startPos = -1;
   uint lenLabel = strlen(label);
   static String value;
@@ -730,18 +679,11 @@ bool ESP3DCommands::formatCommand(char* cmd, size_t len) {
   return false;
 }
 
-// Only HTTP /command comes here: [ESPxxx] commands run, anything else is
-// refused (the UART belongs to the bridge client)
+// Only HTTP /command comes here, which has checked that it is an [ESPxxx]
+// command
 void ESP3DCommands::process(ESP3DMessage* msg) {
   if (!msg) {
     esp3d_log_e("no msg");
-    return;
-  }
-  if (!is_esp_command(msg->data, msg->size)) {
-    msg->target = msg->origin;
-    msg->origin = ESP3DClientType::command;
-    msg->type = ESP3DMessageType::unique;
-    dispatch(msg, "error: only [ESPxxx] commands are accepted");
     return;
   }
   uint cmdId = 0;
@@ -808,20 +750,6 @@ bool ESP3DCommands::dispatch(ESP3DMessage* msg, uint8_t* sbuf, size_t len) {
   return dispatch(msg);
 }
 
-bool ESP3DCommands::dispatch(uint8_t* sbuf, size_t size, ESP3DClientType target,
-                             ESP3DRequest requestId, ESP3DMessageType type,
-                             ESP3DClientType origin,
-                             ESP3DAuthenticationLevel authentication_level) {
-  ESP3DMessage* newMsgPtr = esp3d_message_manager.newMsg(origin, target);
-  if (newMsgPtr) {
-    newMsgPtr->request_id = requestId;
-    newMsgPtr->type = type;
-    newMsgPtr->authentication_level = authentication_level;
-    return dispatch(newMsgPtr, sbuf, size);
-  }
-  esp3d_log_e("no newMsgPtr");
-  return false;
-}
 bool ESP3DCommands::dispatch(const char* sbuf, ESP3DClientType target,
                              ESP3DRequest requestId, ESP3DMessageType type,
                              ESP3DClientType origin,

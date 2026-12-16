@@ -32,7 +32,6 @@ enum class ESP3DClientType : uint8_t {
   no_client = 0,
   http,
   command,  // origin only
-  system,   // origin only
 };
 
 #ifdef __cplusplus
