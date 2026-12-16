@@ -42,18 +42,27 @@ const char* esp3d_string::jsonEscape(const char* s) {
   return tmp.c_str();
 }
 
-const char* esp3d_string::formatBytes(uint64_t bytes) {
-  static String res;
+// with two decimals, in integers: float formatting would pull printf's float
+// code into the image
+const char* esp3d_string::formatBytes(uint32_t bytes) {
+  static char res[16];
   if (bytes < 1024) {
-    res = String((uint16_t)bytes) + " B";
-  } else if (bytes < (1024 * 1024)) {
-    res = String((float)(bytes / 1024.0), 2) + " KB";
-  } else if (bytes < (1024 * 1024 * 1024)) {
-    res = String((float)(bytes / 1024.0 / 1024.0), 2) + " MB";
-  } else {
-    res = String((float)(bytes / 1024.0 / 1024.0 / 1024.0), 2) + " GB";
+    snprintf(res, sizeof(res), "%u B", (unsigned)bytes);
+    return res;
   }
-  return res.c_str();
+  const char* unit = "KB";
+  uint32_t div = 1024;
+  if (bytes >= 1024UL * 1024 * 1024) {
+    unit = "GB";
+    div = 1024UL * 1024 * 1024;
+  } else if (bytes >= 1024UL * 1024) {
+    unit = "MB";
+    div = 1024UL * 1024;
+  }
+  uint32_t hundredths = ((uint64_t)bytes * 100 + div / 2) / div;
+  snprintf(res, sizeof(res), "%u.%02u %s", (unsigned)(hundredths / 100),
+           (unsigned)(hundredths % 100), unit);
+  return res;
 }
 
 bool esp3d_string::isPrintableChar(char ch) {
