@@ -22,7 +22,8 @@
 #define _ESP3D_STRING_H
 #include <stdint.h>
 namespace esp3d_string {
-const char* encodeString(const char* s);
+// escapes s for a JSON string value (\" \\ and control characters)
+const char* jsonEscape(const char* s);
 const char* formatBytes(uint64_t bytes);
 bool isPrintableChar(char c);
 }  // namespace esp3d_string

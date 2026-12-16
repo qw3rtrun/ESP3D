@@ -23,17 +23,21 @@
 
 #include "../include/esp3d_config.h"
 
-const char* esp3d_string::encodeString(const char* s) {
+const char* esp3d_string::jsonEscape(const char* s) {
   static String tmp;
-  tmp = s;
-  while (tmp.indexOf("'") != -1) {
-    tmp.replace("'", "&#39;");
-  }
-  while (tmp.indexOf("\"") != -1) {
-    tmp.replace("\"", "&#34;");
-  }
-  if (tmp == "") {
-    tmp = " ";
+  tmp = "";
+  for (; *s; s++) {
+    char c = *s;
+    if (c == '"' || c == '\\') {
+      tmp += '\\';
+      tmp += c;
+    } else if ((uint8_t)c < 0x20) {
+      char buf[7];
+      snprintf(buf, sizeof(buf), "\\u%04x", (uint8_t)c);
+      tmp += buf;
+    } else {
+      tmp += c;
+    }
   }
   return tmp.c_str();
 }

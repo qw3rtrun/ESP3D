@@ -22,6 +22,7 @@
 #include "../include/esp3d_config.h"
 #include "esp3d.h"
 #include "esp3d_settings.h"
+#include "esp3d_string.h"
 
 #if defined(ESP_LOG_FEATURE)
 const char* const esp3dclientstr[] = {"no_client", "http", "command", "system"};
@@ -545,7 +546,7 @@ bool ESP3DCommands::dispatchSetting(bool json, const char* filter,
         tmpstr += "S";
     }
     tmpstr += "\",\"V\":\"";
-    tmpstr += value;  // TODO: need to encode string ?
+    tmpstr += esp3d_string::jsonEscape(value.c_str());
     tmpstr += "\",\"H\":\"";
     tmpstr += help;
     tmpstr += "\"";
@@ -679,7 +680,7 @@ bool ESP3DCommands::dispatchKeyValue(bool json, const char* key,
   } else {
     tmpstr += ": ";
   }
-  tmpstr += value;
+  tmpstr += json ? esp3d_string::jsonEscape(value) : value;
   if (json) {
     tmpstr += "\"";
     if (nested) {
@@ -707,7 +708,7 @@ bool ESP3DCommands::dispatchIdValue(bool json, const char* Id,
   } else {
     tmpstr += ": ";
   }
-  tmpstr += value;
+  tmpstr += json ? esp3d_string::jsonEscape(value) : value;
   if (json) {
     tmpstr += "\"}";
   } else {

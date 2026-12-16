@@ -84,7 +84,7 @@ void ESP3DCommands::ESP410(int cmd_params_pos, ESP3DMessage* msg) {
           total++;
           if (json) {
             tmpstr += "{\"SSID\":\"";
-            tmpstr += esp3d_string::encodeString(WiFi.SSID(i).c_str());
+            tmpstr += esp3d_string::jsonEscape(WiFi.SSID(i).c_str());
           } else {
             tmpstr += WiFi.SSID(i).c_str();
           }
@@ -151,4 +151,3 @@ void ESP3DCommands::ESP410(int cmd_params_pos, ESP3DMessage* msg) {
     esp3d_log_e("Error sending response to clients");
   }
 }
-
