@@ -16,7 +16,8 @@ pio run -e esp01_1m -t upload
 pio device monitor -e esp01_1m   # 115200
 ```
 
-- Every env uses a flash layout without a filesystem (`eagle.flash.1m.ld`, `eagle.flash.4m.ld`). An update over HTTP writes the new image into the free sketch space, so `firmware.bin` must stay under half of it, minus a sector: about 510 KB on 1 MB boards (`ESP3DHal::maxUpdateSize()`). It is about 430 KB; CI (`.github/workflows/build.yml`) fails above the limit. Check the size after any change that adds code.
+- Every env uses a flash layout without a filesystem (`eagle.flash.1m.ld`, `eagle.flash.4m.ld`). An update over HTTP writes the new image into the free sketch space, so `firmware.bin` must stay under half of it, minus a sector: about 510 KB on 1 MB boards (`ESP3DHal::maxUpdateSize()`). It is about 405 KB; CI (`.github/workflows/build.yml`) fails above the limit. Check the size after any change that adds code.
+- `tools/no_float_io.py` drops the core's forced printf/scanf float support (about 17 KB): `%f` prints nothing, format numbers as integers.
 - There are no firmware unit tests. Check a change by building `esp01_1m` and `esp12_4m`.
 - Formatting: `python tools/format_sources.py` (clang-format, Google style) for `esp3d/`.
 - Per-board UART defaults: build flags `-DDEFAULT_BAUD_RATE=…` and `-DDEFAULT_SERIAL_PINS=ESP_SERIAL_PINS_DEFAULT|SWAPPED|TX2`.
@@ -42,7 +43,7 @@ Compile-time options are few and live in `esp3d/configuration.h`: a station to j
 
 **Settings (`core/esp3d_settings.*`).** One table, `ESP3DSettingsData[]`: offset (`ESP_*` in `include/esp3d_defines.h`), type, size, default. EEPROM of 512 bytes; the version string `ESP3DM1` at offset 0 resets everything when it changes, so change it when the layout changes. Access through the static `ESP3DSettings::read*/write*`; validation in `isValid*Setting`. `[ESP400]` lists the settings for the web app (group `F` + name `H` identify each one there, keep them stable), `[ESP401]` writes one.
 
-**Network.** `modules/wifi` (station, AP, setup AP and the station fallback), `modules/network` (`NetConfig`, `netservices.cpp` starts mDNS, the captive DNS in setup mode, HTTP, telnet, WebSocket), `modules/mDNS`, `modules/authentication` (HTTP sessions and basic auth; levels guest/user/admin; the bridges have none).
+**Network.** `modules/wifi` (station, AP, setup AP and the station fallback), `modules/network` (`NetConfig`, `netservices.cpp` starts mDNS, the captive DNS in setup mode, HTTP, telnet, WebSocket), `modules/mDNS`, `modules/authentication` (HTTP sessions from `/login` or `pwd=`; levels guest/user/admin; the bridges have none).
 
 **HTTP (`modules/http`).** `/` serves the web app from `screen.h` (`handle-root.cpp`); `/command`, `/login`, `/updatefw` (`upload-updatefw.cpp` writes the image, `handle-updatefw.cpp` reports and restarts); unknown paths redirect to `/` in setup mode (captive portal), else 404.
 

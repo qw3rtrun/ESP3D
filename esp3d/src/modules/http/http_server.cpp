@@ -75,9 +75,7 @@ bool HTTP_Server::begin() {
   }
 
   init_handlers();
-  // here the list of headers to be recorded
-  // Autorization is already added
-  // ask server to track these headers
+  // the headers to keep for the handlers
   const char* headerkeys[] = {"Cookie", "Content-Length"};
   size_t headerkeyssize = sizeof(headerkeys) / sizeof(char*);
   _webserver->collectHeaders(headerkeys, headerkeyssize);

@@ -54,16 +54,6 @@ ESP3DAuthenticationLevel AuthenticationService::getAuthenticatedLevel(
       }
     }
     if (_webserver) {
-      if (_webserver->hasHeader("Authorization")) {
-        // esp3d_log("Check authorization %",(_webserver->uri()).c_str());
-        if (_webserver->authenticate(DEFAULT_ADMIN_LOGIN, _adminpwd.c_str())) {
-          auth_type = ESP3DAuthenticationLevel::admin;
-        } else {
-          if (_webserver->authenticate(DEFAULT_USER_LOGIN, _userpwd.c_str())) {
-            auth_type = ESP3DAuthenticationLevel::user;
-          }
-        }
-      }
       if (_webserver->hasHeader("Cookie")) {
         // esp3d_log("Check Cookie %s",(_webserver->uri()).c_str());
         String cookie = _webserver->header("Cookie");
