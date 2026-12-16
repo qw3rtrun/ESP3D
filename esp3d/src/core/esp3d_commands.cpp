@@ -17,7 +17,6 @@
   License along with This code; if not, write to the Free Software
   Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 */
-// #define ESP_LOG_FEATURE LOG_OUTPUT_SERIAL0
 #include "esp3d_commands.h"
 
 #include "../include/esp3d_config.h"
@@ -25,70 +24,33 @@
 #include "esp3d_settings.h"
 
 #if defined(ESP_LOG_FEATURE)
-const char *const esp3dclientstr[] = {
-    "no_client",     "serial",        "usb_serial",      "stream",
-    "telnet",        "http",          "webui_websocket", "websocket",
-    "rendering",     "bluetooth",     "socket_serial",   "echo_serial",
-    "serial_bridge", "remote_screen", "mks_serial",      "lua_script",
-    "usb_cdc",       "raw_telnet",    "command",         "system",
-    "all_clients"};
-static_assert(sizeof(esp3dclientstr) / sizeof(esp3dclientstr[0]) ==
-                  static_cast<uint8_t>(ESP3DClientType::all_clients) + 1,
-              "esp3dclientstr out of sync with ESP3DClientType");
-#define GETCLIENTSTR(id)                                         \
-  static_cast<uint8_t>(id) <=                                    \
-          static_cast<uint8_t>(ESP3DClientType::all_clients)     \
-      ? esp3dclientstr[static_cast<uint8_t>(id)]                 \
+const char* const esp3dclientstr[] = {"no_client", "http", "command", "system"};
+#define GETCLIENTSTR(id)                                            \
+  static_cast<uint8_t>(id) < sizeof(esp3dclientstr) / sizeof(char*) \
+      ? esp3dclientstr[static_cast<uint8_t>(id)]                    \
       : "Out of index"
 
-const char *const esp3dmsgstr[] = {"head", "core", "tail", "unique",
-                                   "realtimecmd"};
+const char* const esp3dmsgstr[] = {"head", "core", "tail", "unique"};
 static_assert(sizeof(esp3dmsgstr) / sizeof(esp3dmsgstr[0]) ==
-                  static_cast<uint8_t>(ESP3DMessageType::realtimecmd) + 1,
+                  static_cast<uint8_t>(ESP3DMessageType::unique) + 1,
               "esp3dmsgstr out of sync with ESP3DMessageType");
-#define GETMSGTYPESTR(id)                                         \
-  static_cast<uint8_t>(id) <=                                     \
-          static_cast<uint8_t>(ESP3DMessageType::realtimecmd)     \
-      ? esp3dmsgstr[static_cast<uint8_t>(id)]                     \
+#define GETMSGTYPESTR(id)                                                    \
+  static_cast<uint8_t>(id) <= static_cast<uint8_t>(ESP3DMessageType::unique) \
+      ? esp3dmsgstr[static_cast<uint8_t>(id)]                                \
       : "Out of index"
 
 #endif  // defined(ESP_LOG_FEATURE)
 
-
-#include "../modules/serial/serial_service.h"
-
-#include "../modules/telnet/telnet_server.h"
-
-#include "../modules/websocket/websocket_server.h"
-
 #include "../modules/http/http_server.h"
-
-
-
-
-
-
-
 
 ESP3DCommands esp3d_commands;
 
-ESP3DCommands::ESP3DCommands() {
-  //Need to sync with setting part
-  _output_client = ESP3DClientType::serial;
-  _streamSessionTimeout = 0;
-  _streamSessionTimeoutLoaded = false;
-  for (uint8_t i = 0; i < STREAM_CLIENTS_COUNT; i++) {
-    _streamLastActivity[i] = 0;
-    _streamLoggedIn[i] = false;
-  }
-}
+ESP3DCommands::ESP3DCommands() {}
 
 ESP3DCommands::~ESP3DCommands() {}
 
 // check if current line is an [ESPXXX] command
-bool ESP3DCommands::is_esp_command(uint8_t *sbuf, size_t len) {
-  // TODO
-  // M117 should be handled here and transfered to [ESP214] if it is an host
+bool ESP3DCommands::is_esp_command(uint8_t* sbuf, size_t len) {
   if (len < 5) {
     return false;
   }
@@ -98,23 +60,11 @@ bool ESP3DCommands::is_esp_command(uint8_t *sbuf, size_t len) {
        (char(sbuf[6]) == ']') || (char(sbuf[7]) == ']'))) {
     return true;
   }
-  // echo command header on some targeted firmware
-  if (len >= 14) {
-    if ((char(sbuf[0]) == 'e') && (char(sbuf[1]) == 'c') &&
-        (char(sbuf[2]) == 'h') && (char(sbuf[3]) == 'o') &&
-        (char(sbuf[4]) == ':') && (char(sbuf[5]) == ' ') &&
-        (char(sbuf[6]) == '[') && (char(sbuf[7]) == 'E') &&
-        (char(sbuf[8]) == 'S') && (char(sbuf[9]) == 'P') &&
-        ((char(sbuf[4]) == ']') || (char(sbuf[5]) == ']') ||
-         (char(sbuf[6]) == ']') || (char(sbuf[7]) == ']'))) {
-      return true;
-    }
-  }
   return false;
 }
 
-const char *ESP3DCommands::format_response(uint cmdID, bool isjson, bool isok,
-                                           const char *message) {
+const char* ESP3DCommands::format_response(uint cmdID, bool isjson, bool isok,
+                                           const char* message) {
   static String res;
   res = "";
   if (!isjson) {
@@ -141,7 +91,7 @@ const char *ESP3DCommands::format_response(uint cmdID, bool isjson, bool isok,
   return res.c_str();
 }
 
-bool ESP3DCommands::hasTag(ESP3DMessage *msg, uint start, const char *label) {
+bool ESP3DCommands::hasTag(ESP3DMessage* msg, uint start, const char* label) {
   if (!msg) {
     esp3d_log_e("no msg for tag %s", label);
     return false;
@@ -194,17 +144,17 @@ bool ESP3DCommands::hasTag(ESP3DMessage *msg, uint start, const char *label) {
   return false;
 }
 
-const char *ESP3DCommands::get_param(ESP3DMessage *msg, uint start,
-                                     const char *label, bool *found) {
+const char* ESP3DCommands::get_param(ESP3DMessage* msg, uint start,
+                                     const char* label, bool* found) {
   if (!msg) {
     esp3d_log_e("no message");
     return "";
   }
-  return get_param((const char *)msg->data, msg->size, start, label, found);
+  return get_param((const char*)msg->data, msg->size, start, label, found);
 }
 
-const char *ESP3DCommands::get_param(const char *data, uint size, uint start,
-                                     const char *label, bool *found) {
+const char* ESP3DCommands::get_param(const char* data, uint size, uint start,
+                                     const char* label, bool* found) {
   esp3d_log("get_param %s", label);
   int startPos = -1;
   uint lenLabel = strlen(label);
@@ -258,7 +208,7 @@ const char *ESP3DCommands::get_param(const char *data, uint size, uint start,
   return value.c_str();
 }
 
-const char *ESP3DCommands::get_clean_param(ESP3DMessage *msg, uint start) {
+const char* ESP3DCommands::get_clean_param(ESP3DMessage* msg, uint start) {
   if (!msg) {
     esp3d_log_e("no message");
     return "";
@@ -304,41 +254,16 @@ const char *ESP3DCommands::get_clean_param(ESP3DMessage *msg, uint start) {
   return value.c_str();
 }
 
-bool ESP3DCommands::has_param(ESP3DMessage *msg, uint start) {
+bool ESP3DCommands::has_param(ESP3DMessage* msg, uint start) {
   return strlen(get_clean_param(msg, start)) != 0;
 }
 
 void ESP3DCommands::execute_internal_command(int cmd, int cmd_params_pos,
-                                             ESP3DMessage *msg) {
+                                             ESP3DMessage* msg) {
   if (!msg) {
     esp3d_log_e("no msg for cmd %d", cmd);
     return;
   }
-  String pwd = get_param(msg, cmd_params_pos, "pwd=");
-  if (pwd.length() != 0 && (msg->origin == ESP3DClientType::serial ||
-                            msg->origin == ESP3DClientType::serial_bridge ||
-                            msg->origin == ESP3DClientType::telnet ||
-                            msg->origin == ESP3DClientType::websocket ||
-                            msg->origin == ESP3DClientType::usb_serial ||
-                            msg->origin == ESP3DClientType::usb_cdc ||
-                            msg->origin == ESP3DClientType::bluetooth)) {
-    ESP3DAuthenticationLevel level =
-        AuthenticationService::getAuthenticatedLevel(pwd.c_str(), msg);
-    // wrong password: explicit error, the client keeps its current level
-    if (level == ESP3DAuthenticationLevel::guest) {
-      bool json = hasTag(msg, cmd_params_pos, "json");
-      msg->target = msg->origin;
-      msg->origin = ESP3DClientType::command;
-      if (!dispatchAnswer(msg, cmd, json, true, "Wrong password")) {
-        esp3d_log_e("Error sending response to clients");
-      }
-      return;
-    }
-    msg->authentication_level = level;
-    // update authentication level for current client
-    setClientAuthentication(msg->origin, level);
-  }
-
   switch (cmd) {
       // ESP3D Help
     //[ESP0] or [ESP]
@@ -366,7 +291,7 @@ void ESP3DCommands::execute_internal_command(int cmd, int cmd_params_pos,
     case 103:
       ESP103(cmd_params_pos, msg);
       break;
-    // Set fallback mode which can be BT, WIFI-SETUP, OFF
+    // Set fallback mode which can be WIFI-SETUP, OFF
     //[ESP104]<state>pwd=<admin password>
     case 104:
       ESP104(cmd_params_pos, msg);
@@ -397,7 +322,7 @@ void ESP3DCommands::execute_internal_command(int cmd, int cmd_params_pos,
       ESP109(cmd_params_pos, msg);
       break;
 
-      // Set radio state at boot which can be BT, WIFI-STA, WIFI-AP, ETH-STA,
+      // Set radio state at boot which can be WIFI-STA, WIFI-AP, WIFI-SETUP,
       // OFF
       //[ESP110]<state>pwd=<admin password>
     case 110:
@@ -415,17 +340,16 @@ void ESP3DCommands::execute_internal_command(int cmd, int cmd_params_pos,
     case 112:
       ESP112(cmd_params_pos, msg);
       break;
-    // Get/Set boot Network (WiFi/BT/Ethernet) state which can be ON, OFF
+    // Get/Set boot Network (WiFi) state which can be ON, OFF
     //[ESP114]<state>pwd=<admin password>
     case 114:
       ESP114(cmd_params_pos, msg);
       break;
-      // Get/Set immediate Network (WiFi/BT/Ethernet) state which can be ON, OFF
+      // Get/Set immediate Network (WiFi) state which can be ON, OFF
       //[ESP115]<state>pwd=<admin password>
     case 115:
       ESP115(cmd_params_pos, msg);
       break;
-
 
     // Set HTTP state which can be ON, OFF
     //[ESP120]<state>pwd=<admin password>
@@ -447,22 +371,6 @@ void ESP3DCommands::execute_internal_command(int cmd, int cmd_params_pos,
     case 131:
       ESP131(cmd_params_pos, msg);
       break;
-    // Set RAW TELNET state which can be ON, OFF, CLOSE
-    //[ESP132]<state>pwd=<admin password>
-    case 132:
-      ESP132(cmd_params_pos, msg);
-      break;
-    // Set RAW TELNET port
-    //[ESP133]<port>pwd=<admin password>
-    case 133:
-      ESP133(cmd_params_pos, msg);
-      break;
-        // Get/Set display/set boot delay in ms / Verbose boot
-        //[ESP150]<delay=time in
-        // milliseconds><verbose=YES/NO>pwd=<admin password>
-    case 150:
-      ESP150(cmd_params_pos, msg);
-      break;
     // Set WebSocket state which can be ON, OFF
     //[ESP160]<state>pwd=<admin password>
     case 160:
@@ -472,16 +380,6 @@ void ESP3DCommands::execute_internal_command(int cmd, int cmd_params_pos,
     //[ESP161]<port>pwd=<admin password>
     case 161:
       ESP161(cmd_params_pos, msg);
-      break;
-    // Show pins
-    //[ESP220][pwd=<user password>]
-    case 220:
-      ESP220(cmd_params_pos, msg);
-      break;
-    // Delay command
-    //[ESP290]<delay in ms>[pwd=<user password>]
-    case 290:
-      ESP290(cmd_params_pos, msg);
       break;
 
     // Get full ESP3D settings
@@ -555,7 +453,16 @@ void ESP3DCommands::execute_internal_command(int cmd, int cmd_params_pos,
     case 901:
       ESP901(cmd_params_pos, msg);
       break;
-
+    // Get / Set UART framing
+    //[ESP902]<8N1/7E1/...> json=<no>
+    case 902:
+      ESP902(cmd_params_pos, msg);
+      break;
+    // Get / Set UART pins
+    //[ESP903]<DEFAULT/SWAPPED/TX2> json=<no>
+    case 903:
+      ESP903(cmd_params_pos, msg);
+      break;
 
     default:
       msg->target = msg->origin;
@@ -578,19 +485,19 @@ void ESP3DCommands::execute_internal_command(int cmd, int cmd_params_pos,
   }
 }
 
-bool ESP3DCommands::dispatchSetting(bool json, const char *filter,
-                                    ESP3DSettingIndex index, const char *help,
-                                    const char **optionValues,
-                                    const char **optionLabels, uint32_t maxsize,
+bool ESP3DCommands::dispatchSetting(bool json, const char* filter,
+                                    ESP3DSettingIndex index, const char* help,
+                                    const char** optionValues,
+                                    const char** optionLabels, uint32_t maxsize,
                                     uint32_t minsize, uint32_t minsize2,
-                                    uint8_t precision, const char *unit,
+                                    uint8_t precision, const char* unit,
                                     bool needRestart, ESP3DClientType target,
                                     ESP3DRequest requestId, bool isFirst) {
   String tmpstr;
   String value;
   tmpstr.reserve(
       350);  // to save time and avoid several memories allocation delay
-  const ESP3DSettingDescription *elementSetting =
+  const ESP3DSettingDescription* elementSetting =
       ESP3DSettings::getSettingPtr(index);
   if (!elementSetting) {
     return false;
@@ -604,18 +511,6 @@ bool ESP3DCommands::dispatchSetting(bool json, const char *filter,
       break;
     case ESP3DSettingType::ip_t:
       value = ESP3DSettings::readIPString(index);
-      break;
-    case ESP3DSettingType::float_t:
-      // TODO Add float support ?
-      value = "Not supported";
-      break;
-    case ESP3DSettingType::mask:
-      // TODO Add Mask support ?
-      value = "Not supported";
-      break;
-    case ESP3DSettingType::bitsfield:
-      // TODO Add bitfield support ?
-      value = "Not supported";
       break;
     default:  // String
       if (index == ESP_STA_PASSWORD || index == ESP_AP_PASSWORD ||
@@ -645,15 +540,6 @@ bool ESP3DCommands::dispatchSetting(bool json, const char *filter,
         break;
       case ESP3DSettingType::ip_t:
         tmpstr += "A";
-        break;
-      case ESP3DSettingType::float_t:
-        tmpstr += "F";
-        break;
-      case ESP3DSettingType::mask:
-        tmpstr += "M";
-        break;
-      case ESP3DSettingType::bitsfield:
-        tmpstr += "X";
         break;
       default:
         tmpstr += "S";
@@ -718,7 +604,7 @@ bool ESP3DCommands::dispatchSetting(bool json, const char *filter,
   return dispatch(tmpstr.c_str(), target, requestId, ESP3DMessageType::core);
 }
 
-bool ESP3DCommands::dispatchAuthenticationError(ESP3DMessage *msg, uint cmdid,
+bool ESP3DCommands::dispatchAuthenticationError(ESP3DMessage* msg, uint cmdid,
                                                 bool json) {
   String tmpstr;
   if (!msg) {
@@ -740,134 +626,8 @@ bool ESP3DCommands::dispatchAuthenticationError(ESP3DMessage *msg, uint cmdid,
   return dispatch(msg, tmpstr.c_str());
 }
 
-bool ESP3DCommands::isStreamClient(ESP3DClientType client) {
-  return client == ESP3DClientType::telnet ||
-         client == ESP3DClientType::websocket ||
-         client == ESP3DClientType::bluetooth ||
-         client == ESP3DClientType::usb_cdc ||
-         client == ESP3DClientType::serial_bridge;
-}
-
-// update authentication level of the client service
-void ESP3DCommands::setClientAuthentication(ESP3DClientType client,
-                                            ESP3DAuthenticationLevel level) {
-  switch (client) {
-    case ESP3DClientType::serial:
-      esp3d_serial_service.setAuthentication(level);
-      break;
-    case ESP3DClientType::telnet:
-      telnet_server.setAuthentication(level);
-      break;
-    case ESP3DClientType::websocket:
-      websocket_data_server.setAuthentication(level);
-      // a transfer belongs to the session: logout or expiry aborts it
-      if (level == ESP3DAuthenticationLevel::guest) {
-        websocket_data_server.closeTransfer();
-      }
-      break;
-    default:
-      break;
-  }
-  int8_t index = streamClientIndex(client);
-  if (index >= 0) {
-    _streamLoggedIn[index] = (level == ESP3DAuthenticationLevel::user ||
-                              level == ESP3DAuthenticationLevel::admin);
-    _streamLastActivity[index] = millis();
-  }
-}
-
-int8_t ESP3DCommands::streamClientIndex(ESP3DClientType client) {
-  switch (client) {
-    case ESP3DClientType::telnet:
-      return 0;
-    case ESP3DClientType::websocket:
-      return 1;
-    case ESP3DClientType::bluetooth:
-      return 2;
-    case ESP3DClientType::usb_cdc:
-      return 3;
-    case ESP3DClientType::serial_bridge:
-      return 4;
-    default:
-      return -1;
-  }
-}
-
-uint32_t ESP3DCommands::getStreamSessionTimeout() {
-  // read once, then updated by setStreamSessionTimeout()
-  if (!_streamSessionTimeoutLoaded) {
-    _streamSessionTimeout =
-        1000 * 60 * ESP3DSettings::readByte(ESP_STREAM_SESSION_TIMEOUT);
-    _streamSessionTimeoutLoaded = true;
-  }
-  return _streamSessionTimeout;
-}
-
-void ESP3DCommands::setStreamSessionTimeout(uint8_t minutes) {
-  _streamSessionTimeout = 1000 * 60 * (uint32_t)minutes;
-  _streamSessionTimeoutLoaded = true;
-}
-
-void ESP3DCommands::touchStreamClient(ESP3DClientType client) {
-  int8_t index = streamClientIndex(client);
-  if (index >= 0) {
-    _streamLastActivity[index] = millis();
-  }
-}
-
-// true if the session of the stream client just expired: it is back to guest
-bool ESP3DCommands::checkStreamSessionExpiry(ESP3DClientType client) {
-  int8_t index = streamClientIndex(client);
-  if (index < 0 || !_streamLoggedIn[index]) {
-    return false;
-  }
-  uint32_t timeout = getStreamSessionTimeout();
-  if (timeout == 0 || (millis() - _streamLastActivity[index]) <= timeout) {
-    return false;
-  }
-  // client disconnected meanwhile: service is already back to guest
-  bool wasGuest =
-      getClientAuthentication(client) == ESP3DAuthenticationLevel::guest;
-  setClientAuthentication(client, ESP3DAuthenticationLevel::guest);
-  // unsecured local link (serial security off) stays admin: nothing expired
-  if (wasGuest ||
-      getClientAuthentication(client) != ESP3DAuthenticationLevel::guest) {
-    return false;
-  }
-  esp3d_log("Stream client %d: session expired", static_cast<uint8_t>(client));
-  dispatch("session expired", client, no_id, ESP3DMessageType::unique,
-           ESP3DClientType::command, ESP3DAuthenticationLevel::guest);
-  return true;
-}
-
-// true if the stream client is connected but not authenticated
-bool ESP3DCommands::isGuestClient(ESP3DClientType client) {
-  checkStreamSessionExpiry(client);
-  return getClientAuthentication(client) == ESP3DAuthenticationLevel::guest;
-}
-
-// effective authentication level of the stream client service
-ESP3DAuthenticationLevel ESP3DCommands::getClientAuthentication(
-    ESP3DClientType client) {
-  ESP3DAuthenticationLevel level = ESP3DAuthenticationLevel::admin;
-  switch (client) {
-    case ESP3DClientType::serial:
-      level = esp3d_serial_service.getAuthentication();
-      break;
-    case ESP3DClientType::telnet:
-      level = telnet_server.getAuthentication();
-      break;
-    case ESP3DClientType::websocket:
-      level = websocket_data_server.getAuthentication();
-      break;
-    default:
-      break;
-  }
-  return level;
-}
-
-bool ESP3DCommands::dispatchAnswer(ESP3DMessage *msg, uint cmdid, bool json,
-                                   bool hasError, const char *answerMsg) {
+bool ESP3DCommands::dispatchAnswer(ESP3DMessage* msg, uint cmdid, bool json,
+                                   bool hasError, const char* answerMsg) {
   String tmpstr;
   if (!msg || !answerMsg) {
     esp3d_log_e("no msg");
@@ -899,8 +659,8 @@ bool ESP3DCommands::dispatchAnswer(ESP3DMessage *msg, uint cmdid, bool json,
   return dispatch(msg, tmpstr.c_str());
 }
 
-bool ESP3DCommands::dispatchKeyValue(bool json, const char *key,
-                                     const char *value, ESP3DClientType target,
+bool ESP3DCommands::dispatchKeyValue(bool json, const char* key,
+                                     const char* value, ESP3DClientType target,
                                      ESP3DRequest requestId, bool nested,
                                      bool isFirst) {
   String tmpstr = "";
@@ -931,8 +691,8 @@ bool ESP3DCommands::dispatchKeyValue(bool json, const char *key,
   return dispatch(tmpstr.c_str(), target, requestId, ESP3DMessageType::core);
 }
 
-bool ESP3DCommands::dispatchIdValue(bool json, const char *Id,
-                                    const char *value, ESP3DClientType target,
+bool ESP3DCommands::dispatchIdValue(bool json, const char* Id,
+                                    const char* value, ESP3DClientType target,
                                     ESP3DRequest requestId, bool isFirst) {
   String tmpstr = "";
   if (json) {
@@ -956,7 +716,7 @@ bool ESP3DCommands::dispatchIdValue(bool json, const char *Id,
   return dispatch(tmpstr.c_str(), target, requestId, ESP3DMessageType::core);
 }
 
-bool ESP3DCommands::formatCommand(char *cmd, size_t len) {
+bool ESP3DCommands::formatCommand(char* cmd, size_t len) {
   uint sizestr = strlen(cmd);
   if (len > sizestr + 2) {
     cmd[sizestr] = '\n';
@@ -969,90 +729,42 @@ bool ESP3DCommands::formatCommand(char *cmd, size_t len) {
   return false;
 }
 
-void ESP3DCommands::process(ESP3DMessage *msg) {
-  static bool lastIsESP3D = false;
+// Only HTTP /command comes here: [ESPxxx] commands run, anything else is
+// refused (the UART belongs to the bridge client)
+void ESP3DCommands::process(ESP3DMessage* msg) {
   if (!msg) {
     esp3d_log_e("no msg");
     return;
   }
-  // anything received from a stream client is activity
-  if (isStreamClient(msg->origin)) {
-    if (checkStreamSessionExpiry(msg->origin)) {
-      // effective level: unsecured serial links stay admin
-      msg->authentication_level = getClientAuthentication(msg->origin);
-    }
-    touchStreamClient(msg->origin);
+  if (!is_esp_command(msg->data, msg->size)) {
+    msg->target = msg->origin;
+    msg->origin = ESP3DClientType::command;
+    msg->type = ESP3DMessageType::unique;
+    dispatch(msg, "error: only [ESPxxx] commands are accepted");
+    return;
   }
-  esp3d_log("Processing message %d", msg->size);
-  if (is_esp_command(msg->data, msg->size)) {
-    esp3d_log("Detected ESP command");
-    lastIsESP3D = true;
-    uint cmdId = 0;
-    uint espcmdpos = 0;
-    bool startcmd = false;
-    bool endcmd = false;
-    for (uint i = 0; i < msg->size && espcmdpos == 0; i++) {
-      if (char(msg->data[i]) == ']') {  // start command flag
-        endcmd = true;
-        espcmdpos = i + 1;
-      } else if (char(msg->data[i]) == '[') {  // end command flag
-        startcmd = true;
-      } else if (startcmd && !endcmd &&
-                 std::isdigit(static_cast<unsigned char>(
-                     char(msg->data[i])))) {  // command id
-        if (cmdId != 0) {
-          cmdId = (cmdId * 10);
-        }
-        cmdId += (msg->data[i] - 48);
-      }
+  uint cmdId = 0;
+  uint espcmdpos = 0;
+  bool startcmd = false;
+  for (uint i = 0; i < msg->size && espcmdpos == 0; i++) {
+    char c = char(msg->data[i]);
+    if (c == ']') {
+      espcmdpos = i + 1;
+    } else if (c == '[') {
+      startcmd = true;
+    } else if (startcmd && std::isdigit(static_cast<unsigned char>(c))) {
+      cmdId = cmdId * 10 + (c - '0');
     }
-    // execute esp command
-    esp3d_log("Execute internal command %d", cmdId);
-    execute_internal_command(cmdId, espcmdpos, msg);
-  } else {
-    // Work around to avoid to dispatch single \n or \r to everyone as it is
-    // part of previous ESP3D command
-    if (msg->size == 1 &&
-        ((char(msg->data[0]) == '\n') || (char(msg->data[0]) == '\r')) &&
-        lastIsESP3D) {
-      lastIsESP3D = false;
-      // delete message
-      esp3d_log("Delete message");
-      esp3d_message_manager.deleteMsg(msg);
-      return;
-    }
-    lastIsESP3D = false;
-    // a guest stream client can only send ESP commands to authenticate
-    if (isStreamClient(msg->origin) &&
-        msg->authentication_level == ESP3DAuthenticationLevel::guest) {
-      bool isEmpty = true;
-      for (size_t i = 0; i < msg->size && isEmpty; i++) {
-        if (!std::isspace(static_cast<unsigned char>(msg->data[i]))) {
-          isEmpty = false;
-        }
-      }
-      if (isEmpty) {
-        esp3d_message_manager.deleteMsg(msg);
-        return;
-      }
-      esp3d_log_e("Guest client %d: message refused",
-                  static_cast<uint8_t>(msg->origin));
-      msg->target = msg->origin;
-      msg->origin = ESP3DClientType::command;
-      msg->type = ESP3DMessageType::unique;
-      dispatch(msg, "error: authentication required, use [ESP500] "
-                    "pwd=<password>");
-      return;
-    }
-    esp3d_log("Dispatch message: %s", msg->data);
-    dispatch(msg);
   }
-}
-bool ESP3DCommands::dispatch(ESP3DMessage *msg, const char *sbuf) {
-  return dispatch(msg, (uint8_t *)sbuf, strlen(sbuf));
+  esp3d_log("Execute internal command %d", cmdId);
+  execute_internal_command(cmdId, espcmdpos, msg);
 }
 
-bool ESP3DCommands::dispatch(ESP3DMessage *msg, uint8_t *sbuf, size_t len) {
+bool ESP3DCommands::dispatch(ESP3DMessage* msg, const char* sbuf) {
+  return dispatch(msg, (uint8_t*)sbuf, strlen(sbuf));
+}
+
+bool ESP3DCommands::dispatch(ESP3DMessage* msg, uint8_t* sbuf, size_t len) {
   if (!msg) {
     esp3d_log_e("no msg");
     return false;
@@ -1060,8 +772,8 @@ bool ESP3DCommands::dispatch(ESP3DMessage *msg, uint8_t *sbuf, size_t len) {
   // check is need \n at the end of the command
   if (msg->type == ESP3DMessageType::unique ||
       msg->type == ESP3DMessageType::tail) {
-    esp3d_log("unique or tail message :*%s*", (char *)sbuf);
-    if (!formatCommand((char *)sbuf, len)) {
+    esp3d_log("unique or tail message :*%s*", (char*)sbuf);
+    if (!formatCommand((char*)sbuf, len)) {
       esp3d_log("format command failed");
       String tmpstr = "";
       tmpstr.reserve(len + 2);
@@ -1070,8 +782,8 @@ bool ESP3DCommands::dispatch(ESP3DMessage *msg, uint8_t *sbuf, size_t len) {
       }
       tmpstr += '\n';
       esp3d_log("update command success: *%s*", tmpstr.c_str());
-      if (!esp3d_message_manager.setDataContent(msg, (uint8_t *)tmpstr.c_str(),
-                                               tmpstr.length())) {
+      if (!esp3d_message_manager.setDataContent(msg, (uint8_t*)tmpstr.c_str(),
+                                                tmpstr.length())) {
         esp3d_log_e("set data content failed");
         esp3d_message_manager.deleteMsg(msg);
         return false;
@@ -1086,9 +798,6 @@ bool ESP3DCommands::dispatch(ESP3DMessage *msg, uint8_t *sbuf, size_t len) {
     }
   } else {
     esp3d_log("not unique or tail message");
-    if (msg->type == ESP3DMessageType::realtimecmd){
-      esp3d_log("realtime command");
-    }
     if (!esp3d_message_manager.setDataContent(msg, sbuf, len)) {
       esp3d_log_e("set data content failed");
       esp3d_message_manager.deleteMsg(msg);
@@ -1098,11 +807,11 @@ bool ESP3DCommands::dispatch(ESP3DMessage *msg, uint8_t *sbuf, size_t len) {
   return dispatch(msg);
 }
 
-bool ESP3DCommands::dispatch(uint8_t *sbuf, size_t size, ESP3DClientType target,
+bool ESP3DCommands::dispatch(uint8_t* sbuf, size_t size, ESP3DClientType target,
                              ESP3DRequest requestId, ESP3DMessageType type,
                              ESP3DClientType origin,
                              ESP3DAuthenticationLevel authentication_level) {
-  ESP3DMessage *newMsgPtr = esp3d_message_manager.newMsg(origin, target);
+  ESP3DMessage* newMsgPtr = esp3d_message_manager.newMsg(origin, target);
   if (newMsgPtr) {
     newMsgPtr->request_id = requestId;
     newMsgPtr->type = type;
@@ -1112,11 +821,11 @@ bool ESP3DCommands::dispatch(uint8_t *sbuf, size_t size, ESP3DClientType target,
   esp3d_log_e("no newMsgPtr");
   return false;
 }
-bool ESP3DCommands::dispatch(const char *sbuf, ESP3DClientType target,
+bool ESP3DCommands::dispatch(const char* sbuf, ESP3DClientType target,
                              ESP3DRequest requestId, ESP3DMessageType type,
                              ESP3DClientType origin,
                              ESP3DAuthenticationLevel authentication_level) {
-  ESP3DMessage *newMsgPtr = esp3d_message_manager.newMsg(origin, target);
+  ESP3DMessage* newMsgPtr = esp3d_message_manager.newMsg(origin, target);
   if (newMsgPtr) {
     newMsgPtr->request_id = requestId;
     newMsgPtr->type = type;
@@ -1127,195 +836,17 @@ bool ESP3DCommands::dispatch(const char *sbuf, ESP3DClientType target,
   return false;
 }
 
-ESP3DClientType ESP3DCommands::getOutputClient(bool fromSettings) {
-//It is a setting only if there is a choice between USB/Serial 
-  (void)fromSettings;
-  //if not setting, then it is the default one, which is hardcoded
-  esp3d_log("OutputClient: %d %s", static_cast<uint8_t>(_output_client),
-            GETCLIENTSTR(_output_client));
-  return _output_client;
-
-}
-
-bool ESP3DCommands::dispatch(ESP3DMessage *msg) {
-  bool sendOk = true;
-  String tmp;
-  esp3d_log("Dispatch message data: %s", (const char *)msg->data);
+// Answers go to the HTTP request that asked; anything else has no reader
+bool ESP3DCommands::dispatch(ESP3DMessage* msg) {
   if (!msg) {
     esp3d_log_e("no msg");
     return false;
   }
-  // currently only echo back no test done on success
-  // TODO check add is successful
-  switch (msg->target) {
-    case ESP3DClientType::no_client:
-      esp3d_log("No client message");
-      esp3d_message_manager.deleteMsg(msg);
-      break;
-    case ESP3DClientType::serial:
-      esp3d_log("Serial message");
-      if (!esp3d_serial_service.dispatch(msg)) {
-        sendOk = false;
-        esp3d_log_e("Serial dispatch failed");
-      }
-      break;
-
-
-
-
-
-    case ESP3DClientType::websocket:
-      esp3d_log("Websocket message");
-      if (!websocket_data_server.dispatch(msg)) {
-        sendOk = false;
-        esp3d_log_e("Telnet dispatch failed");
-      }
-      break;
-
-    case ESP3DClientType::telnet:
-      esp3d_log("Telnet message");
-      if (!telnet_server.dispatch(msg)) {
-        sendOk = false;
-        esp3d_log_e("Telnet dispatch failed");
-      }
-      break;
-
-    case ESP3DClientType::raw_telnet:
-      esp3d_log("Raw telnet message");
-      if (!raw_telnet_server.dispatch(msg)) {
-        sendOk = false;
-        esp3d_log_e("Raw telnet dispatch failed");
-      }
-      break;
-
-
-    case ESP3DClientType::webui_websocket:
-      esp3d_log("Webui websocket message");
-      if (!websocket_terminal_server.dispatch(msg)) {
-        sendOk = false;
-        esp3d_log_e("Webui websocket dispatch failed");
-      }
-      break;
-    case ESP3DClientType::http:
-      esp3d_log("Http message");
-      if (!HTTP_Server::dispatch(msg)) {
-        sendOk = false;
-        esp3d_log_e("Webui websocket dispatch failed");
-      }
-      break;
-
-
-
-    case ESP3DClientType::all_clients:
-      esp3d_log("All clients message");
-      // Add each client one by one
-
-
-
-
-
-
-
-
-      if (msg->origin != ESP3DClientType::telnet &&
-          telnet_server.isConnected() &&
-          !isGuestClient(ESP3DClientType::telnet)) {
-        if (msg->target == ESP3DClientType::all_clients) {
-          // become the reference message
-          msg->target = ESP3DClientType::telnet;
-        } else {
-          // duplicate message because current is  already pending
-          ESP3DMessage *copy_msg = esp3d_message_manager.copyMsg(*msg);
-          if (copy_msg) {
-            copy_msg->target = ESP3DClientType::telnet;
-            dispatch(copy_msg);
-          } else {
-            esp3d_log_e("Cannot duplicate message for telnet");
-          }
-        }
-      } else {
-        if (msg->origin != ESP3DClientType::telnet)
-          esp3d_log("Telnet not connected");
-      }
-
-      if (msg->origin != ESP3DClientType::raw_telnet &&
-          raw_telnet_server.isConnected()) {
-        if (msg->target == ESP3DClientType::all_clients) {
-          // become the reference message
-          msg->target = ESP3DClientType::raw_telnet;
-        } else {
-          // duplicate message because current is  already pending
-          ESP3DMessage *copy_msg = esp3d_message_manager.copyMsg(*msg);
-          if (copy_msg) {
-            copy_msg->target = ESP3DClientType::raw_telnet;
-            dispatch(copy_msg);
-          } else {
-            esp3d_log_e("Cannot duplicate message for raw telnet");
-          }
-        }
-      }
-
-                     // connection of the server
-      if (msg->origin != ESP3DClientType::webui_websocket &&
-          websocket_terminal_server.isConnected()) {
-        if (msg->target == ESP3DClientType::all_clients) {
-          // become the reference message
-          msg->target = ESP3DClientType::webui_websocket;
-        } else {
-          // duplicate message because current is  already pending
-          ESP3DMessage *copy_msg = esp3d_message_manager.copyMsg(*msg);
-          if (copy_msg) {
-            copy_msg->target = ESP3DClientType::webui_websocket;
-            dispatch(copy_msg);
-          } else {
-            esp3d_log_e("Cannot duplicate message for webui_websocket");
-          }
-        }
-      } else {
-        if (msg->origin != ESP3DClientType::webui_websocket)
-          esp3d_log("Webui websocket not connected");
-      }
-
-      if (msg->origin != ESP3DClientType::websocket &&
-          websocket_data_server.isConnected() &&
-          !isGuestClient(ESP3DClientType::websocket)) {
-        if (msg->target == ESP3DClientType::all_clients) {
-          // become the reference message
-          msg->target = ESP3DClientType::websocket;
-        } else {
-          // duplicate message because current is  already pending
-          ESP3DMessage *copy_msg = esp3d_message_manager.copyMsg(*msg);
-          if (copy_msg) {
-            copy_msg->target = ESP3DClientType::websocket;
-            dispatch(copy_msg);
-          } else {
-            esp3d_log_e("Cannot duplicate message for websocket");
-          }
-        }
-      } else {
-        if (msg->origin != ESP3DClientType::websocket)
-          esp3d_log("Websocket not connected");
-      }
-
-      //...
-
-      // Send pending if any or cancel message is no client did handle it
-      if (msg->target == ESP3DClientType::all_clients) {
-        esp3d_log("No client handled message, send pending");
-        sendOk = false;
-      } else {
-        return dispatch(msg);
-      }
-      break;
-    default:
-      esp3d_log_e("No valid target specified %d for %s",
-                  static_cast<uint8_t>(msg->target), (char *)msg->data);
-      sendOk = false;
+  bool toHttp = msg->target == ESP3DClientType::http;
+  if (toHttp && HTTP_Server::dispatch(msg)) {
+    return true;
   }
-  // clear message
-  if (!sendOk) {
-    esp3d_log_e("Send msg failed");
-    esp3d_message_manager.deleteMsg(msg);
-  }
-  return sendOk;
+  esp3d_log("No reader for target %d", static_cast<uint8_t>(msg->target));
+  esp3d_message_manager.deleteMsg(msg);
+  return !toHttp;
 }

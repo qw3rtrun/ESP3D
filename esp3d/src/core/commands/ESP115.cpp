@@ -24,7 +24,7 @@
 #include "../esp3d_settings.h"
 
 #define COMMAND_ID 115
-// Get/Set immediate Network (WiFi/BT/Ethernet) state which can be ON, OFF
+// Get/Set immediate Network (WiFi) state which can be ON, OFF
 //[ESP115]<state> json=<no> pwd=<admin password>
 void ESP3DCommands::ESP115(int cmd_params_pos, ESP3DMessage* msg) {
   ESP3DClientType target = msg->origin;
@@ -77,4 +77,3 @@ void ESP3DCommands::ESP115(int cmd_params_pos, ESP3DMessage* msg) {
     esp3d_log_e("Error sending response to clients");
   }
 }
-

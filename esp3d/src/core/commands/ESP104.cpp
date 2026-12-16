@@ -24,7 +24,7 @@
 #include "../esp3d_settings.h"
 
 #define COMMAND_ID 104
-// Set STA fallback mode state at boot which can be BT, WIFI-SETUP, OFF
+// Set STA fallback mode state at boot which can be WIFI-SETUP, OFF
 //[ESP104]<state> json=<no> pwd=<admin password>
 void ESP3DCommands::ESP104(int cmd_params_pos, ESP3DMessage* msg) {
   ESP3DClientType target = msg->origin;
@@ -46,26 +46,26 @@ void ESP3DCommands::ESP104(int cmd_params_pos, ESP3DMessage* msg) {
   tmpstr = get_clean_param(msg, cmd_params_pos);
   if (tmpstr.length() == 0) {
     byteValue = ESP3DSettings::readByte(ESP_STA_FALLBACK_MODE);
-      if (byteValue == (uint8_t)ESP_AP_SETUP) {
-        ok_msg = "WIFI-SETUP";
-      } else if (byteValue == (uint8_t)ESP_NO_NETWORK) {
-        ok_msg = "OFF";
-      } else {
-        ok_msg = "Unknown";
-      }
+    if (byteValue == (uint8_t)ESP_AP_SETUP) {
+      ok_msg = "WIFI-SETUP";
+    } else if (byteValue == (uint8_t)ESP_NO_NETWORK) {
+      ok_msg = "OFF";
+    } else {
+      ok_msg = "Unknown";
+    }
   } else {
     if (msg->authentication_level != ESP3DAuthenticationLevel::admin) {
       dispatchAuthenticationError(msg, COMMAND_ID, json);
       return;
     }
     tmpstr.toUpperCase();
-      if (tmpstr == "WIFI-SETUP") {
-        byteValue = (uint8_t)ESP_AP_SETUP;
-      } else if (tmpstr == "OFF") {
-        byteValue = (uint8_t)ESP_NO_NETWORK;
-      } else {
-        byteValue = (uint8_t)-1;  // unknow flag so put outof range value
-      }
+    if (tmpstr == "WIFI-SETUP") {
+      byteValue = (uint8_t)ESP_AP_SETUP;
+    } else if (tmpstr == "OFF") {
+      byteValue = (uint8_t)ESP_NO_NETWORK;
+    } else {
+      byteValue = (uint8_t)-1;  // unknow flag so put outof range value
+    }
     esp3d_log(
         "got %s param for a value of %d, is valid %d", tmpstr.c_str(),
         byteValue,
@@ -87,4 +87,3 @@ void ESP3DCommands::ESP104(int cmd_params_pos, ESP3DMessage* msg) {
     esp3d_log_e("Error sending response to clients");
   }
 }
-

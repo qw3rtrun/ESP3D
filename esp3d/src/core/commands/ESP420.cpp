@@ -19,22 +19,18 @@
 */
 #include "../../include/esp3d_config.h"
 #include "../../modules/authentication/authentication_service.h"
+#include "../../modules/bridge/uart_bridge.h"
+#include "../../modules/http/http_server.h"
+#include "../../modules/mDNS/mDNS.h"
+#include "../../modules/network/netconfig.h"
+#include "../../modules/serial/serial_service.h"
+#include "../../modules/telnet/telnet_server.h"
+#include "../../modules/websocket/websocket_server.h"
+#include "../../modules/wifi/wificonfig.h"
 #include "../esp3d_commands.h"
 #include "../esp3d_settings.h"
 #include "../esp3d_string.h"
-
-#include "../../modules/serial/serial_service.h"
-#include "../../modules/network/netconfig.h"
-#include "../../modules/wifi/wificonfig.h"
-#include "../../modules/http/http_server.h"
-#include "../../modules/telnet/telnet_server.h"
-#include "../../modules/websocket/websocket_server.h"
 #define COMMAND_ID 420
-#include "../../modules/authentication/authentication_service.h"
-#include "../../modules/mDNS/mDNS.h"
-
-
-
 
 // Get ESP current status
 // output is JSON or plain text according parameter
@@ -83,16 +79,6 @@ void ESP3DCommands::ESP420(int cmd_params_pos, ESP3DMessage* msg) {
     return;
   }
 
-  // CPU Temp
-  if (ESP3DHal::has_temperature_sensor()) {
-    tmpstr = String(ESP3DHal::temperature(), 1);
-    tmpstr += "C";
-    if (!dispatchIdValue(json, "CPU Temp", tmpstr.c_str(), target, requestId,
-                         false)) {
-      return;
-    }
-  }
-
   // Free Memory
   tmpstr = esp3d_string::formatBytes(ESP.getFreeHeap());
 
@@ -128,14 +114,6 @@ void ESP3DCommands::ESP420(int cmd_params_pos, ESP3DMessage* msg) {
   tmpstr = "serial0/";
 #elif ESP_LOG_FEATURE == LOG_OUTPUT_SERIAL1
   tmpstr = "serial1/";
-#elif ESP_LOG_FEATURE == LOG_OUTPUT_SERIAL2
-  tmpstr = "serial2/";
-#elif ESP_LOG_FEATURE == LOG_OUTPUT_TELNET
-  tmpstr = "telnet/";
-#elif ESP_LOG_FEATURE == LOG_OUTPUT_WEBSOCKET
-  tmpstr = "websocket/";
-#elif ESP_LOG_FEATURE == LOG_OUTPUT_USB_CDC
-  tmpstr = "usb_cdc/";
 #else
   tmpstr = "unknown/";
 #endif
@@ -169,15 +147,32 @@ void ESP3DCommands::ESP420(int cmd_params_pos, ESP3DMessage* msg) {
     return;
   }
 
-
-
-  if (esp3d_commands.getOutputClient() == ESP3DClientType::serial) {
-    // baud rate
+  // UART: baud rate, framing, pins
+  if (esp3d_serial_service.started()) {
     tmpstr = String(esp3d_serial_service.baudRate());
-    if (!dispatchIdValue(json, "baud", tmpstr.c_str(), target, requestId,
-                         false)) {
-      return;
-    }
+    tmpstr += " ";
+    tmpstr += ESP3DSettings::serialFramingLabel(esp3d_serial_service.framing());
+    tmpstr += ", ";
+    tmpstr += esp3d_serial_service.pinsLabel();
+  } else {
+    tmpstr = "OFF";
+  }
+  if (!dispatchIdValue(json, "UART", tmpstr.c_str(), target, requestId,
+                       false)) {
+    return;
+  }
+  // bridge client and traffic
+  if (!dispatchIdValue(json, "UART client", uart_bridge.ownerName(), target,
+                       requestId, false)) {
+    return;
+  }
+  tmpstr = String(uart_bridge.bytesToUart());
+  tmpstr += " sent / ";
+  tmpstr += String(uart_bridge.bytesFromUart());
+  tmpstr += " received";
+  if (!dispatchIdValue(json, "UART bytes", tmpstr.c_str(), target, requestId,
+                       false)) {
+    return;
   }
 
   if (WiFi.getMode() != WIFI_OFF) {
@@ -204,7 +199,8 @@ void ESP3DCommands::ESP420(int cmd_params_pos, ESP3DMessage* msg) {
 
   // MDNS enabled
   tmpstr = esp3d_mDNS.started() ? "ON" : "OFF";
-  if (!dispatchIdValue(json, "MDNS", tmpstr.c_str(), target, requestId, false)) {
+  if (!dispatchIdValue(json, "MDNS", tmpstr.c_str(), target, requestId,
+                       false)) {
     return;
   }
 
@@ -234,23 +230,6 @@ void ESP3DCommands::ESP420(int cmd_params_pos, ESP3DMessage* msg) {
     }
   }
 
-  if (raw_telnet_server.started()) {
-    // raw telnet port
-    tmpstr = String(raw_telnet_server.port());
-    if (!dispatchIdValue(json, "Raw telnet port", tmpstr.c_str(), target,
-                         requestId, false)) {
-      return;
-    }
-  }
-
-  if (raw_telnet_server.isConnected()) {
-    // raw telnet client IP
-    tmpstr = raw_telnet_server.clientIPAddress();
-    if (!dispatchIdValue(json, "Raw telnet Client", tmpstr.c_str(), target,
-                         requestId, false)) {
-      return;
-    }
-  }
   if (websocket_data_server.started()) {
     // websocket port
     tmpstr = String(websocket_data_server.port());
@@ -260,6 +239,14 @@ void ESP3DCommands::ESP420(int cmd_params_pos, ESP3DMessage* msg) {
     }
   }
 
+  if (websocket_data_server.isConnected()) {
+    // websocket client IP
+    tmpstr = websocket_data_server.clientIPAddress();
+    if (!dispatchIdValue(json, "Websocket Client", tmpstr.c_str(), target,
+                         requestId, false)) {
+      return;
+    }
+  }
 
   if (WiFi.getMode() != WIFI_OFF) {
     // WiFi Mode
@@ -424,42 +411,18 @@ void ESP3DCommands::ESP420(int cmd_params_pos, ESP3DMessage* msg) {
         return;
       }
 
-       tmpstr = WiFi.macAddress();
-       if (!dispatchIdValue(json, "mac", tmpstr.c_str(), target, requestId,
+      tmpstr = WiFi.macAddress();
+      if (!dispatchIdValue(json, "mac", tmpstr.c_str(), target, requestId,
                            false)) {
         return;
       }
     }
   }
 
-
-  // serial enabled
-  if (esp3d_serial_service.started()) {
-    tmpstr = "ON (UART";
-    tmpstr += esp3d_serial_service.serialIndex();
-    tmpstr += ")";
-  } else {
-    tmpstr = "OFF";
-  }
-  if (!dispatchIdValue(json, "serial", tmpstr.c_str(), target, requestId,
-                       false)) {
-    return;
-  }
-
   // authentication enabled
   tmpstr = "ON";
   if (!dispatchIdValue(json, "authentication", tmpstr.c_str(), target,
                        requestId, false)) {
-    return;
-  }
-
-
-// Serial mode
-
-  // Target Firmware
-  tmpstr = ESP3DSettings::GetFirmwareTargetShortName();
-  if (!dispatchIdValue(json, "targetfw", tmpstr.c_str(), target, requestId,
-                       false)) {
     return;
   }
 

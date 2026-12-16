@@ -21,8 +21,8 @@
 #ifndef _ESP3D_HAL_H
 #define _ESP3D_HAL_H
 // be sure correct IDE and settings are used for ESP8266 or ESP32
-#include <ESP8266WiFi.h>
 #include <Arduino.h>
+#include <ESP8266WiFi.h>
 
 class ESP3DHal {
  public:
@@ -30,33 +30,8 @@ class ESP3DHal {
   static void end();
   static void wait(uint32_t milliseconds);
   static uint16_t getChipID();
-  static bool has_temperature_sensor();
-  static float temperature();
-  static bool is_pin_usable(uint pin);
-  static void clearAnalogChannels();
-  static void pinMode(uint8_t pin, uint8_t mode);
-  static int analogRead(uint8_t pin);
-  static bool analogWrite(uint8_t pin, uint value);
-  static void analogWriteFreq(uint32_t freq);
-  static void analogRange(uint32_t range);
-  static const char * arduinoVersion();
+  static const char* arduinoVersion();
+  // largest firmware image an update can write
   static size_t maxUpdateSize();
-  static void checkTWDT();
- private:
-  static void wdtFeed();
-  static uint32_t _analogRange;
-  static uint32_t _analogWriteFreq;
-};
-
-class Esp3dTimout {
- public:
-  Esp3dTimout(uint64_t timeout) { _start = millis(); };
-  void reset() { _start = millis(); };
-  bool isTimeout() { return (millis() - _start > _timeout); };
-  uint64_t getTimeout() { return _timeout; };
-
- private:
-  uint64_t _start = 0;
-  uint64_t _timeout = 0;
 };
 #endif  //_ESP3D_HAL_H

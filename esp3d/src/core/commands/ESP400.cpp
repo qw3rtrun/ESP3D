@@ -18,69 +18,29 @@
  Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 */
 #include "../../include/esp3d_config.h"
+#include "../../modules/authentication/authentication_service.h"
 #include "../esp3d_commands.h"
 #include "../esp3d_settings.h"
-#include "../../modules/serial/serial_service.h"
-#include "../../modules/authentication/authentication_service.h"
 #define COMMAND_ID 400
-
-#ifndef STRINGIFY
-#define STRINGIFY(x) #x
-#endif  // STRINGIFY
-#define STRING(x) STRINGIFY(x)
-
 
 const char* YesNoLabels[] = {"no", "yes"};
 const char* YesNoValues[] = {"0", "1"};
-const char* RadioModeLabels[] = {"none"
-                                 ,
-                                 "sta",
-                                 "ap",
-                                 "setup"
-};
-const char* RadioModeValues[] = {"0"
-                                 ,
-                                 "1",
-                                 "2",
-                                 "5"
-
-
-};
-
-const char* FallbackLabels[] = {"none"
-                                ,
-                                "setup"
-};
-const char* FallbackValues[] = {"0"
-                                ,
-                                "5"
-};
-
-const char* EthFallbackValues[] = {"0"
-};
-const char* EthFallbackLabels[] = {"none"
-};
-
-const char* FirmwareLabels[] = {"Unknown",      "Grbl",     "Marlin",
-                                "Smoothieware", "Repetier", "grblHAL"};
-
-const char* FirmwareValues[] = {"0", "10", "20", "40", "50", "80"};
-
+const char* RadioModeLabels[] = {"none", "sta", "ap", "setup"};
+const char* RadioModeValues[] = {"0", "1", "2", "5"};
+const char* FallbackLabels[] = {"none", "setup"};
+const char* FallbackValues[] = {"0", "5"};
 const char* IpModeLabels[] = {"static", "dhcp"};
 const char* IpModeValues[] = {"0", "1"};
-
 const char* SupportedApChannelsStr[] = {"1", "2", "3",  "4",  "5",  "6",  "7",
                                         "8", "9", "10", "11", "12", "13", "14"};
-
-
-/// Note Currently the Serial and USB Serial baud rate list is the same
-// if this change this part need to be updated
-const char* SupportedBaudListSizeStr[] = {
-    "9600",   "19200",  "38400",  "57600",   "74880",   "115200", "230400",
-    "250000", "500000", "921600", "1000000", "1958400", "2000000"};
-
-
-
+// same order as SupportedBaudList
+const char* SupportedBaudListStr[] = {
+    "300",    "1200",   "2400",   "4800",    "9600",    "19200",
+    "38400",  "57600",  "74880",  "115200",  "230400",  "250000",
+    "460800", "500000", "921600", "1000000", "1500000", "2000000"};
+const char* SerialPinsLabels[] = {"TX GPIO1 RX GPIO3", "TX GPIO15 RX GPIO13",
+                                  "TX GPIO2 RX GPIO3"};
+const char* SerialPinsValues[] = {"0", "1", "2"};
 
 // Get full ESP3D settings
 //[ESP400]<pwd=admin>
@@ -148,7 +108,6 @@ void ESP3DCommands::ESP400(int cmd_params_pos, ESP3DMessage* msg) {
   dispatchSetting(json, "network/sta", ESP_STA_DNS_VALUE, "DNS", nullptr,
                   nullptr, -1, -1, -1, -1, nullptr, true, target, requestId);
 
-
   // Sta fallback mode
   dispatchSetting(json, "network/sta", ESP_STA_FALLBACK_MODE,
                   "sta fallback mode", FallbackValues, FallbackLabels,
@@ -188,16 +147,6 @@ void ESP3DCommands::ESP400(int cmd_params_pos, ESP3DMessage* msg) {
                   "session timeout", nullptr, nullptr, 255, 0, -1, -1, nullptr,
                   true, target, requestId);
 
-  // stream clients session timeout
-  dispatchSetting(json, "security/security", ESP_STREAM_SESSION_TIMEOUT,
-                  "stream session timeout", nullptr, nullptr, 254, 0, -1, -1,
-                  nullptr, true, target, requestId);
-
-  // Secure Serial
-  dispatchSetting(json, "security/security", ESP_SECURE_SERIAL, "serial",
-                  YesNoValues, YesNoLabels, sizeof(YesNoValues) / sizeof(char*),
-                  -1, -1, -1, nullptr, true, target, requestId);
-
   // HTTP On service/http
   dispatchSetting(json, "service/http", ESP_HTTP_ON, "enable", YesNoValues,
                   YesNoLabels, sizeof(YesNoValues) / sizeof(char*), -1, -1, -1,
@@ -215,17 +164,6 @@ void ESP3DCommands::ESP400(int cmd_params_pos, ESP3DMessage* msg) {
   dispatchSetting(json, "service/telnetp", ESP_TELNET_PORT, "port", nullptr,
                   nullptr, 65535, 1, -1, -1, nullptr, true, target, requestId);
 
-  // RAW TELNET On service/rawtelnetp
-  dispatchSetting(json, "service/rawtelnetp", ESP_RAW_TELNET_ON, "enable",
-                  YesNoValues, YesNoLabels,
-                  sizeof(YesNoValues) / sizeof(char*), -1, -1, -1, nullptr,
-                  true, target, requestId);
-
-  // RAW TELNET Port
-  dispatchSetting(json, "service/rawtelnetp", ESP_RAW_TELNET_PORT, "port",
-                  nullptr, nullptr, 65535, 1, -1, -1, nullptr, true, target,
-                  requestId);
-
   // Websocket On service
   dispatchSetting(json, "service/websocketp", ESP_WEBSOCKET_ON, "enable",
                   YesNoValues, YesNoLabels, sizeof(YesNoValues) / sizeof(char*),
@@ -236,33 +174,29 @@ void ESP3DCommands::ESP400(int cmd_params_pos, ESP3DMessage* msg) {
                   nullptr, nullptr, 65535, 1, -1, -1, nullptr, true, target,
                   requestId);
 
-
-
-
-
-
-
-
-
-  // Target FW
-  dispatchSetting(json, "system/system", ESP_TARGET_FW, "targetfw",
-                  FirmwareValues, FirmwareLabels,
-                  sizeof(FirmwareValues) / sizeof(char*), -1, -1, -1, nullptr,
-                  true, target, requestId);
-  // Serial Baud Rate
-  dispatchSetting(json, "system/system", ESP_BAUD_RATE, "baud",
-                  SupportedBaudListSizeStr, SupportedBaudListSizeStr,
-                  sizeof(SupportedBaudListSizeStr) / sizeof(char*), -1, -1, -1,
-                  nullptr, true, target, requestId);
-
-  // Start delay
-  dispatchSetting(json, "system/boot", ESP_BOOT_DELAY, "bootdelay", nullptr,
-                  nullptr, 40000, 0, -1, -1, nullptr, true, target, requestId);
-
-  // Verbose boot
-  dispatchSetting(json, "system/boot", ESP_VERBOSE_BOOT, "verbose", YesNoValues,
-                  YesNoLabels, sizeof(YesNoValues) / sizeof(char*), -1, -1, -1,
-                  nullptr, true, target, requestId);
+  // UART: applied at once, no restart
+  if (SupportedBaudListSize != sizeof(SupportedBaudListStr) / sizeof(char*)) {
+    esp3d_log_e("Baud rate labels out of sync");
+  }
+  dispatchSetting(json, "uart/uart", ESP_BAUD_RATE, "baud",
+                  SupportedBaudListStr, SupportedBaudListStr,
+                  sizeof(SupportedBaudListStr) / sizeof(char*), -1, -1, -1,
+                  nullptr, false, target, requestId);
+  static String framingValues[SupportedSerialFramingsMax];
+  static const char* framingValuesPtr[SupportedSerialFramingsMax];
+  static const char* framingLabelsPtr[SupportedSerialFramingsMax];
+  for (size_t i = 0; i < SupportedSerialFramingsSize; i++) {
+    framingValues[i] = String(SupportedSerialFramings[i].config);
+    framingValuesPtr[i] = framingValues[i].c_str();
+    framingLabelsPtr[i] = SupportedSerialFramings[i].label;
+  }
+  dispatchSetting(json, "uart/uart", ESP_SERIAL_CONFIG, "framing",
+                  framingValuesPtr, framingLabelsPtr,
+                  SupportedSerialFramingsSize, -1, -1, -1, nullptr, false,
+                  target, requestId);
+  dispatchSetting(json, "uart/uart", ESP_SERIAL_PINS, "pins", SerialPinsValues,
+                  SerialPinsLabels, sizeof(SerialPinsValues) / sizeof(char*),
+                  -1, -1, -1, nullptr, false, target, requestId);
 
   if (json) {
     if (!dispatch("]}", target, requestId, ESP3DMessageType::tail)) {

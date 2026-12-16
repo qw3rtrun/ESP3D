@@ -19,26 +19,24 @@
 */
 #include "../../include/esp3d_config.h"
 #include "../../modules/authentication/authentication_service.h"
+#include "../../modules/bridge/uart_bridge.h"
 #include "../../modules/network/netconfig.h"
+#include "../../modules/telnet/telnet_server.h"
+#include "../../modules/websocket/websocket_server.h"
+#include "../../modules/wifi/wificonfig.h"
 #include "../esp3d_commands.h"
 #include "../esp3d_settings.h"
 
-#include "../../modules/network/netconfig.h"
-#include "../../modules/wifi/wificonfig.h"
-#include "../../modules/http/http_server.h"
-#include "../../modules/websocket/websocket_server.h"
 #define COMMAND_ID 800
 // get fw capabilities
 // eventually set time with pc time
 // output is JSON or plain text according parameter
-//[ESP800]json=<no><time=YYYY-MM-DDTHH:mm:ss> <tz=+HH:ss> <version=3.0.0-a11>
-//<setup=0/1>
+//[ESP800]json=<no> <setup=0/1>
 void ESP3DCommands::ESP800(int cmd_params_pos, ESP3DMessage* msg) {
   ESP3DClientType target = msg->origin;
   ESP3DRequest requestId = msg->request_id;
   msg->target = target;
   msg->origin = ESP3DClientType::command;
-  String timestr = "none";
   String setupparam = get_param(msg, cmd_params_pos, "setup=");
   bool json = hasTag(msg, cmd_params_pos, "json");
   String tmpstr;
@@ -46,7 +44,6 @@ void ESP3DCommands::ESP800(int cmd_params_pos, ESP3DMessage* msg) {
     dispatchAuthenticationError(msg, COMMAND_ID, json);
     return;
   }
-  timestr = "none";
   if (setupparam.length() > 0) {
     if (!ESP3DSettings::writeByte(ESP_SETUP, setupparam == "1" ? 1 : 0)) {
       // not blocking error
@@ -76,42 +73,9 @@ void ESP3DCommands::ESP800(int cmd_params_pos, ESP3DMessage* msg) {
                         false, true)) {
     return;
   }
-  // FW Target
-  tmpstr = ESP3DSettings::GetFirmwareTargetShortName();
-  if (!dispatchKeyValue(json, "FWTarget", tmpstr.c_str(), target, requestId)) {
-    return;
-  }
-
-  // FW ID
-  tmpstr = ESP3DSettings::GetFirmwareTarget();
-  if (!dispatchKeyValue(json, "FWTargetID", tmpstr.c_str(), target,
-                        requestId)) {
-    return;
-  }
-
   // Setup done
   tmpstr = ESP3DSettings::readByte(ESP_SETUP) == 0 ? "Enabled" : "Disabled";
   if (!dispatchKeyValue(json, "Setup", tmpstr.c_str(), target, requestId)) {
-    return;
-  }
-
-  // SD connection
-  if (ESP3DSettings::GetSDDevice() == ESP_NOT_SHARED_SD) {
-    tmpstr = "direct";
-  } else if (ESP3DSettings::GetSDDevice() == ESP_SHARED_SD) {
-    tmpstr = "shared";
-  } else {
-    tmpstr = "none";
-  }
-  if (!dispatchKeyValue(json, "SDConnection", tmpstr.c_str(), target,
-                        requestId)) {
-    return;
-  }
-
-  // Serial protocol
-  tmpstr = "Raw";
-  if (!dispatchKeyValue(json, "SerialProtocol", tmpstr.c_str(), target,
-                        requestId)) {
     return;
   }
 
@@ -122,21 +86,18 @@ void ESP3DCommands::ESP800(int cmd_params_pos, ESP3DMessage* msg) {
     return;
   }
 
-  // Web Communication
-  tmpstr = "Synchronous";
-  if (!dispatchKeyValue(json, "WebCommunication", tmpstr.c_str(), target,
+  // Bridge: raw TCP and WebSocket ports (0 = off), current UART client
+  tmpstr = String(telnet_server.port());
+  if (!dispatchKeyValue(json, "TelnetPort", tmpstr.c_str(), target,
                         requestId)) {
     return;
   }
-  // WebSocket IP
-  tmpstr = NetConfig::localIP().c_str();
-  if (!dispatchKeyValue(json, "WebSocketIP", tmpstr.c_str(), target,
-                        requestId)) {
-    return;
-  }
-  // WebSocket Port
-  tmpstr = websocket_terminal_server.getPort();
+  tmpstr = String(websocket_data_server.port());
   if (!dispatchKeyValue(json, "WebSocketPort", tmpstr.c_str(), target,
+                        requestId)) {
+    return;
+  }
+  if (!dispatchKeyValue(json, "UARTClient", uart_bridge.ownerName(), target,
                         requestId)) {
     return;
   }
@@ -153,7 +114,7 @@ void ESP3DCommands::ESP800(int cmd_params_pos, ESP3DMessage* msg) {
       return;
     }
   }
-// Update
+  // Update
   if (ESP3DHal::maxUpdateSize() != 0) {
     tmpstr = "Enabled";
   } else {
@@ -162,23 +123,6 @@ void ESP3DCommands::ESP800(int cmd_params_pos, ESP3DMessage* msg) {
   if (!dispatchKeyValue(json, "WebUpdate", tmpstr.c_str(), target, requestId)) {
     return;
   }
-        // FS
-  tmpstr = "none";
-  if (!dispatchKeyValue(json, "FlashFileSystem", tmpstr.c_str(), target,
-                        requestId)) {
-    return;
-  }
-  // Host path
-  tmpstr = ESP3D_HOST_PATH;
-  if (!dispatchKeyValue(json, "HostPath", tmpstr.c_str(), target, requestId)) {
-    return;
-  }
-  // time server
-  tmpstr = "none";
-  if (!dispatchKeyValue(json, "Time", tmpstr.c_str(), target, requestId)) {
-    return;
-  }
-
 
   // end of list
   if (json) {

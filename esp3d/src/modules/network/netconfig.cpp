@@ -20,13 +20,12 @@
 
 #include "../../include/esp3d_config.h"
 #define RADIO_OFF_MSG "WiFi Off"
-#include "netconfig.h"
-#include "../wifi/wificonfig.h"
 #include "../../core/esp3d_commands.h"
 #include "../../core/esp3d_settings.h"
 #include "../../core/esp3d_string.h"
+#include "../wifi/wificonfig.h"
+#include "netconfig.h"
 #include "netservices.h"
-
 
 String NetConfig::_hostname = "";
 bool NetConfig::_needReconnect2AP = false;
@@ -150,19 +149,12 @@ void NetConfig::onWiFiEvent(WiFiEvent_t event) {
       break;
     case WIFI_EVENT_STAMODE_DISCONNECTED: {
       if (_started) {
-        esp3d_commands.dispatch("Disconnected", ESP3DClientType::all_clients,
-                                no_id, ESP3DMessageType::unique,
-                                ESP3DClientType::system,
-                                ESP3DAuthenticationLevel::admin);
         //_needReconnect2AP = true;
       }
     } break;
     case WIFI_EVENT_STAMODE_GOT_IP: {
     } break;
     case WIFI_EVENT_SOFTAPMODE_STACONNECTED: {
-      esp3d_commands.dispatch("New client", ESP3DClientType::all_clients, no_id,
-                              ESP3DMessageType::unique, ESP3DClientType::system,
-                              ESP3DAuthenticationLevel::admin);
     } break;
     default:
       break;
@@ -183,12 +175,6 @@ bool NetConfig::begin() {
   int8_t espMode = ESP3DSettings::readByte(ESP_RADIO_MODE);
   esp3d_log("Starting Network");
   if (espMode != ESP_NO_NETWORK) {
-    if (ESP3DSettings::isVerboseBoot()) {
-      esp3d_commands.dispatch("Starting Network", ESP3DClientType::all_clients,
-                              no_id, ESP3DMessageType::unique,
-                              ESP3DClientType::system,
-                              ESP3DAuthenticationLevel::admin);
-    }
   }
   // setup events
   if (!_events_registered) {
@@ -202,48 +188,15 @@ bool NetConfig::begin() {
   _hostname = ESP3DSettings::readString(ESP_HOSTNAME);
   _mode = espMode;
   if (espMode == ESP_NO_NETWORK) {
-    esp3d_commands.dispatch("Disable Network", ESP3DClientType::all_clients,
-                            no_id, ESP3DMessageType::unique,
-                            ESP3DClientType::system,
-                            ESP3DAuthenticationLevel::admin);
     WiFi.mode(WIFI_OFF);
-    if (ESP3DSettings::isVerboseBoot()) {
-      esp3d_commands.dispatch(RADIO_OFF_MSG, ESP3DClientType::all_clients,
-                              no_id, ESP3DMessageType::unique,
-                              ESP3DClientType::system,
-                              ESP3DAuthenticationLevel::admin);
-    }
     return true;
   }
   if ((espMode == ESP_AP_SETUP) || (espMode == ESP_WIFI_AP) ||
       (espMode == ESP_WIFI_STA)) {
-    esp3d_commands.dispatch("Setup wifi", ESP3DClientType::all_clients, no_id,
-                            ESP3DMessageType::unique, ESP3DClientType::system,
-                            ESP3DAuthenticationLevel::admin);
     res = WiFiConfig::begin(espMode);
   }
-  // if Eth and no Eth enabled let's go to no network
-  if (espMode == ESP_ETH_STA) {
-    espMode = ESP_NO_NETWORK;
-  }
-
-  // if BT and no BT enabled let's go to no network
-  if (espMode == ESP_BT) {
-    espMode = ESP_NO_NETWORK;
-  }
-
   if (espMode == ESP_NO_NETWORK) {
-    esp3d_commands.dispatch("Disable Network", ESP3DClientType::all_clients,
-                            no_id, ESP3DMessageType::unique,
-                            ESP3DClientType::system,
-                            ESP3DAuthenticationLevel::admin);
     WiFi.mode(WIFI_OFF);
-    if (ESP3DSettings::isVerboseBoot()) {
-      esp3d_commands.dispatch(RADIO_OFF_MSG, ESP3DClientType::all_clients,
-                              no_id, ESP3DMessageType::unique,
-                              ESP3DClientType::system,
-                              ESP3DAuthenticationLevel::admin);
-    }
     return true;
   }
   // if network is up, let's start services
@@ -259,7 +212,6 @@ bool NetConfig::begin() {
     }
   }
   // work around as every services seems reset the AP name
-  ESP3D_LOG_NETWORK_INIT_FN
   if (res) {
     esp3d_log("Network config started");
 
@@ -276,7 +228,6 @@ bool NetConfig::begin() {
 
 void NetConfig::end() {
   NetServices::end();
-  ESP3D_LOG_NETWORK_END_FN
   _mode = ESP_NO_NETWORK;
   WiFiConfig::end();
   _needReconnect2AP = false;
@@ -311,7 +262,6 @@ void NetConfig::handle() {
     WiFiConfig::handle();
     NetServices::handle();
     // Debug
-    ESP3D_LOG_NETWORK_HANDLE_FN
   }
 }
 
@@ -328,4 +278,3 @@ bool NetConfig::isDHCPServer(uint8_t mode) {
   itis = (wifi_softap_dhcps_status() == DHCP_STARTED);
   return itis;
 }
-

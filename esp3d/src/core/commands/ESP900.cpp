@@ -25,7 +25,7 @@
 
 #define COMMAND_ID 900
 // Get state / Set Enable / Disable Serial Communication
-//[ESP900]<ENABLE/DISABLE> json=<no> [pwd=<admin password>]
+//[ESP900]<ENABLE/DISABLE> json=<no>
 void ESP3DCommands::ESP900(int cmd_params_pos, ESP3DMessage* msg) {
   ESP3DClientType target = msg->origin;
   ESP3DRequest requestId = msg->request_id;
@@ -51,11 +51,14 @@ void ESP3DCommands::ESP900(int cmd_params_pos, ESP3DMessage* msg) {
     } else {
       ok_msg = "DISABLED";
     }
-    ok_msg += " - Serial" + String(esp3d_serial_service.serialIndex());
   } else {
+    if (msg->authentication_level != ESP3DAuthenticationLevel::admin) {
+      dispatchAuthenticationError(msg, COMMAND_ID, json);
+      return;
+    }
     if (enabled || disabled) {
       if (enabled) {
-        if (!esp3d_serial_service.begin(USE_SERIAL_0)) {
+        if (!esp3d_serial_service.begin()) {
           hasError = true;
           error_msg = "Cannot enable serial communication";
         }

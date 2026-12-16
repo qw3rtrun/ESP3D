@@ -1,5 +1,5 @@
 /*
-  telnet_server.h -  telnet service functions class
+  telnet_server.h - raw TCP bridge to the UART
 
   Copyright (c) 2014 Luc Lebosse. All rights reserved.
 
@@ -24,55 +24,29 @@
 #include <WiFiClient.h>
 #include <WiFiServer.h>
 
-#include "../../core/esp3d_message.h"
-
-#define ESP3D_TELNET_BUFFER_SIZE 1200
-
+// Raw TCP server (telnet port) for the UART bridge: one client, bytes as
+// they are, no telnet negotiation, no welcome text, no commands.
 class Telnet_Server {
  public:
-  // raw: pass client data to the output client as-is, without line
-  // buffering or [ESPxxx] command processing
-  explicit Telnet_Server(bool raw = false);
   ~Telnet_Server();
-  bool begin(uint16_t port = 0, bool debug = false);
+  bool begin();
   void end();
   void handle();
-  bool reset();
-  bool started();
+  bool started() { return _started; }
   bool isConnected();
   const char* clientIPAddress();
-  size_t writeBytes(const uint8_t* buffer, size_t size);
-  bool dispatch(ESP3DMessage* message);
-  int available();
-  int availableForWrite();
-  void flush();
-  size_t readBytes(uint8_t* sbuf, size_t len);
   uint16_t port() { return _port; }
+  size_t write(const uint8_t* buffer, size_t size);
   void closeClient();
-  void initAuthentication();
-  void setAuthentication(ESP3DAuthenticationLevel auth) { _auth = auth; }
-  ESP3DAuthenticationLevel getAuthentication();
 
  private:
-  void enableKeepAlive();
-  bool _started;
-  WiFiServer* _telnetserver;
-  WiFiClient _telnetClients;
-  ESP3DAuthenticationLevel _auth;
-  uint16_t _port;
-  bool _isdebug;
-  bool _israw;
-  uint32_t _lastflush;
-  uint8_t* _buffer;
-  size_t _buffer_size;
-  void push2buffer(uint8_t* sbuf, size_t len);
-  void flushBuffer();
-  void flushChar(char c);
-  void flushData(const uint8_t* data, size_t size, ESP3DMessageType type);
-  void forwardRaw(const uint8_t* data, size_t size);
+  void refuse(WiFiClient& client, const char* reason);
+  bool _started = false;
+  WiFiServer* _server = nullptr;
+  WiFiClient _client;
+  uint16_t _port = 0;
 };
 
 extern Telnet_Server telnet_server;
-extern Telnet_Server raw_telnet_server;
 
-#endif
+#endif  //_TELNET_SERVER_H

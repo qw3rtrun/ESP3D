@@ -26,7 +26,7 @@ const char* help[] = {
     "[ESP101](Password) - set STA password",
     "[ESP102](Mode) - display/set STA IP mode (DHCP/STATIC)",
     "[ESP103](IP=xxxx MSK=xxxx GW=xxxx) - display/set STA IP/Mask/GW",
-    "[ESP104](State) - display/set sta fallback mode which can be BT, WIFI-SETUP, "
+    "[ESP104](State) - display/set sta fallback mode which can be WIFI-SETUP, "
     "OFF",
     "[ESP105](SSID) - display/set AP SSID",
     "[ESP106](Password) - set AP password",
@@ -34,8 +34,8 @@ const char* help[] = {
     "[ESP108](Chanel) - display/set AP chanel",
     "[ESP109](State) - display/set sta rejoin from setup fallback which can "
     "be ON, OFF",
-    "[ESP110](State) - display/set radio state which can be BT, WIFI-STA, "
-    "WIFI-AP, WIFI-SETUP, ETH-STA, OFF",
+    "[ESP110](State) - display/set radio state which can be WIFI-STA, "
+    "WIFI-AP, WIFI-SETUP, OFF",
     "[ESP111](OUTPUT=PRINT)(ALL) display current IP and network informations",
     "[ESP112](Hostname) - display/set Hostname",
     "[ESP114](State) - display/set boot Network state which can be ON, OFF",
@@ -45,15 +45,8 @@ const char* help[] = {
     "[ESP121](Port) - display/set HTTP port ",
     "[ESP130](State) - display/set Telnet state which can be ON, OFF",
     "[ESP131](Port) - display/set Telnet port",
-    "[ESP132](State) - display/set Raw telnet state which can be ON, OFF, "
-    "CLOSE",
-    "[ESP133](Port) - display/set Raw telnet port",
-    "[ESP150](delay=time) (verbose=ON/OFF)- display/set boot delay in ms / "
-    "Verbose boot",
     "[ESP160](State) - display/set WebSocket state which can be ON, OFF, CLOSE",
     "[ESP161](Port) - display/set WebSocket port",
-    "[ESP220] - Show used pins",
-    "[ESP290](delay in ms) - do a pause",
     "[ESP400] - display ESP3D settings in JSON",
     "[ESP401]P=(position) T=(type) V=(value) - Set specific setting",
     "[ESP410]display available AP list (limited to 30) in plain/JSON",
@@ -67,31 +60,15 @@ const char* help[] = {
     "[ESP800](time=YYYY-MM-DDTHH:mm:ss)(version=3.0.0-a11)(setup=0/1) - "
     "display FW Informations /set time",
     "[ESP900](ENABLE/DISABLE) - display/set serial state",
-    "[ESP901]<BAUD RATE> - display/set serial baud rate",
+    "[ESP901]<BAUD RATE> - display/set UART baud rate",
+    "[ESP902](Framing) - display/set UART framing like 8N1, 7E1",
+    "[ESP903](Pins) - display/set UART pins which can be DEFAULT, SWAPPED, "
+    "TX2",
 };
 const uint cmdlist[] = {
-    0,
-    100, 101,
-    102, 103,
-    104,
-    105, 106, 107, 108, 109,
-    110,
-    111,
-    112, 114, 115,
-    120, 121,
-    130, 131,
-    132, 133,
-    150,
-    160, 161,
-    220,
-    290,
-     400, 401,
-    410,
-    420, 444,
-    450,
-    500, 510, 550, 555,
-    800,
-    900, 901,
+    0,   100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111,
+    112, 114, 115, 120, 121, 130, 131, 160, 161, 400, 401, 410, 420,
+    444, 450, 500, 510, 550, 555, 800, 900, 901, 902, 903,
 };
 
 // ESP3D Help

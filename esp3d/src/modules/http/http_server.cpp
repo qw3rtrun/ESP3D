@@ -18,15 +18,14 @@
   Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 */
 
-#include "../../include/esp3d_config.h"
-
-#include <ESP8266WebServer.h>
-#include "../../core/esp3d_settings.h"
-#include "../authentication/authentication_service.h"
-#include "../network/netconfig.h"
-#include "../websocket/websocket_server.h"
 #include "http_server.h"
 
+#include <ESP8266WebServer.h>
+
+#include "../../core/esp3d_settings.h"
+#include "../../include/esp3d_config.h"
+#include "../authentication/authentication_service.h"
+#include "../network/netconfig.h"
 
 ESP3DRequest code_200{.code = 200};
 ESP3DRequest code_500{.code = 500};
@@ -53,30 +52,6 @@ void HTTP_Server::init_handlers() {
     _webserver->on("/gconnectivitycheck.gstatic.com", HTTP_ANY, handle_root);
     // do not forget the / at the end
     _webserver->on("/fwlink/", HTTP_ANY, handle_root);
-  }
-}
-
-
-void HTTP_Server::pushError(int code, const char* st, uint16_t web_error,
-                            uint16_t timeout) {
-  esp3d_log("%s:%d", st, web_error);
-  if (websocket_terminal_server.started() && st) {
-    String s = "ERROR:" + String(code) + ":";
-    s += st;
-    websocket_terminal_server.pushMSG(websocket_terminal_server.get_currentID(),
-                                      s.c_str());
-    if (web_error != 0) {
-      if (_webserver) {
-        if (_webserver->client().available() > 0) {
-          _webserver->send(web_error, "text/xml", st);
-        }
-      }
-    }
-    uint32_t t = millis();
-    while (millis() - t < timeout) {
-      websocket_terminal_server.handle();
-      ESP3DHal::wait(10);
-    }
   }
 }
 
@@ -119,8 +94,7 @@ bool HTTP_Server::dispatch(ESP3DMessage* msg) {
   }
   if ((msg->size > 0 && msg->data) || (msg->type == ESP3DMessageType::tail)) {
     if (msg->type == ESP3DMessageType::head ||
-        msg->type == ESP3DMessageType::unique ||
-        msg->type == ESP3DMessageType::realtimecmd) {
+        msg->type == ESP3DMessageType::unique) {
       set_http_headers();
       int code = 200;
       if (msg->request_id.code != 0) {
@@ -230,4 +204,3 @@ const char* HTTP_Server::get_Splited_Value(String data, char separator,
   }
   return s.c_str();
 }
-

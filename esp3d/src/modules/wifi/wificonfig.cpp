@@ -18,12 +18,12 @@
   Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 */
 
-#include "../../include/esp3d_config.h"
-#include "../../core/esp3d_commands.h"
-#include "../../core/esp3d_settings.h"
-#include "../network/netconfig.h"
 #include "../wifi/wificonfig.h"
 
+#include "../../core/esp3d_commands.h"
+#include "../../core/esp3d_settings.h"
+#include "../../include/esp3d_config.h"
+#include "../network/netconfig.h"
 
 const uint8_t DEFAULT_AP_MASK_VALUE[] = {255, 255, 255, 0};
 
@@ -71,50 +71,14 @@ int32_t WiFiConfig::getSignal(int32_t RSSI, bool filter) {
  */
 
 bool WiFiConfig::ConnectSTA2AP() {
-  String msg, msg_out;
   uint8_t count = 0;
-  uint8_t dot = 0;
   wl_status_t status = WiFi.status();
   esp3d_log("Connecting");
-  if (!ESP3DSettings::isVerboseBoot()) {
-    esp3d_commands.dispatch("Connecting", ESP3DClientType::all_clients, no_id,
-                            ESP3DMessageType::unique, ESP3DClientType::system,
-                            ESP3DAuthenticationLevel::admin);
-  }
+  // up to 20 s
   while (status != WL_CONNECTED && count < 40) {
-    switch (status) {
-      case WL_NO_SSID_AVAIL:
-        msg = "No SSID";
-        break;
-      case WL_CONNECT_FAILED:
-        msg = "Connection failed";
-        break;
-      case WL_CONNECTED:
-        break;
-      default:
-        if ((dot > 3) || (dot == 0)) {
-          dot = 0;
-          msg_out = "Connecting";
-        }
-        msg_out += ".";
-        msg = msg_out;
-        esp3d_log("...");
-        dot++;
-        break;
-    }
-    if (ESP3DSettings::isVerboseBoot()) {
-      esp3d_commands.dispatch(msg.c_str(), ESP3DClientType::all_clients, no_id,
-                              ESP3DMessageType::unique, ESP3DClientType::system,
-                              ESP3DAuthenticationLevel::admin);
-    }
     ESP3DHal::wait(500);
     count++;
     status = WiFi.status();
-  }
-  if (ESP3DSettings::isVerboseBoot()) {
-    esp3d_commands.dispatch(msg.c_str(), ESP3DClientType::all_clients, no_id,
-                            ESP3DMessageType::unique, ESP3DClientType::system,
-                            ESP3DAuthenticationLevel::admin);
   }
   return (status == WL_CONNECTED);
 }
@@ -143,13 +107,6 @@ bool WiFiConfig::StartSTA() {
     WiFi.config(ip, gateway, mask, dns);
   }
 
-  if (ESP3DSettings::isVerboseBoot()) {
-    String stmp;
-    stmp = "Connecting to '" + SSID + "'";
-    esp3d_commands.dispatch(stmp.c_str(), ESP3DClientType::all_clients, no_id,
-                            ESP3DMessageType::unique, ESP3DClientType::system,
-                            ESP3DAuthenticationLevel::admin);
-  }
   if (WiFi.begin(SSID.c_str(),
                  (password.length() > 0) ? password.c_str() : nullptr)) {
     WiFi.setSleepMode(WIFI_NONE_SLEEP);
@@ -195,15 +152,6 @@ bool WiFiConfig::StartAP(bool setupMode) {
             mask.toString().c_str());
   if (!WiFi.softAPConfig(ip, setupMode ? ip : gw, mask)) {
     esp3d_log_e("Set IP to AP failed");
-    esp3d_commands.dispatch("Set IP to AP failed", ESP3DClientType::all_clients,
-                            no_id, ESP3DMessageType::unique,
-                            ESP3DClientType::system,
-                            ESP3DAuthenticationLevel::admin);
-  } else {
-    esp3d_commands.dispatch(ip.toString().c_str(), ESP3DClientType::all_clients,
-                            no_id, ESP3DMessageType::unique,
-                            ESP3DClientType::system,
-                            ESP3DAuthenticationLevel::admin);
   }
   _ap_gateway = setupMode ? ip : gw;
   _ap_subnet = mask;
@@ -221,16 +169,9 @@ bool WiFiConfig::StartAP(bool setupMode) {
     if (setupMode) {
       stmp += " (setup mode)";
     }
-    esp3d_commands.dispatch(stmp.c_str(), ESP3DClientType::all_clients, no_id,
-                            ESP3DMessageType::unique, ESP3DClientType::system,
-                            ESP3DAuthenticationLevel::admin);
     esp3d_log("%s", stmp.c_str());
     return true;
   } else {
-    esp3d_commands.dispatch("Starting AP failed", ESP3DClientType::all_clients,
-                            no_id, ESP3DMessageType::unique,
-                            ESP3DClientType::system,
-                            ESP3DAuthenticationLevel::admin);
     esp3d_log_e("Starting AP failed");
     return false;
   }
@@ -247,12 +188,6 @@ bool WiFiConfig::begin(int8_t& espMode) {
   _inStaFallback = false;
   _retryScanRunning = false;
   esp3d_log("Starting Wifi Config");
-  if (ESP3DSettings::isVerboseBoot()) {
-    esp3d_commands.dispatch("Starting WiFi", ESP3DClientType::all_clients,
-                            no_id, ESP3DMessageType::unique,
-                            ESP3DClientType::system,
-                            ESP3DAuthenticationLevel::admin);
-  }
   int8_t wifiMode = espMode;
   if (wifiMode == ESP_WIFI_AP || wifiMode == ESP_AP_SETUP) {
     esp3d_log("Starting AP mode");
@@ -262,39 +197,15 @@ bool WiFiConfig::begin(int8_t& espMode) {
     res = StartSTA();
     // AP is backup mode
     if (!res) {
-      if (ESP3DSettings::isVerboseBoot()) {
-        esp3d_commands.dispatch(
-            "Starting fallback mode", ESP3DClientType::all_clients, no_id,
-            ESP3DMessageType::unique, ESP3DClientType::system,
-            ESP3DAuthenticationLevel::admin);
-      }
       espMode = ESP3DSettings::readByte(ESP_STA_FALLBACK_MODE);
       NetConfig::setMode(espMode);
       if (espMode == ESP_AP_SETUP) {
-         if (ESP3DSettings::isVerboseBoot()) {
-            esp3d_commands.dispatch("Fallback mode is AP Setup", ESP3DClientType::all_clients, no_id,
-                                    ESP3DMessageType::unique, ESP3DClientType::system,
-                                    ESP3DAuthenticationLevel::admin);
-          }
         esp3d_log("Starting AP mode in setup mode");
         res = StartAP(true);
         _inStaFallback = res;
         _lastRetry = millis();
-        if (res && ESP3DSettings::readByte(ESP_STA_FALLBACK_RETRY) ==
-                       (uint8_t)ESP3DState::on) {
-          esp3d_commands.dispatch("Waiting for STA network",
-                                  ESP3DClientType::all_clients, no_id,
-                                  ESP3DMessageType::unique,
-                                  ESP3DClientType::system,
-                                  ESP3DAuthenticationLevel::admin);
-        }
       } else {
         // let setup to handle the change
-         if (ESP3DSettings::isVerboseBoot()) {
-          esp3d_commands.dispatch("Fallback mode is not WiFi", ESP3DClientType::all_clients, no_id,
-                                  ESP3DMessageType::unique, ESP3DClientType::system,
-                                  ESP3DAuthenticationLevel::admin);
-        }
         res = true;
       }
     }
@@ -364,10 +275,6 @@ void WiFiConfig::handleFallbackRetry() {
     WiFi.scanDelete();
     if (found) {
       esp3d_log("STA network is back, leaving setup mode");
-      esp3d_commands.dispatch("STA network found, reconnecting",
-                              ESP3DClientType::all_clients, no_id,
-                              ESP3DMessageType::unique, ESP3DClientType::system,
-                              ESP3DAuthenticationLevel::admin);
       // Falls back to setup mode again if the connection fails
       NetConfig::begin();
     }
@@ -511,4 +418,3 @@ const char* WiFiConfig::getConnectedSTA(uint8_t* totalcount, bool reset) {
   }
   return data.c_str();
 }
-

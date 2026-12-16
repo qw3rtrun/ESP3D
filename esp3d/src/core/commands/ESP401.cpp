@@ -125,23 +125,14 @@ void ESP3DCommands::ESP401(int cmd_params_pos, ESP3DMessage* msg) {
 
     if (!hasError) {
       switch (spos.toInt()) {
-        case ESP_VERBOSE_BOOT:
-          ESP3DSettings::isVerboseBoot(true);
-          break;
-        case ESP_TARGET_FW:
-          ESP3DSettings::GetFirmwareTarget(true);
-          break;
-        case ESP_SECURE_SERIAL:
-          esp3d_serial_service.setParameters();
-          break;
         case ESP_SESSION_TIMEOUT:
           AuthenticationService::setSessionTimeout(1000 * 60 * sval.toInt());
           break;
-        case ESP_STREAM_SESSION_TIMEOUT:
-          setStreamSessionTimeout((uint8_t)sval.toInt());
-          break;
+        // UART settings apply at once
         case ESP_BAUD_RATE:
-          esp3d_serial_service.updateBaudRate(sval.toInt());
+        case ESP_SERIAL_CONFIG:
+        case ESP_SERIAL_PINS:
+          esp3d_serial_service.applySettings();
           break;
         case ESP_ADMIN_PWD:
         case ESP_USER_PWD:

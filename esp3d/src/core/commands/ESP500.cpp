@@ -21,7 +21,6 @@
 #include "../../modules/authentication/authentication_service.h"
 #include "../esp3d_commands.h"
 #include "../esp3d_settings.h"
-#include "../../modules/websocket/websocket_server.h"
 
 #define COMMAND_ID 500
 // Get connection status / login with pwd / logout
@@ -40,17 +39,8 @@ void ESP3DCommands::ESP500(int cmd_params_pos, ESP3DMessage* msg) {
 
   String tmpstr = get_clean_param(msg, cmd_params_pos);
   if (tmpstr.equalsIgnoreCase("LOGOUT")) {
-    // client is back to guest
-    setClientAuthentication(target, ESP3DAuthenticationLevel::guest);
-    if (target == ESP3DClientType::http) {
-      AuthenticationService::ClearCurrentHttpSession();
-      // the terminal websocket belongs to the closed session
-      websocket_terminal_server.closeClients();
-    }
-    // effective level: unsecured serial links stay admin
-    msg->authentication_level = (target == ESP3DClientType::http)
-                                    ? ESP3DAuthenticationLevel::guest
-                                    : getClientAuthentication(target);
+    AuthenticationService::ClearCurrentHttpSession();
+    msg->authentication_level = ESP3DAuthenticationLevel::guest;
     tmpstr = "";
   }
   if (tmpstr.length() == 0) {
@@ -78,4 +68,3 @@ void ESP3DCommands::ESP500(int cmd_params_pos, ESP3DMessage* msg) {
     esp3d_log_e("Error sending response to clients");
   }
 }
-

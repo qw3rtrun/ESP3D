@@ -27,37 +27,37 @@
 
 #pragma once
 
-#include "../include/esp3d_config.h"
-
 #include <ESP8266WebServer.h>
+
+#include "../include/esp3d_config.h"
 #define WEBSERVER ESP8266WebServer
 
 #include "../modules/authentication/authentication_level_types.h"
 #include "esp3d_client_types.h"
 
-//To avoid compilation error on ESP8266
-// and to use many ifdefs
+// To avoid compilation error on ESP8266
+//  and to use many ifdefs
 #ifndef pdTRUE
 #define pdTRUE true
 #define xSemaphoreTake(A, B) true
-#define xSemaphoreGive(A) 
+#define xSemaphoreGive(A)
 #define xSemaphoreCreateMutex(A) 0
 #define vSemaphoreDelete(A)
 #define SemaphoreHandle_t void*
-#endif //pdTRUE
+#endif  // pdTRUE
 
-enum class ESP3DMessageType : uint8_t { head, core, tail, unique, realtimecmd };
+enum class ESP3DMessageType : uint8_t { head, core, tail, unique };
 
 union ESP3DRequest {
   uint id;
   uint code;
-  WEBSERVER *http_request;
+  WEBSERVER* http_request;
 };
 
 extern ESP3DRequest no_id;
 
 struct ESP3DMessage {
-  uint8_t *data;
+  uint8_t* data;
   size_t size;
   ESP3DClientType origin;
   ESP3DClientType target;
@@ -70,38 +70,38 @@ class ESP3DMessageManager final {
  public:
   ESP3DMessageManager();
   ~ESP3DMessageManager();
-  ESP3DMessage *newMsg();
-  ESP3DMessage *newMsg(ESP3DRequest requestId);
-  bool deleteMsg(ESP3DMessage *message);
-  bool copyMsgInfos(ESP3DMessage *newMsgPtr, ESP3DMessage msg);
-  ESP3DMessage *copyMsgInfos(ESP3DMessage msg);
+  ESP3DMessage* newMsg();
+  ESP3DMessage* newMsg(ESP3DRequest requestId);
+  bool deleteMsg(ESP3DMessage* message);
+  bool copyMsgInfos(ESP3DMessage* newMsgPtr, ESP3DMessage msg);
+  ESP3DMessage* copyMsgInfos(ESP3DMessage msg);
 
-  ESP3DMessage *copyMsg(ESP3DMessage msg);
+  ESP3DMessage* copyMsg(ESP3DMessage msg);
 
-  ESP3DMessage *newMsg(ESP3DClientType origin, ESP3DClientType target,
-                       const uint8_t *data, size_t length,
+  ESP3DMessage* newMsg(ESP3DClientType origin, ESP3DClientType target,
+                       const uint8_t* data, size_t length,
                        ESP3DAuthenticationLevel authentication_level =
                            ESP3DAuthenticationLevel::guest);
-  ESP3DMessage *newMsg(ESP3DClientType origin, ESP3DClientType target,
+  ESP3DMessage* newMsg(ESP3DClientType origin, ESP3DClientType target,
                        ESP3DAuthenticationLevel authentication_level =
                            ESP3DAuthenticationLevel::guest);
-  bool setDataContent(ESP3DMessage *msg, const uint8_t *data, size_t length);
+  bool setDataContent(ESP3DMessage* msg, const uint8_t* data, size_t length);
 
  private:
- bool _deleteMsg(ESP3DMessage *message);
-  ESP3DMessage *_newMsg();
-  ESP3DMessage *_newMsg(ESP3DRequest requestId);
-  bool _copyMsgInfos(ESP3DMessage *newMsgPtr, ESP3DMessage msg);
-  ESP3DMessage *_copyMsgInfos(ESP3DMessage msg);
-  ESP3DMessage *_copyMsg(ESP3DMessage msg);
-  ESP3DMessage *_newMsg(ESP3DClientType origin, ESP3DClientType target,
-                       const uint8_t *data, size_t length,
-                       ESP3DAuthenticationLevel authentication_level =
-                           ESP3DAuthenticationLevel::guest);
-  ESP3DMessage *_newMsg(ESP3DClientType origin, ESP3DClientType target,
-                       ESP3DAuthenticationLevel authentication_level =
-                           ESP3DAuthenticationLevel::guest);
-  bool _setDataContent(ESP3DMessage *msg, const uint8_t *data, size_t length);
+  bool _deleteMsg(ESP3DMessage* message);
+  ESP3DMessage* _newMsg();
+  ESP3DMessage* _newMsg(ESP3DRequest requestId);
+  bool _copyMsgInfos(ESP3DMessage* newMsgPtr, ESP3DMessage msg);
+  ESP3DMessage* _copyMsgInfos(ESP3DMessage msg);
+  ESP3DMessage* _copyMsg(ESP3DMessage msg);
+  ESP3DMessage* _newMsg(ESP3DClientType origin, ESP3DClientType target,
+                        const uint8_t* data, size_t length,
+                        ESP3DAuthenticationLevel authentication_level =
+                            ESP3DAuthenticationLevel::guest);
+  ESP3DMessage* _newMsg(ESP3DClientType origin, ESP3DClientType target,
+                        ESP3DAuthenticationLevel authentication_level =
+                            ESP3DAuthenticationLevel::guest);
+  bool _setDataContent(ESP3DMessage* msg, const uint8_t* data, size_t length);
   SemaphoreHandle_t _mutex;
 #if defined(ESP_LOG_FEATURE)
   int _msg_counting;

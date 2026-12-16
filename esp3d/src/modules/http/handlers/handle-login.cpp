@@ -17,13 +17,13 @@
  License along with This code; if not, write to the Free Software
  Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 */
-#include "../../../include/esp3d_config.h"
-#include "../http_server.h"
 #include <ESP8266WebServer.h>
+
 #include "../../../core/esp3d_message.h"
 #include "../../../core/esp3d_settings.h"
+#include "../../../include/esp3d_config.h"
 #include "../../authentication/authentication_service.h"
-#include "../../websocket/websocket_server.h"
+#include "../http_server.h"
 
 // login status check
 void HTTP_Server::handle_login() {
@@ -35,8 +35,6 @@ void HTTP_Server::handle_login() {
   if (_webserver->hasArg("DISCONNECT") &&
       _webserver->arg("DISCONNECT") == "YES") {
     AuthenticationService::ClearCurrentHttpSession();
-    // the terminal websocket belongs to the closed session
-    websocket_terminal_server.closeClients();
     _webserver->sendHeader("Set-Cookie", "ESPSESSIONID=0");
     _webserver->sendHeader("Cache-Control", "no-cache");
     _webserver->send(
@@ -129,4 +127,3 @@ void HTTP_Server::handle_login() {
   _webserver->send(code, "application/json", smsg);
   return;
 }
-

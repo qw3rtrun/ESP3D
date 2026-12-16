@@ -1,5 +1,5 @@
 /*
-  telnet_server.cpp -  telnet server functions class
+  telnet_server.cpp - raw TCP bridge to the UART
 
   Copyright (c) 2014 Luc Lebosse. All rights reserved.
 
@@ -18,328 +18,111 @@
   Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 */
 
-#include "../../include/esp3d_config.h"
-
-
-
-#include "../../core/esp3d_commands.h"
-#include "../../core/esp3d_message.h"
-#include "../../core/esp3d_settings.h"
-#include "../../core/esp3d_string.h"
-#include "../../include/esp3d_version.h"
 #include "telnet_server.h"
 
-Telnet_Server telnet_server;
-Telnet_Server raw_telnet_server(true);
+#include "../../core/esp3d_settings.h"
+#include "../../include/esp3d_config.h"
+#include "../bridge/uart_bridge.h"
 
-#define TIMEOUT_TELNET_FLUSH 1500
-// keepalive in seconds: dead client closed after idle + interval * count
+// TCP keepalive (s, s, count): a client gone without closing frees the UART
 #define TELNET_KEEPALIVE_IDLE 10
 #define TELNET_KEEPALIVE_INTERVAL 5
 #define TELNET_KEEPALIVE_COUNT 2
 
-#define TELNET_WELCOME_MESSAGE         \
-  ";Welcome to ESP3D V" FW_VERSION \
-  ", please enter a command with credentials.\r\n"
+Telnet_Server telnet_server;
 
-void Telnet_Server::closeClient() {
-  if (_telnetClients) {
-    _telnetClients.stop();
-  }
-}
-
-bool Telnet_Server::isConnected() {
-  if (!_started || _telnetserver == NULL) {
-    return false;
-  }
-  // check if there are any new clients
-  if (_telnetserver->hasClient()) {
-    // find free/disconnected spot
-    if (!_telnetClients || !_telnetClients.connected()) {
-      if (_telnetClients) {
-        _telnetClients.stop();
-      }
-      _telnetClients = _telnetserver->accept();
-      enableKeepAlive();
-      initAuthentication();
-    }
-  }
-  if (_telnetserver->hasClient()) {
-    // no free/disconnected spot so reject, dead connections are closed by
-    // TCP keepalive
-    WiFiClient refused = _telnetserver->accept();
-    const char *msg = "error: another client is already connected\r\n";
-    refused.write((const uint8_t *)msg, strlen(msg));
-    refused.stop();
-  }
-  return _telnetClients.connected();
-}
-
-// detect dead connection (client gone without closing) to free the slot
-void Telnet_Server::enableKeepAlive() {
-  if (!_telnetClients) {
-    return;
-  }
-  _telnetClients.keepAlive(TELNET_KEEPALIVE_IDLE, TELNET_KEEPALIVE_INTERVAL,
-                           TELNET_KEEPALIVE_COUNT);
-}
-
-const char *Telnet_Server::clientIPAddress() {
-  static String res;
-  res = "0.0.0.0";
-  if (_telnetClients && _telnetClients.connected()) {
-    res = _telnetClients.remoteIP().toString();
-  }
-  return res.c_str();
-}
-
-Telnet_Server::Telnet_Server(bool raw) {
-  _buffer_size = 0;
-  _started = false;
-  _isdebug = false;
-  _israw = raw;
-  _port = 0;
-  _buffer = nullptr;
-  _telnetserver = nullptr;
-  initAuthentication();
-}
 Telnet_Server::~Telnet_Server() { end(); }
 
-/**
- * begin Telnet setup
- */
-bool Telnet_Server::begin(uint16_t port, bool debug) {
+bool Telnet_Server::begin() {
   end();
-  if (ESP3DSettings::readByte(_israw ? ESP_RAW_TELNET_ON : ESP_TELNET_ON) !=
-      1) {
+  if (ESP3DSettings::readByte(ESP_TELNET_ON) != 1) {
     return true;
   }
-  // Get telnet port
-  if (port == 0) {
-    _port = ESP3DSettings::readUint32(_israw ? ESP_RAW_TELNET_PORT
-                                             : ESP_TELNET_PORT);
-  } else {
-    _port = port;
-  }
-  _isdebug = debug;
-  if (!_isdebug && !_israw) {
-    _buffer = (uint8_t *)malloc(ESP3D_TELNET_BUFFER_SIZE + 1);
-    if (!_buffer) {
-      return false;
-    }
-  }
-  // create instance
-  _telnetserver = new WiFiServer(_port);
-  if (!_telnetserver) {
+  _port = ESP3DSettings::readUint32(ESP_TELNET_PORT);
+  _server = new WiFiServer(_port);
+  if (!_server) {
     return false;
   }
-  _telnetserver->setNoDelay(true);
-  // start telnet server
-  _telnetserver->begin();
+  _server->setNoDelay(true);
+  _server->begin();
   _started = true;
-  _lastflush = millis();
-  return _started;
-}
-/**
- * End Telnet
- */
-void Telnet_Server::end() {
-  _started = false;
-  _buffer_size = 0;
-  _port = 0;
-  _isdebug = false;
-  closeClient();
-  if (_telnetserver) {
-    delete _telnetserver;
-    _telnetserver = nullptr;
-  }
-
-  if (_buffer) {
-    free(_buffer);
-    _buffer = nullptr;
-  }
-  _auth = ESP3DAuthenticationLevel::guest;
-}
-
-/**
- * Reset Telnet
- */
-bool Telnet_Server::reset() {
-  // nothing to reset
   return true;
 }
 
-bool Telnet_Server::started() { return _started; }
+void Telnet_Server::end() {
+  closeClient();
+  if (_server) {
+    _server->stop();
+    delete _server;
+    _server = nullptr;
+  }
+  _started = false;
+  _port = 0;
+}
+
+void Telnet_Server::closeClient() {
+  if (_client) {
+    _client.stop();
+  }
+  uart_bridge.release(BridgeClient::telnet);
+}
+
+// sent to a client that cannot have the UART, never to the UART
+void Telnet_Server::refuse(WiFiClient& client, const char* reason) {
+  client.write((const uint8_t*)reason, strlen(reason));
+  client.stop();
+}
+
+bool Telnet_Server::isConnected() {
+  return _started && _client && _client.connected();
+}
+
+const char* Telnet_Server::clientIPAddress() {
+  static String res;
+  res = isConnected() ? _client.remoteIP().toString() : "0.0.0.0";
+  return res.c_str();
+}
+
+size_t Telnet_Server::write(const uint8_t* buffer, size_t size) {
+  return isConnected() ? _client.write(buffer, size) : 0;
+}
 
 void Telnet_Server::handle() {
-  ESP3DHal::wait(0);
-  if (isConnected()) {
-    // check clients for data
-    size_t len = _telnetClients.available();
-    if (len > 0) {
-      // if yes read them
-      uint8_t *sbuf = (uint8_t *)malloc(len);
-      if (sbuf) {
-        size_t count = _telnetClients.read(sbuf, len);
-        // push to buffer
-        if (count > 0) {
-          if (_israw) {
-            forwardRaw(sbuf, count);
-          } else {
-            push2buffer(sbuf, count);
-          }
-        }
-        // free buffer
-        free(sbuf);
-      }
-    }
-  }
-  // we cannot left data in buffer too long
-  // in case some commands "forget" to add \n
-  if (((millis() - _lastflush) > TIMEOUT_TELNET_FLUSH) && (_buffer_size > 0)) {
-    flushBuffer();
-  }
-}
-
-bool Telnet_Server::dispatch(ESP3DMessage *message) {
-  if (!message || !_started) {
-    return false;
-  }
-  if (message->size > 0 && message->data) {
-    size_t sentcnt = writeBytes(message->data, message->size);
-    if (sentcnt != message->size) {
-      return false;
-    }
-    esp3d_message_manager.deleteMsg(message);
-    return true;
-  }
-  return false;
-}
-
-void Telnet_Server::initAuthentication() {
-  _auth = ESP3DAuthenticationLevel::guest;
-}
-ESP3DAuthenticationLevel Telnet_Server::getAuthentication() { return _auth; }
-
-
-
-void Telnet_Server::flushData(const uint8_t *data, size_t size, ESP3DMessageType type) {
-  ESP3DMessage *message = esp3d_message_manager.newMsg(
-      ESP3DClientType::telnet, esp3d_commands.getOutputClient(), data,
-      size, _auth);
-
-  if (message) {
-    message->type = type;
-    esp3d_log("Process Message");
-    esp3d_commands.process(message);
-  } else {
-    esp3d_log_e("Cannot create message");
-  }
-  _lastflush = millis();
-}
-
-
-// Send data read from a raw client straight to the output client: no line
-// assembly, no flush timeout, no [ESPxxx] or realtime command detection
-void Telnet_Server::forwardRaw(const uint8_t *data, size_t size) {
-  ESP3DMessage *message = esp3d_message_manager.newMsg(
-      ESP3DClientType::raw_telnet, esp3d_commands.getOutputClient(), data,
-      size, _auth);
-  if (message) {
-    message->type = ESP3DMessageType::unique;
-    // dispatch() deletes the message on failure
-    if (!esp3d_commands.dispatch(message)) {
-      esp3d_log_e("Raw telnet dispatch failed");
-    }
-  } else {
-    esp3d_log_e("Cannot create message");
-  }
-}
-
-void Telnet_Server::flushChar(char c) { flushData((uint8_t *)&c, 1, ESP3DMessageType::realtimecmd); }
-
-void Telnet_Server::flushBuffer() {
-  _buffer[_buffer_size] = 0x0;
-  flushData((uint8_t *)_buffer, _buffer_size, ESP3DMessageType::unique);
-  _buffer_size = 0;
-}
-
-
-void Telnet_Server::push2buffer(uint8_t *sbuf, size_t len) {
-  if (!_buffer || !_started) {
+  if (!_started) {
     return;
   }
-  for (size_t i = 0; i < len; i++) {
-    _lastflush = millis();
-    // realtime command at the start of a line only
-    if (esp3d_string::isLineStartRealTimeCommand(sbuf[i], _buffer,
-                                                 _buffer_size, i == len - 1)) {
-      _buffer_size = 0;
-      flushChar(sbuf[i]);
+  if (_client && !_client.connected()) {
+    closeClient();
+  }
+  while (_server->hasClient()) {
+    WiFiClient incoming = _server->accept();
+    if (isConnected()) {
+      refuse(incoming, "error: another client is already connected\r\n");
+    } else if (!uart_bridge.claim(BridgeClient::telnet)) {
+      String reason = "error: the UART is in use by ";
+      reason += uart_bridge.ownerName();
+      reason += "\r\n";
+      refuse(incoming, reason.c_str());
     } else {
-      _buffer[_buffer_size] = sbuf[i];
-      _buffer_size++;
-      if (_buffer_size >= ESP3D_TELNET_BUFFER_SIZE ||
-          _buffer[_buffer_size - 1] == '\n') {
-        flushBuffer();
-      }
+      _client = incoming;
+      _client.setNoDelay(true);
+      _client.keepAlive(TELNET_KEEPALIVE_IDLE, TELNET_KEEPALIVE_INTERVAL,
+                        TELNET_KEEPALIVE_COUNT);
     }
   }
-}
-
-size_t Telnet_Server::writeBytes(const uint8_t *buffer, size_t size) {
-  if (isConnected() && (size > 0) && _started) {
-    if ((size_t)availableForWrite() >= size) {
-      // push data to connected telnet client
-      return _telnetClients.write(buffer, size);
-    } else {
-      size_t sizetosend = size;
-      size_t sizesent = 0;
-      uint8_t *buffertmp = (uint8_t *)buffer;
-      uint32_t starttime = millis();
-      // loop until all is sent or timeout
-      while (sizetosend > 0 && ((millis() - starttime) < 100)) {
-        size_t available = availableForWrite();
-        if (available > 0) {
-          // in case less is sent
-          available = _telnetClients.write(
-              &buffertmp[sizesent],
-              (available >= sizetosend) ? sizetosend : available);
-          sizetosend -= available;
-          sizesent += available;
-          starttime = millis();
-        } else {
-          ESP3DHal::wait(5);
-        }
-      }
-      return sizesent;
-    }
-  }
-  return 0;
-}
-
-int Telnet_Server::availableForWrite() {
   if (!isConnected()) {
-    return 0;
+    return;
   }
-  return _telnetClients.availableForWrite();
-}
-
-int Telnet_Server::available() {
-  if (isConnected()) {
-    return _telnetClients.available();
-  }
-  return 0;
-}
-
-size_t Telnet_Server::readBytes(uint8_t *sbuf, size_t len) {
-  if (isConnected()) {
-    if (_telnetClients.available() > 0) {
-      return _telnetClients.read(sbuf, len);
+  uint8_t buffer[256];
+  int available = _client.available();
+  while (available > 0) {
+    size_t count = _client.read(buffer, (size_t)available < sizeof(buffer)
+                                            ? available
+                                            : sizeof(buffer));
+    if (count == 0) {
+      break;
     }
+    uart_bridge.toUart(BridgeClient::telnet, buffer, count);
+    available = _client.available();
   }
-  return 0;
 }
-
-void Telnet_Server::flush() { _telnetClients.flush(); }
-

@@ -25,7 +25,7 @@
 
 #define COMMAND_ID 901
 // Set Serial baudrate
-//[ESP901]<baude rate> json=<no> pwd=<admin password>
+//[ESP901]<baud rate> json=<no>, applied at once
 void ESP3DCommands::ESP901(int cmd_params_pos, ESP3DMessage* msg) {
   ESP3DClientType target = msg->origin;
   ESP3DRequest requestId = msg->request_id;
@@ -66,6 +66,8 @@ void ESP3DCommands::ESP901(int cmd_params_pos, ESP3DMessage* msg) {
       if (!ESP3DSettings::writeUint32(ESP_BAUD_RATE, tmpstr.toInt())) {
         hasError = true;
         error_msg = "Set value failed";
+      } else {
+        esp3d_serial_service.applySettings();
       }
     } else {
       hasError = true;
@@ -77,4 +79,3 @@ void ESP3DCommands::ESP901(int cmd_params_pos, ESP3DMessage* msg) {
     esp3d_log_e("Error sending response to clients");
   }
 }
-

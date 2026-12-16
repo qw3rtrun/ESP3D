@@ -17,24 +17,23 @@
   License along with This code; if not, write to the Free Software
   Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 */
-// #define ESP_LOG_FEATURE LOG_OUTPUT_SERIAL0
-#include "../../include/esp3d_config.h"
-
-
-#include "../../core/esp3d_commands.h"
-#include "../../core/esp3d_settings.h"
 #include "mDNS.h"
 
 #include <ESP8266mDNS.h>
+
+#include "../../core/esp3d_commands.h"
+#include "../../core/esp3d_hal.h"
+#include "../../core/esp3d_settings.h"
+#include "../../core/esp3d_string.h"
+#include "../../include/esp3d_config.h"
 #include "../http/http_server.h"
 #include "../telnet/telnet_server.h"
 #include "../websocket/websocket_server.h"
-#include "../../core/esp3d_hal.h"
-#include "../../core/esp3d_string.h"
-// Helper: addServiceTxt with bool return on ESP32 (const char* overload returns void)
-// On ESP8266 addServiceTxt also returns void, so we always return true there.
+// Helper: addServiceTxt with bool return on ESP32 (const char* overload returns
+// void) On ESP8266 addServiceTxt also returns void, so we always return true
+// there.
 static bool esp3d_mdns_add_txt(const char* svc, const char* proto,
-                                const char* key, const char* val) {
+                               const char* key, const char* val) {
   MDNS.addServiceTxt(svc, proto, key, val);
   return true;
 }
@@ -63,19 +62,9 @@ bool mDNS_Service::begin(const char* hostname) {
     _hostname.toLowerCase();
     esp3d_log("Start mdsn for %s", _hostname.c_str());
     if (!MDNS.begin(_hostname.c_str())) {
-      esp3d_commands.dispatch("mDNS failed to start",
-                              ESP3DClientType::all_clients, no_id,
-                              ESP3DMessageType::unique, ESP3DClientType::system,
-                              ESP3DAuthenticationLevel::admin);
       _started = false;
     } else {
       String stmp = "mDNS started with '" + _hostname + ".local'";
-      if (ESP3DSettings::isVerboseBoot()) {
-        esp3d_commands.dispatch(stmp.c_str(), ESP3DClientType::all_clients,
-                                no_id, ESP3DMessageType::unique,
-                                ESP3DClientType::system,
-                                ESP3DAuthenticationLevel::admin);
-      }
       _started = true;
     }
   }
@@ -140,16 +129,13 @@ void mDNS_Service::addESP3DServices(uint16_t port) {
   if (!esp3d_mdns_add_txt("websocket", "tcp", "uri", "/")) {
     esp3d_log_e("Failed to add TXT websocket/uri");
   }
-  // subprotocol of the data server (esp3d-v1), as negotiated in the handshake
-  if (!esp3d_mdns_add_txt("websocket", "tcp", "subprotocol",
-                          websocket_data_server.getProtocol())) {
-    esp3d_log_e("Failed to add TXT websocket/subprotocol");
-  }
   if (_port == 0) _port = websocket_data_server.port();
   // No active service found - register esp3d and device-info with 8080
   if (_port == 0) {
-    _port = 8080; 
-    esp3d_log("No active service port, using 8080 for esp3d and device-info registration");
+    _port = 8080;
+    esp3d_log(
+        "No active service port, using 8080 for esp3d and device-info "
+        "registration");
   }
   // Main esp3d service (port = first active service port)
   MDNS.addService(MDNS_SERVICE_NAME, MDNS_SERVICE_TYPE, _port);
@@ -161,9 +147,9 @@ void mDNS_Service::addESP3DServices(uint16_t port) {
                           FW_VERSION)) {
     esp3d_log_e("Failed to add TXT version");
   }
-// Device info service - ESP8266 version: minimal records only to avoid OOM.
-// The mDNS parser needs heap to process incoming packets; too many TXT records
-// exhaust it and cause crashes.
+  // Device info service - ESP8266 version: minimal records only to avoid OOM.
+  // The mDNS parser needs heap to process incoming packets; too many TXT
+  // records exhaust it and cause crashes.
   if (MDNS.addService(MDNS_DEVICE_INFO_SERVICE, MDNS_SERVICE_TYPE, _port)) {
     esp3d_mdns_add_txt(MDNS_DEVICE_INFO_SERVICE, MDNS_SERVICE_TYPE, "board",
                        ESP3DSettings::TargetBoard());
@@ -322,4 +308,3 @@ const char* mDNS_Service::answerTxt(uint16_t index, uint16_t txtIndex) {
 }
 
 mDNS_Service::~mDNS_Service() { end(); }
-

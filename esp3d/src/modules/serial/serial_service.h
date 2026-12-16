@@ -1,5 +1,5 @@
 /*
-  serial_service.h -  serial services functions class
+  serial_service.h - UART of the bridge
 
   Copyright (c) 2014 Luc Lebosse. All rights reserved.
 
@@ -21,58 +21,33 @@
 #ifndef _SERIAL_SERVICES_H
 #define _SERIAL_SERVICES_H
 
-#include "../../core/esp3d_client_types.h"
-#include "../../core/esp3d_message.h"
+#include <Arduino.h>
 
-
-#define ESP3D_SERIAL_BUFFER_SIZE 1024
-#define ESP_SERIAL_PARAM SERIAL_8N1
-
-extern const uint32_t SupportedBaudList[];
-extern const size_t SupportedBaudListSize;
-
+// The UART the bridge talks to: Serial (UART0) with the baud rate, framing
+// and pins of the settings. Bytes only, nothing is parsed.
 class ESP3DSerialService final {
  public:
-  ESP3DSerialService(uint8_t id);
-  ~ESP3DSerialService();
-  void setParameters();
-  bool begin(uint8_t serialIndex);
-  bool end();
-  void updateBaudRate(uint32_t br);
-  void handle();
-  bool reset();
-  uint32_t baudRate();
-  uint8_t serialIndex() { return _serialIndex; }
-  const uint32_t *get_baudratelist(uint8_t *count);
+  bool begin();
+  void end();
+  // restart with the current settings (baud rate, framing, pins)
+  bool applySettings();
+  bool started() { return _started; }
+  uint32_t baudRate() { return _baudRate; }
+  uint8_t framing() { return _framing; }
+  uint8_t pins() { return _pins; }
+  const char* pinsLabel();
+  int available();
+  size_t read(uint8_t* buffer, size_t size);
+  size_t write(const uint8_t* buffer, size_t size);
   void flush();
-  void swap();
-  size_t writeBytes(const uint8_t *buffer, size_t size);
-  size_t readBytes(uint8_t *sbuf, size_t len);
-  inline bool started() { return _started; }
-  bool dispatch(ESP3DMessage *message);
-  void initAuthentication();
-  void setAuthentication(ESP3DAuthenticationLevel auth) { _auth = auth; }
-  ESP3DAuthenticationLevel getAuthentication();
+
  private:
-  uint32_t _baudRate;
-  ESP3DAuthenticationLevel _auth;
-  uint8_t _serialIndex;
-  ESP3DClientType _origin;
-  uint8_t _id;
-  int8_t _rxPin;
-  int8_t _txPin;
-  bool _started;
-  bool _needauthentication;
-  uint32_t _lastflush;
-  uint8_t _buffer[ESP3D_SERIAL_BUFFER_SIZE + 1];  // keep space of 0x0 terminal
-  size_t _buffer_size;
-  void push2buffer(uint8_t *sbuf, size_t len);
-  void flushBuffer();
-  void flushChar(char c);
-  void flushData(const uint8_t* data, size_t size, ESP3DMessageType type);
+  bool _started = false;
+  uint32_t _baudRate = 0;
+  uint8_t _framing = 0;
+  uint8_t _pins = 0;
 };
 
 extern ESP3DSerialService esp3d_serial_service;
-
 
 #endif  //_SERIAL_SERVICES_H

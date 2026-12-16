@@ -17,7 +17,6 @@
  License along with This code; if not, write to the Free Software
  Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 */
-// #define ESP_LOG_FEATURE LOG_OUTPUT_SERIAL0
 #include "../../include/esp3d_config.h"
 #include "../../modules/authentication/authentication_service.h"
 #include "../../modules/network/netconfig.h"
@@ -26,7 +25,7 @@
 
 #define COMMAND_ID 111
 // Get current IP
-//[ESP111] OUTPUT=PRINTER ALL [json=no]
+//[ESP111] ALL [json=no]
 void ESP3DCommands::ESP111(int cmd_params_pos, ESP3DMessage* msg) {
   ESP3DClientType target = msg->origin;
   ESP3DRequest requestId = msg->request_id;
@@ -37,18 +36,12 @@ void ESP3DCommands::ESP111(int cmd_params_pos, ESP3DMessage* msg) {
   String error_msg = "Invalid parameters";
   String ok_msg = "ok";
   bool json = hasTag(msg, cmd_params_pos, "json");
-  bool respjson = json;
   bool showAll = hasTag(msg, cmd_params_pos, "ALL");
   String tmpstr;
   if (msg->authentication_level == ESP3DAuthenticationLevel::guest) {
     msg->authentication_level = ESP3DAuthenticationLevel::not_authenticated;
     dispatchAuthenticationError(msg, COMMAND_ID, json);
     return;
-  }
-  tmpstr = get_param(msg, cmd_params_pos, "OUTPUT=");
-  if (tmpstr == "PRINTER") {
-    msg->target = ESP3DClientType::remote_screen;
-    json = false;
   }
   if (!showAll) {
     ok_msg = NetConfig::localIP().c_str();
@@ -82,23 +75,8 @@ void ESP3DCommands::ESP111(int cmd_params_pos, ESP3DMessage* msg) {
     }
   }
 
-  if (msg->target == ESP3DClientType::remote_screen) {
-    if (respjson) {
-      tmpstr = "{\"cmd\":\"111\",\"status\":\"ok\",\"data\":\"ok\"}";
-    } else {
-      tmpstr = "ok\n";
-    }
-    // send response to original client
-    if (!dispatch(tmpstr.c_str(), target, msg->request_id,
-                  ESP3DMessageType::unique)) {
-      esp3d_log_e("Error sending response to original client");
-    }
-  }
-
-  // Printer does not support json just normal serial
   if (!dispatchAnswer(msg, COMMAND_ID, json, hasError,
                       hasError ? error_msg.c_str() : ok_msg.c_str())) {
     esp3d_log_e("Error sending response to clients");
   }
 }
-

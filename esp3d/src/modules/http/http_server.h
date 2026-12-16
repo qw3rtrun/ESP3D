@@ -47,8 +47,6 @@ class HTTP_Server {
   static bool dispatch(ESP3DMessage* msg);
 
  private:
-  static void pushError(int code, const char* st, uint16_t web_error = 500,
-                        uint16_t timeout = 1000);
   static void cancelUpload();
   static bool _started;
   static WEBSERVER* _webserver;
@@ -61,11 +59,8 @@ class HTTP_Server {
   static void handle_login();
   static void handle_not_found();
   static void handle_web_command();
-  // static void handle_Websocket_Event(uint8_t num, uint8_t type, uint8_t *
-  // payload, size_t length);
   static void handleUpdate();
   static void WebUpdateUpload();
-  // static bool is_realtime_cmd(char c);
 };
 
 extern ESP3DRequest code_200;

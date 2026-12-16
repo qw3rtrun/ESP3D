@@ -1,5 +1,5 @@
 /*
-  esp3d_serial_service.cpp -  serial services functions class
+  serial_service.cpp - UART of the bridge
 
   Copyright (c) 2014 Luc Lebosse. All rights reserved.
 
@@ -17,146 +17,77 @@
   License along with This code; if not, write to the Free Software
   Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 */
-#include "../../include/esp3d_config.h"
-#include "../../core/esp3d_commands.h"
-#include "../../core/esp3d_settings.h"
-#include "../../core/esp3d_string.h"
-#include "../authentication/authentication_service.h"
+
 #include "serial_service.h"
 
-extern HardwareSerial *Serials[];
+#include "../../core/esp3d_settings.h"
+#include "../../include/esp3d_config.h"
 
-// Serial Parameters
+ESP3DSerialService esp3d_serial_service;
 
-ESP3DSerialService esp3d_serial_service = ESP3DSerialService(MAIN_SERIAL);
-
-const uint32_t SupportedBaudList[] = {9600,    19200,   38400,  57600,  74880,
-                                      115200,  230400,  250000, 500000, 921600,
-                                      1000000, 1958400, 2000000};
-const size_t SupportedBaudListSize =
-    sizeof(SupportedBaudList) / sizeof(uint32_t);
-
-
-
-// Destructor
-ESP3DSerialService::~ESP3DSerialService() { end(); }
-
-// extra parameters that do not need a begin
-void ESP3DSerialService::setParameters() {
-  _needauthentication =
-      (ESP3DSettings::readByte(ESP_SECURE_SERIAL) == 0) ? false : true;
-}
-
-void ESP3DSerialService::initAuthentication() {
-  _auth = ESP3DAuthenticationLevel::guest;
-}
-ESP3DAuthenticationLevel ESP3DSerialService::getAuthentication() {
-  if (_needauthentication) {
-    return _auth;
+bool ESP3DSerialService::begin() {
+  end();
+  _baudRate = ESP3DSettings::readUint32(ESP_BAUD_RATE);
+  if (!ESP3DSettings::isValidIntegerSetting(_baudRate, ESP_BAUD_RATE)) {
+    _baudRate = ESP3DSettings::getDefaultIntegerSetting(ESP_BAUD_RATE);
   }
-  return ESP3DAuthenticationLevel::admin;
-}
-
-// return the array of uint32_t and array size
-const uint32_t *ESP3DSerialService::get_baudratelist(uint8_t *count) {
-  if (count) {
-    *count = sizeof(SupportedBaudList) / sizeof(uint32_t);
+  _framing = ESP3DSettings::readByte(ESP_SERIAL_CONFIG);
+  if (!ESP3DSettings::isValidByteSetting(_framing, ESP_SERIAL_CONFIG)) {
+    _framing = ESP3DSettings::getDefaultByteSetting(ESP_SERIAL_CONFIG);
   }
-  return SupportedBaudList;
-}
-
-
-
-
-void ESP3DSerialService::flushChar(char c) { flushData((uint8_t *)&c, 1, ESP3DMessageType::realtimecmd); }
-
-void ESP3DSerialService::flushBuffer() {
-  _buffer[_buffer_size] = 0x0;
-  flushData((uint8_t *)_buffer, _buffer_size, ESP3DMessageType::unique);
-  _buffer_size = 0;
-}
-
-
-void ESP3DSerialService::updateBaudRate(uint32_t br) {
-  if (br != _baudRate) {
-    Serials[_serialIndex]->flush();
-    Serials[_serialIndex]->updateBaudRate(br);
-    _baudRate = br;
+  _pins = ESP3DSettings::readByte(ESP_SERIAL_PINS);
+  if (!ESP3DSettings::isValidByteSetting(_pins, ESP_SERIAL_PINS)) {
+    _pins = ESP3DSettings::getDefaultByteSetting(ESP_SERIAL_PINS);
   }
+  Serial.setRxBufferSize(SERIAL_RX_BUFFER_SIZE);
+  // TX on GPIO2 is chosen at begin(), the swap to GPIO15/13 after it
+  Serial.begin(_baudRate, (SerialConfig)_framing, SERIAL_FULL,
+               _pins == ESP_SERIAL_PINS_TX2 ? 2 : 1);
+  if (_pins == ESP_SERIAL_PINS_SWAPPED) {
+    Serial.swap();
+  }
+  esp3d_log("UART %d %s %s", _baudRate,
+            ESP3DSettings::serialFramingLabel(_framing), pinsLabel());
+  _started = true;
+  return true;
 }
 
-// Get current baud rate
-uint32_t ESP3DSerialService::baudRate() { return _baudRate; }
-
-size_t ESP3DSerialService::writeBytes(const uint8_t *buffer, size_t size) {
-  if (!_started) {
-    return 0;
-  }
-  if ((uint)Serials[_serialIndex]->availableForWrite() >= size) {
-    return Serials[_serialIndex]->write(buffer, size);
-  } else {
-    size_t sizetosend = size;
-    size_t sizesent = 0;
-    uint8_t *buffertmp = (uint8_t *)buffer;
-    uint32_t starttime = millis();
-    // loop until all is sent or timeout
-    while (sizetosend > 0 && ((millis() - starttime) < 100)) {
-      size_t available = Serials[_serialIndex]->availableForWrite();
-      if (available > 0) {
-        // in case less is sent
-        available = Serials[_serialIndex]->write(
-            &buffertmp[sizesent],
-            (available >= sizetosend) ? sizetosend : available);
-        sizetosend -= available;
-        sizesent += available;
-        starttime = millis();
-      } else {
-        ESP3DHal::wait(5);
-      }
-    }
-    return sizesent;
-  }
-}
-
-size_t ESP3DSerialService::readBytes(uint8_t *sbuf, size_t len) {
-  if (!_started) {
-    return -1;
-  }
-  return Serials[_serialIndex]->readBytes(sbuf, len);
-}
-
-void ESP3DSerialService::flush() {
+void ESP3DSerialService::end() {
   if (!_started) {
     return;
   }
-  Serials[_serialIndex]->flush();
+  Serial.flush();
+  Serial.end();
+  _started = false;
 }
 
+bool ESP3DSerialService::applySettings() { return begin(); }
 
-bool ESP3DSerialService::dispatch(ESP3DMessage *message) {
-  bool done = false;
-  // Only is serial service is started
-  if (_started) {
-    // Only if message is not null
-    if (message) {
-      // if message is not null
-      if (message->data && message->size != 0) {
-        if (writeBytes(message->data, message->size) == message->size) {
-          flush();
-          // Delete message now
-          esp3d_message_manager.deleteMsg(message);
-          done = true;
-        } else {
-          esp3d_log_e("Error while sending data");
-        }
-      } else {
-        esp3d_log_e("Error null data");
-      }
-    } else {
-      esp3d_log_e("Error null message");
-    }
+const char* ESP3DSerialService::pinsLabel() {
+  switch (_pins) {
+    case ESP_SERIAL_PINS_SWAPPED:
+      return "TX GPIO15 / RX GPIO13";
+    case ESP_SERIAL_PINS_TX2:
+      return "TX GPIO2 / RX GPIO3";
+    default:
+      return "TX GPIO1 / RX GPIO3";
   }
-  return done;
 }
 
-        // defined(ESP_SERIAL_BRIDGE_OUTPUT)
+int ESP3DSerialService::available() {
+  return _started ? Serial.available() : 0;
+}
+
+size_t ESP3DSerialService::read(uint8_t* buffer, size_t size) {
+  return _started ? Serial.read(buffer, size) : 0;
+}
+
+size_t ESP3DSerialService::write(const uint8_t* buffer, size_t size) {
+  return _started ? Serial.write(buffer, size) : 0;
+}
+
+void ESP3DSerialService::flush() {
+  if (_started) {
+    Serial.flush();
+  }
+}

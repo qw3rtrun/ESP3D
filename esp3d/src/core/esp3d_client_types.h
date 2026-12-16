@@ -26,28 +26,13 @@
 extern "C" {
 #endif
 
+// Who sends or receives an ESP3DMessage: in ESP3D minimal only the answers
+// of [ESPxxx] commands travel as messages, to the HTTP request that asked.
 enum class ESP3DClientType : uint8_t {
   no_client = 0,
-  serial = 1,
-  usb_serial = 2,
-  stream = 3,
-  telnet = 4,
-  http = 5,
-  webui_websocket = 6,
-  websocket = 7,
-  rendering = 8,  // Target only (same as esp_screen)
-  bluetooth = 9,
-  socket_serial = 10,
-  echo_serial = 11,  // target only
-  serial_bridge = 12,
-  remote_screen = 13,  // target only = M117
-  mks_serial = 14,
-  lua_script = 15,
-  usb_cdc = 16,  // native USB CDC (device mode)
-  raw_telnet = 17,
+  http,
   command,  // origin only
   system,   // origin only
-  all_clients
 };
 
 #ifdef __cplusplus

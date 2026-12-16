@@ -17,145 +17,52 @@
  License along with This code; if not, write to the Free Software
  Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 */
-#include "../../../include/esp3d_config.h"
-#include "../http_server.h"
 #include <ESP8266WebServer.h>
-#define UPDATE_SIZE ESP3DHal::maxUpdateSize()
-#include "../../../core/esp3d_commands.h"
+
+#include "../../../include/esp3d_config.h"
 #include "../../authentication/authentication_service.h"
+#include "../http_server.h"
 
-// File upload for Web update
+// Firmware upload (/updatefw, admin only). The image (.bin, or .bin.gz that
+// the bootloader unpacks) is written to the free sketch space; /updatefw
+// then reports the status and restarts on success.
 void HTTP_Server::WebUpdateUpload() {
-  static size_t last_upload_update;
   static uint32_t downloadsize = 0;
-
-  // only admin can update FW
   if (AuthenticationService::getAuthenticatedLevel() !=
       ESP3DAuthenticationLevel::admin) {
     _upload_status = UPLOAD_STATUS_FAILED;
-    pushError(ESP_ERROR_AUTHENTICATION, "Upload rejected", 401);
-    esp3d_commands.dispatch("Update rejected!", ESP3DClientType::remote_screen,
-                            no_id, ESP3DMessageType::unique,
-                            ESP3DClientType::system,
-                            ESP3DAuthenticationLevel::admin);
+    esp3d_log_e("Update rejected: not admin");
   } else {
-    // get current file ID
     HTTPUpload& upload = _webserver->upload();
-    if ((_upload_status != UPLOAD_STATUS_FAILED) ||
-        (upload.status == UPLOAD_FILE_START)) {
-        // Upload start
-      if (upload.status == UPLOAD_FILE_START) {
-        esp3d_commands.dispatch(
-            "Update Firmware", ESP3DClientType::remote_screen, no_id,
-            ESP3DMessageType::unique, ESP3DClientType::system,
-            ESP3DAuthenticationLevel::admin);
-        _upload_status = UPLOAD_STATUS_ONGOING;
-        String sizeargname = upload.filename + "S";
-        if (_webserver->hasArg(sizeargname.c_str())) {
-          downloadsize = _webserver->arg(sizeargname).toInt();
-        } else {
-          downloadsize = 0;
-        }
-        if (downloadsize > ESP3DHal::maxUpdateSize()) {
-          _upload_status = UPLOAD_STATUS_FAILED;
-          esp3d_commands.dispatch(
-              "Update rejected", ESP3DClientType::remote_screen, no_id,
-              ESP3DMessageType::unique, ESP3DClientType::system,
-              ESP3DAuthenticationLevel::admin);
-          pushError(ESP_ERROR_NOT_ENOUGH_SPACE, "Upload rejected");
-        }
-        last_upload_update = 0;
-        if (_upload_status != UPLOAD_STATUS_FAILED) {
-          if (!Update.begin(
-                  UPDATE_SIZE)) {  // start with unknown = max available size
-            _upload_status = UPLOAD_STATUS_FAILED;
-            esp3d_commands.dispatch(
-                "Update rejected", ESP3DClientType::remote_screen, no_id,
-                ESP3DMessageType::unique, ESP3DClientType::system,
-                ESP3DAuthenticationLevel::admin);
-            pushError(ESP_ERROR_NOT_ENOUGH_SPACE, "Upload rejected");
-          } else {
-            esp3d_commands.dispatch("Update 0%", ESP3DClientType::remote_screen,
-                                    no_id, ESP3DMessageType::unique,
-                                    ESP3DClientType::system,
-                                    ESP3DAuthenticationLevel::admin);
-          }
-        }
-        // Upload write
-      } else if (upload.status == UPLOAD_FILE_WRITE) {
-        // check if no error
-        if (_upload_status == UPLOAD_STATUS_ONGOING) {
-          // we do not know the total file size yet but we know the available
-          // space so let's use it
-          if (downloadsize != 0) {
-            if (((100 * upload.totalSize) / downloadsize) !=
-                last_upload_update) {
-              if (downloadsize > 0) {
-                last_upload_update = (100 * upload.totalSize) / downloadsize;
-              } else {
-                last_upload_update = upload.totalSize;
-              }
-              String s = "Update ";
-              s += String(last_upload_update);
-              s += "/100";
-              esp3d_commands.dispatch(s.c_str(), ESP3DClientType::remote_screen,
-                                      no_id, ESP3DMessageType::unique,
-                                      ESP3DClientType::system,
-                                      ESP3DAuthenticationLevel::admin);
-            }
-          }
-          if (Update.write(upload.buf, upload.currentSize) !=
-              upload.currentSize) {
-            _upload_status = UPLOAD_STATUS_FAILED;
-            esp3d_commands.dispatch(
-                "Update write failed", ESP3DClientType::remote_screen, no_id,
-                ESP3DMessageType::unique, ESP3DClientType::system,
-                ESP3DAuthenticationLevel::admin);
-            pushError(ESP_ERROR_FILE_WRITE, "File write failed");
-          }
-        }
-        // Upload end
-
-      } else if (upload.status == UPLOAD_FILE_END) {
-        if ((downloadsize != 0) && (downloadsize < upload.totalSize)) {
-          _upload_status = UPLOAD_STATUS_FAILED;
-          esp3d_commands.dispatch(
-              "Update write failed", ESP3DClientType::remote_screen, no_id,
-              ESP3DMessageType::unique, ESP3DClientType::system,
-              ESP3DAuthenticationLevel::admin);
-          pushError(ESP_ERROR_FILE_WRITE, "File write failed");
-        }
-        if (_upload_status == UPLOAD_STATUS_ONGOING) {
-          if (Update.end(true)) {  // true to set the size to the current
-                                   // progress Now Reboot
-            esp3d_commands.dispatch(
-                "Update 100%", ESP3DClientType::remote_screen, no_id,
-                ESP3DMessageType::unique, ESP3DClientType::system,
-                ESP3DAuthenticationLevel::admin);
-            _upload_status = UPLOAD_STATUS_SUCCESSFUL;
-          } else {
-            esp3d_commands.dispatch(
-                "Update write failed", ESP3DClientType::remote_screen, no_id,
-                ESP3DMessageType::unique, ESP3DClientType::system,
-                ESP3DAuthenticationLevel::admin);
-            _upload_status = UPLOAD_STATUS_FAILED;
-            pushError(ESP_ERROR_UPDATE, "Update FW failed");
-          }
-        } else {
-          _upload_status = UPLOAD_STATUS_FAILED;
-          esp3d_commands.dispatch(
-              "Update write failed", ESP3DClientType::remote_screen, no_id,
-              ESP3DMessageType::unique, ESP3DClientType::system,
-              ESP3DAuthenticationLevel::admin);
-          pushError(ESP_ERROR_UPDATE, "Update FW failed");
-        }
-      } else {
-        esp3d_commands.dispatch(
-            "Update write failed", ESP3DClientType::remote_screen, no_id,
-            ESP3DMessageType::unique, ESP3DClientType::system,
-            ESP3DAuthenticationLevel::admin);
+    if (upload.status == UPLOAD_FILE_START) {
+      _upload_status = UPLOAD_STATUS_ONGOING;
+      // the page sends the file size as <filename>S
+      String sizeargname = upload.filename + "S";
+      downloadsize = _webserver->hasArg(sizeargname.c_str())
+                         ? _webserver->arg(sizeargname).toInt()
+                         : 0;
+      if (downloadsize > ESP3DHal::maxUpdateSize() ||
+          !Update.begin(ESP3DHal::maxUpdateSize())) {
         _upload_status = UPLOAD_STATUS_FAILED;
+        esp3d_log_e("Update rejected: not enough space");
       }
+    } else if (_upload_status != UPLOAD_STATUS_ONGOING) {
+      // failed earlier: ignore the rest
+    } else if (upload.status == UPLOAD_FILE_WRITE) {
+      if (Update.write(upload.buf, upload.currentSize) != upload.currentSize) {
+        _upload_status = UPLOAD_STATUS_FAILED;
+        esp3d_log_e("Update write failed");
+      }
+    } else if (upload.status == UPLOAD_FILE_END) {
+      if ((downloadsize == 0 || downloadsize == upload.totalSize) &&
+          Update.end(true)) {
+        _upload_status = UPLOAD_STATUS_SUCCESSFUL;
+      } else {
+        _upload_status = UPLOAD_STATUS_FAILED;
+        esp3d_log_e("Update failed");
+      }
+    } else {
+      _upload_status = UPLOAD_STATUS_FAILED;
     }
   }
   if (_upload_status == UPLOAD_STATUS_FAILED) {

@@ -17,7 +17,6 @@
   License along with This code; if not, write to the Free Software
   Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 */
-// #define ESP_LOG_FEATURE LOG_OUTPUT_SERIAL0
 #include "esp3d_message.h"
 
 #include "../include/esp3d_config.h"
@@ -89,7 +88,7 @@ ESP3DMessage* ESP3DMessageManager::_newMsg() {
     newMsgPtr->data = nullptr;
     newMsgPtr->size = 0;
     newMsgPtr->origin = ESP3DClientType::no_client;
-    newMsgPtr->target = ESP3DClientType::all_clients;
+    newMsgPtr->target = ESP3DClientType::no_client;
     newMsgPtr->authentication_level = ESP3DAuthenticationLevel::guest;
     newMsgPtr->request_id.id = millis();
     newMsgPtr->type = ESP3DMessageType::head;

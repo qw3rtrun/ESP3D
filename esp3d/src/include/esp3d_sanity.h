@@ -28,7 +28,4 @@
 #if ESP_LOG_FEATURE == LOG_OUTPUT_SERIAL0
 #warning The log shares Serial with the UART bridge
 #endif
-#if ESP_LOG_FEATURE == LOG_OUTPUT_SERIAL2 || ESP_LOG_FEATURE == LOG_OUTPUT_USB_CDC
-#error ESP8266 has no Serial2 or USB-CDC for the log
-#endif
 #endif  // ESP_LOG_FEATURE
