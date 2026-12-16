@@ -20,6 +20,8 @@
 #include "../../include/esp3d_config.h"
 #include "../esp3d_commands.h"
 #include "../esp3d_settings.h"
+
+#define COMMAND_ID 0
 const char* help[] = {
     "[ESP] (id) - display this help",
     "[ESP100](SSID) - display/set STA SSID",
@@ -47,12 +49,12 @@ const char* help[] = {
     "[ESP131](Port) - display/set Telnet port",
     "[ESP160](State) - display/set WebSocket state which can be ON, OFF, CLOSE",
     "[ESP161](Port) - display/set WebSocket port",
-    "[ESP400] - display ESP3D settings in JSON",
+    "[ESP400] - display ESP3D settings",
     "[ESP401]P=(position) T=(type) V=(value) - Set specific setting",
-    "[ESP410]display available AP list (limited to 30) in plain/JSON",
-    "[ESP420]display ESP3D current status in plain/JSON",
+    "[ESP410] - display available AP list (limited to 30)",
+    "[ESP420] - display ESP3D current status",
     "[ESP444](Cmd) - set ESP3D state (RESET/RESTART)",
-    "[ESP450]display ESP3D list on network",
+    "[ESP450] - display ESP3D list on network",
     "[ESP500](LOGOUT) - display authentication level / log out",
     "[ESP510](timeout) - set/display session time out in minutes",
     "[ESP550](password) - change admin password",
@@ -79,101 +81,48 @@ void ESP3DCommands::ESP0(int cmd_params_pos, ESP3DMessage* msg) {
   msg->origin = ESP3DClientType::command;
   String tmpstr;
   const uint cmdNb = sizeof(help) / sizeof(char*);
-  const uint cmdlistNb = sizeof(cmdlist) / sizeof(uint);
-  bool json = hasTag(msg, cmd_params_pos, "json");
-  if (cmdNb != cmdlistNb) {
-    esp3d_log("Help corrupted: %d vs %d", cmdNb, cmdlistNb);
-    msg->type = ESP3DMessageType::unique;
-    if (!dispatch(msg, "Help corrupted")) {
-      esp3d_log_e("Error sending command to clients");
-    }
-    return;
-  }
+  static_assert(sizeof(help) / sizeof(char*) == sizeof(cmdlist) / sizeof(uint),
+                "help and cmdlist out of sync");
   tmpstr = get_clean_param(msg, cmd_params_pos);
   if (tmpstr.length() == 0) {
     // use msg for first answer
-    if (json) {
-      tmpstr = "{\"cmd\":\"0\",\"status\":\"ok\",\"data\":[";
-    } else {
-      tmpstr = "[List of ESP3D commands]\n";
-    }
     msg->type = ESP3DMessageType::head;
-    if (!dispatch(msg, tmpstr.c_str())) {
+    if (!dispatch(msg, "{\"cmd\":\"0\",\"status\":\"ok\",\"data\":[")) {
       esp3d_log_e("Error sending command to clients");
       return;
     }
     yield();
     for (uint i = 0; i < cmdNb; i++) {
-      if (json) {
-        tmpstr = "{\"id\":\"";
-        tmpstr += String(cmdlist[i]);
-        tmpstr += "\",\"help\":\"";
-        tmpstr += help[i];
-        tmpstr += "\"}";
-        if (i < cmdNb - 1 && (cmdNb - 1) > 0) {
-          tmpstr += ",";
-        }
-      } else {
-        tmpstr = help[i];
-        tmpstr += "\n";
-      }
-
+      tmpstr = i > 0 ? ",{\"id\":\"" : "{\"id\":\"";
+      tmpstr += String(cmdlist[i]);
+      tmpstr += "\",\"help\":\"";
+      tmpstr += help[i];
+      tmpstr += "\"}";
       if (!dispatch(tmpstr.c_str(), target, requestId,
                     ESP3DMessageType::core)) {
         esp3d_log_e("Error sending answer to clients");
         return;
       }
-      esp3d_log("Help sent: %d", i);
-
       yield();
     }
-
-    if (json) {
-      if (!dispatch("]}", target, requestId, ESP3DMessageType::tail)) {
-        esp3d_log_e("Error sending answer to clients");
-        return;
-      }
-    } else {
-      if (!dispatch("ok\n", target, requestId, ESP3DMessageType::tail)) {
-        esp3d_log_e("Error sending answer to clients");
-        return;
-      }
+    if (!dispatch("]}", target, requestId, ESP3DMessageType::tail)) {
+      esp3d_log_e("Error sending answer to clients");
     }
-  } else {
-    uint cmdval = atoi(tmpstr.c_str());
-    for (uint i = 0; i < cmdNb; i++) {
-      if (cmdlist[i] == cmdval) {
-        if (json) {
-          tmpstr = "{\"cmd\":\"0\",\"status\":\"ok\",\"data\":{\"id\":\"";
-          tmpstr += String(cmdval);
-          tmpstr += "\",\"help\":\"";
-          tmpstr += help[i];
-          tmpstr += "\"}}";
-        } else {
-          tmpstr = help[i];
-          tmpstr += "\n";
-        }
-        msg->type = ESP3DMessageType::unique;
-        if (!dispatch(msg, tmpstr.c_str())) {
-          return;
-        }
-        return;
-      }
-    }
-    if (json) {
-      tmpstr =
-          "{\"cmd\":\"0\",\"status\":\"error\",\"data\":\"This command is not "
-          "supported: ";
+    return;
+  }
+  uint cmdval = atoi(tmpstr.c_str());
+  for (uint i = 0; i < cmdNb; i++) {
+    if (cmdlist[i] == cmdval) {
+      tmpstr = "{\"id\":\"";
       tmpstr += String(cmdval);
+      tmpstr += "\",\"help\":\"";
+      tmpstr += help[i];
       tmpstr += "\"}";
-    } else {
-      tmpstr = "This command is not supported: ";
-      tmpstr += String(cmdval);
-      tmpstr += "\n";
-    }
-    msg->type = ESP3DMessageType::unique;
-    if (!dispatch(msg, tmpstr.c_str())) {
+      dispatchAnswer(msg, COMMAND_ID, false, tmpstr.c_str());
       return;
     }
   }
+  tmpstr = "This command is not supported: ";
+  tmpstr += String(cmdval);
+  dispatchAnswer(msg, COMMAND_ID, true, tmpstr.c_str());
 }

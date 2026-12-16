@@ -30,18 +30,16 @@
 #define COMMAND_ID 800
 // get fw capabilities
 // eventually set time with pc time
-// output is JSON or plain text according parameter
-//[ESP800]json=<no> <setup=0/1>
+//[ESP800]<setup=0/1>
 void ESP3DCommands::ESP800(int cmd_params_pos, ESP3DMessage* msg) {
   ESP3DClientType target = msg->origin;
   ESP3DRequest requestId = msg->request_id;
   msg->target = target;
   msg->origin = ESP3DClientType::command;
   String setupparam = get_param(msg, cmd_params_pos, "setup=");
-  bool json = hasTag(msg, cmd_params_pos, "json");
   String tmpstr;
   if (msg->authentication_level == ESP3DAuthenticationLevel::guest) {
-    dispatchAuthenticationError(msg, COMMAND_ID, json);
+    dispatchAuthenticationError(msg, COMMAND_ID);
     return;
   }
   if (setupparam.length() > 0) {
@@ -50,12 +48,7 @@ void ESP3DCommands::ESP800(int cmd_params_pos, ESP3DMessage* msg) {
       esp3d_log_e("Error writing setup state");
     }
   }
-  if (json) {
-    tmpstr = "{\"cmd\":\"800\",\"status\":\"ok\",\"data\":{";
-
-  } else {
-    tmpstr = "Capabilities:\n";
-  }
+  tmpstr = "{\"cmd\":\"800\",\"status\":\"ok\",\"data\":{";
   msg->type = ESP3DMessageType::head;
   if (!dispatch(msg, tmpstr.c_str())) {
     esp3d_log_e("Error sending response to clients");
@@ -69,48 +62,44 @@ void ESP3DCommands::ESP800(int cmd_params_pos, ESP3DMessage* msg) {
 #endif  // SHORT_BUILD_VERSION
   tmpstr += FW_VERSION;
   // FW version
-  if (!dispatchKeyValue(json, "FWVersion", tmpstr.c_str(), target, requestId,
-                        false, true)) {
+  if (!dispatchKeyValue("FWVersion", tmpstr.c_str(), target, requestId, false,
+                        true)) {
     return;
   }
   // Setup done
   tmpstr = ESP3DSettings::readByte(ESP_SETUP) == 0 ? "Enabled" : "Disabled";
-  if (!dispatchKeyValue(json, "Setup", tmpstr.c_str(), target, requestId)) {
+  if (!dispatchKeyValue("Setup", tmpstr.c_str(), target, requestId)) {
     return;
   }
 
   // Authentication
   tmpstr = "Enabled";
-  if (!dispatchKeyValue(json, "Authentication", tmpstr.c_str(), target,
-                        requestId)) {
+  if (!dispatchKeyValue("Authentication", tmpstr.c_str(), target, requestId)) {
     return;
   }
 
   // Bridge: raw TCP and WebSocket ports (0 = off), current UART client
   tmpstr = String(telnet_server.port());
-  if (!dispatchKeyValue(json, "TelnetPort", tmpstr.c_str(), target,
-                        requestId)) {
+  if (!dispatchKeyValue("TelnetPort", tmpstr.c_str(), target, requestId)) {
     return;
   }
   tmpstr = String(websocket_data_server.port());
-  if (!dispatchKeyValue(json, "WebSocketPort", tmpstr.c_str(), target,
-                        requestId)) {
+  if (!dispatchKeyValue("WebSocketPort", tmpstr.c_str(), target, requestId)) {
     return;
   }
-  if (!dispatchKeyValue(json, "UARTClient", uart_bridge.ownerName(), target,
+  if (!dispatchKeyValue("UARTClient", uart_bridge.ownerName(), target,
                         requestId)) {
     return;
   }
   // Hostname
   tmpstr = NetConfig::hostname();
-  if (!dispatchKeyValue(json, "Hostname", tmpstr.c_str(), target, requestId)) {
+  if (!dispatchKeyValue("Hostname", tmpstr.c_str(), target, requestId)) {
     return;
   }
   if (WiFiConfig::started()) {
     // WiFi mode
     tmpstr = (WiFi.getMode() == WIFI_AP) ? "AP" : "STA";
-    if (!dispatchKeyValue(json, "WiFiMode", tmpstr.c_str(), target,
-                          requestId)) {
+    if (!dispatchKeyValue("WiFiMode", tmpstr.c_str(), target, requestId)) {
       return;
     }
   }
@@ -120,20 +109,12 @@ void ESP3DCommands::ESP800(int cmd_params_pos, ESP3DMessage* msg) {
   } else {
     tmpstr = "Disabled";
   }
-  if (!dispatchKeyValue(json, "WebUpdate", tmpstr.c_str(), target, requestId)) {
+  if (!dispatchKeyValue("WebUpdate", tmpstr.c_str(), target, requestId)) {
     return;
   }
 
   // end of list
-  if (json) {
-    if (!dispatch("}}", target, requestId, ESP3DMessageType::tail)) {
-      esp3d_log_e("Error sending answer to clients");
-    }
-  } else {
-    {
-      if (!dispatch("ok\n", target, requestId, ESP3DMessageType::tail)) {
-        esp3d_log_e("Error sending answer to clients");
-      }
-    }
+  if (!dispatch("}}", target, requestId, ESP3DMessageType::tail)) {
+    esp3d_log_e("Error sending answer to clients");
   }
 }

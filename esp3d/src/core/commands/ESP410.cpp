@@ -25,8 +25,7 @@
 #include "../esp3d_string.h"
 
 // Get available AP list (limited to 30)
-// output is JSON or plain text according parameter
-//[ESP410]json=<no>
+//[ESP410]
 #define COMMAND_ID 410
 void ESP3DCommands::ESP410(int cmd_params_pos, ESP3DMessage* msg) {
   ESP3DClientType target = msg->origin;
@@ -37,11 +36,10 @@ void ESP3DCommands::ESP410(int cmd_params_pos, ESP3DMessage* msg) {
   bool hasError = false;
   String error_msg = "Invalid parameters";
   String ok_msg = "ok";
-  bool json = hasTag(msg, cmd_params_pos, "json");
   String tmpstr;
   if (msg->authentication_level == ESP3DAuthenticationLevel::guest) {
     msg->authentication_level = ESP3DAuthenticationLevel::not_authenticated;
-    dispatchAuthenticationError(msg, COMMAND_ID, json);
+    dispatchAuthenticationError(msg, COMMAND_ID);
     return;
   }
   tmpstr = get_clean_param(msg, cmd_params_pos);
@@ -55,12 +53,7 @@ void ESP3DCommands::ESP410(int cmd_params_pos, ESP3DMessage* msg) {
       uint8_t currentmode = WiFi.getMode();
       int n = 0;
       uint8_t total = 0;
-      if (json) {
-        tmpstr = "{\"cmd\":\"410\",\"status\":\"ok\",\"data\":[";
-
-      } else {
-        tmpstr = "Start Scan\n";
-      }
+      tmpstr = "{\"cmd\":\"410\",\"status\":\"ok\",\"data\":[";
       msg->type = ESP3DMessageType::head;
       if (!dispatch(msg, tmpstr.c_str())) {
         esp3d_log_e("Error sending response to clients");
@@ -77,47 +70,20 @@ void ESP3DCommands::ESP410(int cmd_params_pos, ESP3DMessage* msg) {
         tmpstr = "";
         if (WiFi.RSSI(i) >= MIN_RSSI) {
           if (total > 0) {
-            if (json) {
-              tmpstr += ",";
-            }
+            tmpstr += ",";
           }
           total++;
-          if (json) {
-            tmpstr += "{\"SSID\":\"";
-            tmpstr += esp3d_string::jsonEscape(WiFi.SSID(i).c_str());
-          } else {
-            tmpstr += WiFi.SSID(i).c_str();
-          }
-          if (json) {
-            tmpstr += "\",\"SIGNAL\":\"";
-          } else {
-            tmpstr += "\t";
-          }
+          tmpstr += "{\"SSID\":\"";
+          tmpstr += esp3d_string::jsonEscape(WiFi.SSID(i).c_str());
+          tmpstr += "\",\"SIGNAL\":\"";
           tmpstr += String(WiFiConfig::getSignal(WiFi.RSSI(i)));
-          if (!json) {
-            tmpstr += "%";
-          }
-          if (json) {
-            tmpstr += "\",\"IS_PROTECTED\":\"";
-          }
+          tmpstr += "\",\"IS_PROTECTED\":\"";
           if (WiFi.encryptionType(i) == ENC_TYPE_NONE) {
-            if (json) {
-              tmpstr += "0";
-            } else {
-              tmpstr += "\tOpen";
-            }
+            tmpstr += "0";
           } else {
-            if (json) {
-              tmpstr += "1";
-            } else {
-              tmpstr += "\tSecure";
-            }
+            tmpstr += "1";
           }
-          if (json) {
-            tmpstr += "\"}";
-          } else {
-            tmpstr += "\n";
-          }
+          tmpstr += "\"}";
           if (!dispatch(tmpstr.c_str(), target, requestId,
                         ESP3DMessageType::core)) {
             esp3d_log_e("Error sending answer to clients");
@@ -130,11 +96,7 @@ void ESP3DCommands::ESP410(int cmd_params_pos, ESP3DMessage* msg) {
         WiFi.mode((WiFiMode_t)currentmode);
       }
       WiFi.scanDelete();
-      if (json) {
-        tmpstr = "]}";
-      } else {
-        tmpstr = "End Scan\n";
-      }
+      tmpstr = "]}";
       if (!dispatch(tmpstr.c_str(), target, requestId,
                     ESP3DMessageType::tail)) {
         esp3d_log_e("Error sending answer to clients");
@@ -146,7 +108,7 @@ void ESP3DCommands::ESP410(int cmd_params_pos, ESP3DMessage* msg) {
       esp3d_log_e("%s", error_msg.c_str());
     }
   }
-  if (!dispatchAnswer(msg, COMMAND_ID, json, hasError,
+  if (!dispatchAnswer(msg, COMMAND_ID, hasError,
                       hasError ? error_msg.c_str() : ok_msg.c_str())) {
     esp3d_log_e("Error sending response to clients");
   }

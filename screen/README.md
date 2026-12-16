@@ -13,7 +13,7 @@ page uses the system's fonts: the board's network may have no internet.
 | What | How | Code |
 |---|---|---|
 | Login | `/login` (`handle-login.cpp`), `ESPSESSIONID` cookie | `src/core/espauth.ts` |
-| Board info, settings, status, scan, restart | `/command` with `[ESP800]`, `[ESP400]`, `[ESP401]`, `[ESP420]`, `[ESP410]`, `[ESP444]`, as `json` | `src/core/board.ts` (`espcmd.ts` sends) |
+| Board info, settings, status, scan, restart | `/command` with `[ESP800]`, `[ESP400]`, `[ESP401]`, `[ESP420]`, `[ESP410]`, `[ESP444]` | `src/core/board.ts` (`espcmd.ts` sends) |
 | Firmware update | `POST /updatefw` (`upload-updatefw.cpp`), `.bin` or `.bin.gz` | `src/core/espfw.ts`, `upload.ts` |
 | Serial terminal | the WebSocket bridge, `ws://<board>:<port>/` ([ESP800] `WebSocketPort`): bytes out, UART bytes back as binary frames | `src/core/uart.ts` |
 
@@ -50,7 +50,7 @@ is not its own to it, as if the page came from the board.
 
 - `/login`: `admin`/`admin` and `user`/`user` (`ESP3D_AUTH=off`: no login).
 - `/command`: every command of [docs/Commands.md](../docs/Commands.md), from
-  `config/simboard.js`, with the firmware's answers (plain and `json`) and
+  `config/simboard.js`, with the firmware's JSON answers and
   access levels. It holds `[ESP400]`'s settings with the firmware's groups,
   names and limits, so `[ESP110]`, `[ESP902]` and the others change the same
   values. Help comes from `ESP0.cpp`. It starts as a first start

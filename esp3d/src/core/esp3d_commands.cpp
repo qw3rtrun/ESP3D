@@ -158,6 +158,9 @@ const char* ESP3DCommands::get_param(ESP3DMessage* msg, uint start,
   return value.c_str();
 }
 
+// The first value that is not pwd=: answers are always JSON, but a json or
+// json= left from older clients is skipped too, so it is never read as a
+// value
 const char* ESP3DCommands::get_clean_param(ESP3DMessage* msg, uint start) {
   if (!msg) {
     esp3d_log_e("no message");
@@ -343,14 +346,12 @@ void ESP3DCommands::execute_internal_command(int cmd, int cmd_params_pos,
       ESP401(cmd_params_pos, msg);
       break;
     // Get available AP list (limited to 30)
-    // msg is JSON or plain text according parameter
-    //[ESP410]<plain>
+    //[ESP410]
     case 410:
       ESP410(cmd_params_pos, msg);
       break;
     // Get ESP current status
-    // msg is JSON or plain text according parameter
-    //[ESP420]<plain>
+    //[ESP420]
     case 420:
       ESP420(cmd_params_pos, msg);
       break;
@@ -366,12 +367,12 @@ void ESP3DCommands::execute_internal_command(int cmd, int cmd_params_pos,
       ESP450(cmd_params_pos, msg);
       break;
       // Get current authentication  level
-      //[ESP500] json=<no> pwd=<admin password>
+      //[ESP500]<LOGOUT> pwd=<admin password>
     case 500:
       ESP500(cmd_params_pos, msg);
       break;
       // set/display session time out
-      //[ESP510]<password> json=<no> pwd=<admin password>
+      //[ESP510]<password> pwd=<admin password>
     case 510:
       ESP510(cmd_params_pos, msg);
       break;
@@ -387,8 +388,7 @@ void ESP3DCommands::execute_internal_command(int cmd, int cmd_params_pos,
       break;
     // Get fw version firmare target and fw version
     // eventually set time with pc time
-    // output is JSON or plain text according parameter
-    //[ESP800]<plain><time=YYYY-MM-DD-HH-MM-SS>
+    //[ESP800]<setup=0/1>
     case 800:
       ESP800(cmd_params_pos, msg);
       break;
@@ -399,17 +399,17 @@ void ESP3DCommands::execute_internal_command(int cmd, int cmd_params_pos,
       ESP900(cmd_params_pos, msg);
       break;
     // Get / Set Serial Baud Rate
-    //[ESP901]<BAUD RATE> json=<no> pwd=<admin/user password>
+    //[ESP901]<BAUD RATE> pwd=<admin/user password>
     case 901:
       ESP901(cmd_params_pos, msg);
       break;
     // Get / Set UART framing
-    //[ESP902]<8N1/7E1/...> json=<no>
+    //[ESP902]<8N1/7E1/...>
     case 902:
       ESP902(cmd_params_pos, msg);
       break;
     // Get / Set UART pins
-    //[ESP903]<DEFAULT/SWAPPED/TX2> json=<no>
+    //[ESP903]<DEFAULT/SWAPPED/TX2>
     case 903:
       ESP903(cmd_params_pos, msg);
       break;
@@ -417,27 +417,12 @@ void ESP3DCommands::execute_internal_command(int cmd, int cmd_params_pos,
     default:
       msg->target = msg->origin;
       esp3d_log("Invalid Command: %d", cmd);
-      if (hasTag(msg, cmd_params_pos, "json")) {
-        String tmpstr = "{\"cmd\":\"[ESP";
-        tmpstr += String(cmd);
-        tmpstr += "]\",\"status\":\"error\",\"data\":\"Invalid Command\"}";
-        if (!dispatch(msg, tmpstr.c_str())) {
-          esp3d_log_e("Out of memory");
-        }
-      } else {
-        String tmpstr = "Invalid Command: [ESP";
-        tmpstr += String(cmd);
-        tmpstr += "]\n";
-        if (!dispatch(msg, tmpstr.c_str())) {
-          esp3d_log_e("Out of memory");
-        }
-      }
+      dispatchAnswer(msg, cmd, true, "Invalid Command");
   }
 }
 
-bool ESP3DCommands::dispatchSetting(bool json, const char* filter,
-                                    ESP3DSettingIndex index, const char* help,
-                                    const char** optionValues,
+bool ESP3DCommands::dispatchSetting(const char* filter, ESP3DSettingIndex index,
+                                    const char* help, const char** optionValues,
                                     const char** optionLabels, uint32_t maxsize,
                                     uint32_t minsize, uint32_t minsize2,
                                     uint8_t precision, const char* unit,
@@ -472,197 +457,143 @@ bool ESP3DCommands::dispatchSetting(bool json, const char* filter,
         value = ESP3DSettings::readString(index);
       }
   }
-  if (json) {
-    if (!isFirst) {
-      tmpstr += ",";
-    }
-    tmpstr += "{\"F\":\"";
-    tmpstr += filter;
-    tmpstr += "\",\"P\":\"";
-    tmpstr += String(static_cast<uint16_t>(index));
-    tmpstr += "\",\"T\":\"";
-    switch (elementSetting->type) {
-      case ESP3DSettingType::byte_t:
-        tmpstr += "B";
-        break;
-      case ESP3DSettingType::integer_t:
-        tmpstr += "I";
-        break;
-      case ESP3DSettingType::ip_t:
-        tmpstr += "A";
-        break;
-      default:
-        tmpstr += "S";
-    }
-    tmpstr += "\",\"V\":\"";
-    tmpstr += esp3d_string::jsonEscape(value.c_str());
-    tmpstr += "\",\"H\":\"";
-    tmpstr += help;
-    tmpstr += "\"";
-    if (needRestart) {
-      tmpstr += ",\"R\":\"1\"";
-    }
-    if (optionValues && optionLabels) {
-      tmpstr += ",\"O\":[";
-      for (uint8_t i = 0; i < maxsize; i++) {
-        if (i > 0) {
-          tmpstr += ",";
-        }
-        tmpstr += "{\"";
-        // be sure we have same size for both array to avoid overflow
-        tmpstr += optionLabels[i];
-        tmpstr += "\":\"";
-        tmpstr += optionValues[i];
-        tmpstr += "\"}";
-      }
-      tmpstr += "]";
-    }
-    if (unit) {
-      tmpstr += ",\"R\":\"";
-      tmpstr += unit;
-      tmpstr += "\"";
-    }
-    if (precision != ((uint8_t)-1)) {
-      tmpstr += ",\"E\":\"";
-      tmpstr += String(precision);
-      tmpstr += "\"";
-    }
-    if (maxsize != (uint32_t)-1 && !optionValues) {
-      tmpstr += ",\"S\":\"";
-      tmpstr += String(maxsize);
-      tmpstr += "\"";
-    }
-    if (minsize != (uint32_t)-1) {
-      tmpstr += ",\"M\":\"";
-      tmpstr += String(minsize);
-      tmpstr += "\"";
-    }
-    if (minsize2 != (uint32_t)-1) {
-      tmpstr += ",\"MS\":\"";
-      tmpstr += String(minsize2);
-      tmpstr += "\"";
-    }
-    tmpstr += "}";
-  } else {
-    tmpstr = filter;
-    tmpstr += "/";
-    tmpstr += help;
-    tmpstr += ": ";
-    tmpstr += value;
-    tmpstr += "\n";
+  if (!isFirst) {
+    tmpstr += ",";
   }
+  tmpstr += "{\"F\":\"";
+  tmpstr += filter;
+  tmpstr += "\",\"P\":\"";
+  tmpstr += String(static_cast<uint16_t>(index));
+  tmpstr += "\",\"T\":\"";
+  switch (elementSetting->type) {
+    case ESP3DSettingType::byte_t:
+      tmpstr += "B";
+      break;
+    case ESP3DSettingType::integer_t:
+      tmpstr += "I";
+      break;
+    case ESP3DSettingType::ip_t:
+      tmpstr += "A";
+      break;
+    default:
+      tmpstr += "S";
+  }
+  tmpstr += "\",\"V\":\"";
+  tmpstr += esp3d_string::jsonEscape(value.c_str());
+  tmpstr += "\",\"H\":\"";
+  tmpstr += help;
+  tmpstr += "\"";
+  if (needRestart) {
+    tmpstr += ",\"R\":\"1\"";
+  }
+  if (optionValues && optionLabels) {
+    tmpstr += ",\"O\":[";
+    for (uint8_t i = 0; i < maxsize; i++) {
+      if (i > 0) {
+        tmpstr += ",";
+      }
+      tmpstr += "{\"";
+      // be sure we have same size for both array to avoid overflow
+      tmpstr += optionLabels[i];
+      tmpstr += "\":\"";
+      tmpstr += optionValues[i];
+      tmpstr += "\"}";
+    }
+    tmpstr += "]";
+  }
+  if (unit) {
+    tmpstr += ",\"R\":\"";
+    tmpstr += unit;
+    tmpstr += "\"";
+  }
+  if (precision != ((uint8_t)-1)) {
+    tmpstr += ",\"E\":\"";
+    tmpstr += String(precision);
+    tmpstr += "\"";
+  }
+  if (maxsize != (uint32_t)-1 && !optionValues) {
+    tmpstr += ",\"S\":\"";
+    tmpstr += String(maxsize);
+    tmpstr += "\"";
+  }
+  if (minsize != (uint32_t)-1) {
+    tmpstr += ",\"M\":\"";
+    tmpstr += String(minsize);
+    tmpstr += "\"";
+  }
+  if (minsize2 != (uint32_t)-1) {
+    tmpstr += ",\"MS\":\"";
+    tmpstr += String(minsize2);
+    tmpstr += "\"";
+  }
+  tmpstr += "}";
   return dispatch(tmpstr.c_str(), target, requestId, ESP3DMessageType::core);
 }
 
-bool ESP3DCommands::dispatchAuthenticationError(ESP3DMessage* msg, uint cmdid,
-                                                bool json) {
-  String tmpstr;
+bool ESP3DCommands::dispatchAuthenticationError(ESP3DMessage* msg, uint cmdid) {
   if (!msg) {
     return false;
   }
   if (msg->target == ESP3DClientType::http) {
     msg->authentication_level = ESP3DAuthenticationLevel::not_authenticated;
   }
-  // answer is one message, override for safety
-  msg->type = ESP3DMessageType::unique;
-  if (json) {
-    tmpstr = "{\"cmd\":\"";
-    tmpstr += String(cmdid);
-    tmpstr +=
-        "\",\"status\":\"error\",\"data\":\"Wrong authentication level\"}";
-  } else {
-    tmpstr = "Wrong authentication level\n";
-  }
-  return dispatch(msg, tmpstr.c_str());
+  return dispatchAnswer(msg, cmdid, true, "Wrong authentication level");
 }
 
-bool ESP3DCommands::dispatchAnswer(ESP3DMessage* msg, uint cmdid, bool json,
-                                   bool hasError, const char* answerMsg) {
-  String tmpstr;
+// The whole answer of a command as one message:
+// {"cmd":"<id>","status":"ok|error","data":<answerMsg, quoted unless an
+// object>}
+bool ESP3DCommands::dispatchAnswer(ESP3DMessage* msg, uint cmdid, bool hasError,
+                                   const char* answerMsg) {
   if (!msg || !answerMsg) {
     esp3d_log_e("no msg");
     return false;
   }
   // answer is one message, override for safety
   msg->type = ESP3DMessageType::unique;
-  if (json) {
-    tmpstr = "{\"cmd\":\"" + String(cmdid) + "\",\"status\":\"";
-
-    if (hasError) {
-      tmpstr += "error";
-    } else {
-      tmpstr += "ok";
-    }
-    tmpstr += "\",\"data\":";
-    if (answerMsg[0] != '{') {
-      tmpstr += "\"";
-    }
-    tmpstr += answerMsg;
-    if (answerMsg[0] != '{') {
-      tmpstr += "\"";
-    }
-    tmpstr += "}\n";
-  } else {
-    tmpstr = answerMsg;
-    tmpstr += "\n";
+  bool quoted = answerMsg[0] != '{';
+  String tmpstr = "{\"cmd\":\"" + String(cmdid) + "\",\"status\":\"";
+  tmpstr += hasError ? "error" : "ok";
+  tmpstr += "\",\"data\":";
+  if (quoted) {
+    tmpstr += "\"";
   }
+  tmpstr += answerMsg;
+  if (quoted) {
+    tmpstr += "\"";
+  }
+  tmpstr += "}";
   return dispatch(msg, tmpstr.c_str());
 }
 
-bool ESP3DCommands::dispatchKeyValue(bool json, const char* key,
-                                     const char* value, ESP3DClientType target,
+bool ESP3DCommands::dispatchKeyValue(const char* key, const char* value,
+                                     ESP3DClientType target,
                                      ESP3DRequest requestId, bool nested,
                                      bool isFirst) {
-  String tmpstr = "";
-  if (json) {
-    if (!isFirst) {
-      tmpstr += ",";
-    }
-    if (nested) {
-      tmpstr += "{";
-    }
-    tmpstr += "\"";
+  String tmpstr = isFirst ? "" : ",";
+  if (nested) {
+    tmpstr += "{";
   }
+  tmpstr += "\"";
   tmpstr += key;
-  if (json) {
-    tmpstr += "\":\"";
-  } else {
-    tmpstr += ": ";
-  }
-  tmpstr += json ? esp3d_string::jsonEscape(value) : value;
-  if (json) {
-    tmpstr += "\"";
-    if (nested) {
-      tmpstr += "}";
-    }
-  } else {
-    tmpstr += "\n";
+  tmpstr += "\":\"";
+  tmpstr += esp3d_string::jsonEscape(value);
+  tmpstr += "\"";
+  if (nested) {
+    tmpstr += "}";
   }
   return dispatch(tmpstr.c_str(), target, requestId, ESP3DMessageType::core);
 }
 
-bool ESP3DCommands::dispatchIdValue(bool json, const char* Id,
-                                    const char* value, ESP3DClientType target,
+bool ESP3DCommands::dispatchIdValue(const char* Id, const char* value,
+                                    ESP3DClientType target,
                                     ESP3DRequest requestId, bool isFirst) {
-  String tmpstr = "";
-  if (json) {
-    if (!isFirst) {
-      tmpstr += ",";
-    }
-    tmpstr += "{\"id\":\"";
-  }
+  String tmpstr = isFirst ? "" : ",";
+  tmpstr += "{\"id\":\"";
   tmpstr += Id;
-  if (json) {
-    tmpstr += "\",\"value\":\"";
-  } else {
-    tmpstr += ": ";
-  }
-  tmpstr += json ? esp3d_string::jsonEscape(value) : value;
-  if (json) {
-    tmpstr += "\"}";
-  } else {
-    tmpstr += "\n";
-  }
+  tmpstr += "\",\"value\":\"";
+  tmpstr += esp3d_string::jsonEscape(value);
+  tmpstr += "\"}";
   return dispatch(tmpstr.c_str(), target, requestId, ESP3DMessageType::core);
 }
 

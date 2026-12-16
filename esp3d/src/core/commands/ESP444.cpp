@@ -24,7 +24,7 @@
 
 // Set ESP State
 // cmd are RESTART / RESET
-//[ESP444]<cmd> json=<no>
+//[ESP444]<cmd>
 #define COMMAND_ID 444
 void ESP3DCommands::ESP444(int cmd_params_pos, ESP3DMessage* msg) {
   ESP3DClientType target = msg->origin;
@@ -32,7 +32,6 @@ void ESP3DCommands::ESP444(int cmd_params_pos, ESP3DMessage* msg) {
   (void)requestId;
   msg->target = target;
   msg->origin = ESP3DClientType::command;
-  bool json = hasTag(msg, cmd_params_pos, "json");
   String tmpstr;
   bool isRestart = hasTag(msg, cmd_params_pos, "RESTART");
   bool isReset = hasTag(msg, cmd_params_pos, "RESET");
@@ -41,7 +40,7 @@ void ESP3DCommands::ESP444(int cmd_params_pos, ESP3DMessage* msg) {
   String ok_msg = "";
   if (msg->authentication_level != ESP3DAuthenticationLevel::admin) {
     msg->authentication_level = ESP3DAuthenticationLevel::not_authenticated;
-    dispatchAuthenticationError(msg, COMMAND_ID, json);
+    dispatchAuthenticationError(msg, COMMAND_ID);
     return;
   }
   if (isReset) {
@@ -55,7 +54,7 @@ void ESP3DCommands::ESP444(int cmd_params_pos, ESP3DMessage* msg) {
   } else {
     if (isReset) {
       if (msg->authentication_level != ESP3DAuthenticationLevel::admin) {
-        dispatchAuthenticationError(msg, COMMAND_ID, json);
+        dispatchAuthenticationError(msg, COMMAND_ID);
         return;
       }
       ok_msg += "Reset done";
@@ -67,7 +66,7 @@ void ESP3DCommands::ESP444(int cmd_params_pos, ESP3DMessage* msg) {
       ok_msg += "Now restarting...";
     }
   }
-  if (!dispatchAnswer(msg, COMMAND_ID, json, hasError,
+  if (!dispatchAnswer(msg, COMMAND_ID, hasError,
                       hasError ? error_msg.c_str() : ok_msg.c_str())) {
     esp3d_log_e("Error sending response to clients");
     return;

@@ -24,8 +24,8 @@
 
 #define COMMAND_ID 500
 // Get connection status / login with pwd / logout
-//[ESP500] json=<no>
-//[ESP500]LOGOUT json=<no>
+//[ESP500]
+//[ESP500]LOGOUT
 void ESP3DCommands::ESP500(int cmd_params_pos, ESP3DMessage* msg) {
   ESP3DClientType target = msg->origin;
   ESP3DRequest requestId = msg->request_id;
@@ -35,7 +35,6 @@ void ESP3DCommands::ESP500(int cmd_params_pos, ESP3DMessage* msg) {
   bool hasError = false;
   String error_msg = "Invalid parameters";
   String ok_msg = "ok";
-  bool json = hasTag(msg, cmd_params_pos, "json");
 
   String tmpstr = get_clean_param(msg, cmd_params_pos);
   if (tmpstr.equalsIgnoreCase("LOGOUT")) {
@@ -63,7 +62,7 @@ void ESP3DCommands::ESP500(int cmd_params_pos, ESP3DMessage* msg) {
     hasError = true;
   }
 
-  if (!dispatchAnswer(msg, COMMAND_ID, json, hasError,
+  if (!dispatchAnswer(msg, COMMAND_ID, hasError,
                       hasError ? error_msg.c_str() : ok_msg.c_str())) {
     esp3d_log_e("Error sending response to clients");
   }

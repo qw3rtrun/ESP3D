@@ -30,23 +30,24 @@ describe("ESP terminal", () => {
         renderApp("espterm");
         fireEvent.click(button(/^\[ESP\]\s*Help/));
         await flush();
-        expect(lines().slice(0, 3)).toEqual([">>> [ESP]", "[List of ESP3D commands]", "[ESP] (id) - display this help"]);
-        expect(lines()[lines().length - 1]).toBe("ok");
+        expect(lines().slice(0, 2)).toEqual([">>> [ESP]", "[ESP] (id) - display this help"]);
+        expect(lines()[lines().length - 1]).toMatch(/^\[ESP903\]/);
     });
 
     it("sends a typed command with Enter or the button, and empties the field", async () => {
         renderApp("espterm");
         await type("  [ESP111]  ");
         expect(field().value).toBe("");
-        await type("[ESP111] json", "button");
+        await type("[ESP111]ALL", "button");
         expect(lines()).toEqual([
             ">>> [ESP111]",
             "192.168.1.57",
-            ">>> [ESP111] json",
+            ">>> [ESP111]ALL",
             "{",
-            '  "cmd": "111",',
-            '  "status": "ok",',
-            '  "data": "192.168.1.57"',
+            '  "ip": "192.168.1.57",',
+            '  "gw": "192.168.1.1",',
+            '  "msk": "255.255.255.0",',
+            '  "dns": "192.168.1.1"',
             "}",
         ]);
     });
@@ -65,7 +66,7 @@ describe("ESP terminal", () => {
         const spans = [...document.querySelectorAll(".console-log span")] as HTMLElement[];
         expect(spans.map((s) => [s.textContent, s.style.color])).toEqual([
             [">>> [ESP999]", "var(--log-cmd)"],
-            ["Invalid Command: [ESP999]", "var(--log-warn)"],
+            ["Invalid Command", "var(--log-warn)"],
             [">>> G28", "var(--log-cmd)"],
             ["error: only [ESPxxx] commands are accepted", "var(--log-warn)"],
         ]);

@@ -3,7 +3,7 @@ const path = require("path");
 
 /*
  * The firmware's [ESPxxx] commands (docs/Commands.md), answered like
- * core/commands/ESPxxx.cpp: same access levels, same plain and JSON answers,
+ * core/commands/ESPxxx.cpp: same access levels, same JSON answers,
  * same settings ([ESP400]'s groups and names). Used by the simulator
  * (server.js) and by the tests (test/mocks.ts).
  */
@@ -63,7 +63,7 @@ const SETTINGS = [
 const optionLabel = (s) => Object.keys((s.O || []).find((o) => Object.values(o)[0] === s.V) || { [s.V]: 0 })[0];
 const isPassword = (s) => s.H.endsWith("pwd");
 
-/** The answer line of one setting in [ESP400] json (dispatchSetting). */
+/** The answer line of one setting in [ESP400] (dispatchSetting). */
 function settingJson(s) {
     const out = { F: s.F, P: String(s.P), T: s.T, V: isPassword(s) ? "********" : s.V, H: s.H };
     if (s.R) out.R = "1";
@@ -288,15 +288,12 @@ class SimBoard {
         if (!m) return null;
         const id = Number(m[1] || 0);
         const args = m[2].trim();
-        const json = /(^|\s)json(=(yes|true|1))?(\s|$)/i.test(args);
+        // a json tag from older clients is skipped: answers are always JSON
         const param = args.replace(/(^|\s)json(=\S*)?/gi, "").trim();
         // get_clean_param: the parameter without tags, escapes resolved
         const clean = param.replace(/\\(.)/g, "$1");
         const ok = (data) => JSON.stringify({ cmd: String(id), status: "ok", data });
-        const err = (data) => (json ? JSON.stringify({ cmd: String(id), status: "error", data }) : data + "\n");
-        // dispatchAnswer: a plain answer, or {"data":"..."} (an object as it is)
-        const answer = (data) => (json ? ok(data) : (typeof data === "string" ? data : JSON.stringify(data)) + "\n");
-        const lines = (pairs) => pairs.map(([k, v]) => `${k}: ${v}`).join("\n") + "\n";
+        const err = (data) => JSON.stringify({ cmd: String(id), status: "error", data });
         const denied = { code: 401, text: err("Wrong authentication level") };
         const admin = level === "admin";
 
@@ -307,19 +304,19 @@ class SimBoard {
             if (!clean) {
                 if (opt.password) return err(id === 101 || id === 106 ? "Password not displayable" : "Invalid parameters");
                 const label = labels && Object.keys(labels).find((k) => labels[k] === s.V);
-                return answer(labels ? label || "Unknown" : s.V);
+                return ok(labels ? label || "Unknown" : s.V);
             }
             if (!admin && opt.access !== "user") return denied;
             if (opt.close && clean.toUpperCase() === "CLOSE") {
                 this.onClose(opt.close);
-                return answer("ok");
+                return ok("ok");
             }
             let v = clean;
             if (labels) v = labels[clean.toUpperCase()] ?? labels[clean];
             if (opt.password && clean === "NOPASSWORD") v = "";
             if (v === undefined || !validFor(s, v)) return err("Invalid parameter");
             this.store(s, v);
-            return answer("ok");
+            return ok("ok");
         }
 
         switch (id) {
@@ -327,21 +324,21 @@ class SimBoard {
                 if (param) {
                     const h = HELP.find((x) => helpId(x) === Number(param));
                     if (!h) return err("This command is not supported: " + param);
-                    return json ? ok({ id: String(Number(param)), help: h }) : h + "\n";
+                    return ok({ id: String(Number(param)), help: h });
                 }
-                return json ? ok(HELP.map((h) => ({ id: String(helpId(h)), help: h }))) : "[List of ESP3D commands]\n" + HELP.join("\n") + "\nok\n";
+                return ok(HELP.map((h) => ({ id: String(helpId(h)), help: h })));
             }
             case 103: {
                 if (!clean) {
                     const ip = Object.fromEntries(Object.entries(STA_IP).map(([k, n]) => [k.toLowerCase(), value("network/sta", n)]));
-                    return answer(json ? ip : `IP: ${ip.ip}, GW: ${ip.gw}, MSK: ${ip.msk}, DNS: ${ip.dns}`);
+                    return ok(ip);
                 }
                 if (!admin) return denied;
                 const given = Object.keys(STA_IP).filter((k) => getParam(param, k + "=") !== undefined);
                 if (!given.length || given.some((k) => !validFor(this.setting("network/sta", STA_IP[k]), getParam(param, k + "="))))
                     return err("Invalid parameter");
                 for (const k of given) this.store(this.setting("network/sta", STA_IP[k]), getParam(param, k + "="));
-                return answer("ok");
+                return ok("ok");
             }
             case 111: {
                 const sta = this.wifiMode() === "sta";
@@ -351,18 +348,16 @@ class SimBoard {
                         ? { ip: "192.168.1.57", gw: "192.168.1.1", msk: "255.255.255.0", dns: "192.168.1.1" }
                         : { ip: value("network/sta", "ip"), gw: value("network/sta", "gw"), msk: value("network/sta", "msk"), dns: value("network/sta", "DNS") }
                     : { ip: value("network/ap", "ip"), gw: value("network/ap", "ip"), msk: "255.255.255.0", dns: value("network/ap", "ip") };
-                if (!/(^|\s)ALL(\s|$)/.test(param)) return answer(all.ip);
-                return json ? ok(all) : `IP: ${all.ip}\nGW: ${all.gw}\nMSK: ${all.msk}\nDNS: ${all.dns}\n`;
+                if (!/(^|\s)ALL(\s|$)/.test(param)) return ok(all.ip);
+                return ok(all);
             }
             case 115:
-                if (!clean) return answer(this.wifiMode() ? "ON" : "OFF");
+                if (!clean) return ok(this.wifiMode() ? "ON" : "OFF");
                 if (!admin) return denied;
                 if (!["ON", "OFF"].includes(clean.toUpperCase())) return err("Invalid parameter");
-                return answer("ok");
+                return ok("ok");
             case 400:
-                return json
-                    ? ok(this.settings.map(settingJson))
-                    : "Settings:\n" + this.settings.map((s) => `${s.F}/${s.H}: ${settingJson(s).V}`).join("\n") + "\nok\n";
+                return ok(this.settings.map(settingJson));
             case 401: {
                 if (!admin) return denied;
                 const P = Number(getParam(param, "P=")),
@@ -372,18 +367,14 @@ class SimBoard {
                 if (!s || T !== s.T || V === undefined) return err("Invalid parameters");
                 if (!validFor(s, V)) return err("Invalid value for T");
                 this.store(s, V);
-                return answer("ok");
+                return ok("ok");
             }
             case 410:
                 if (!this.wifiMode()) return err("WiFi not enabled");
-                return json
-                    ? ok(NETWORKS)
-                    : "Start Scan\n" +
-                          NETWORKS.map((n) => `${n.SSID}\t${n.SIGNAL}%\t${n.IS_PROTECTED === "1" ? "Secure" : "Open"}`).join("\n") +
-                          "\nEnd Scan\n";
+                return ok(NETWORKS);
             case 420: {
                 const items = this.status();
-                return json ? ok(items.map(([id, value]) => ({ id, value }))) : "Configuration:\n" + lines(items) + "ok\n";
+                return ok(items.map(([id, value]) => ({ id, value })));
             }
             case 444: {
                 if (!admin) return denied;
@@ -400,18 +391,18 @@ class SimBoard {
                     this.onRestart();
                     done.push("Now restarting...");
                 }
-                return answer(done.join(", "));
+                return ok(done.join(", "));
             }
             case 450:
                 if (!this.wifiMode()) return err("Network not enabled");
-                return json ? ok([]) : "Start Scan\nEnd Scan\n";
+                return ok([]);
             case 500:
                 if (clean && clean.toUpperCase() !== "LOGOUT") return err("Invalid parameters");
                 if (clean) {
                     ctx.logout?.();
-                    return answer("guest");
+                    return ok("guest");
                 }
-                return answer(level);
+                return ok(level);
             case 800: {
                 const setup = getParam(param, "setup=");
                 if (setup !== undefined) this.setupDone = setup === "1";
@@ -427,16 +418,16 @@ class SimBoard {
                 const mode = this.wifiMode();
                 if (mode) info.WiFiMode = mode.toUpperCase();
                 info.WebUpdate = "Enabled";
-                return json ? ok(info) : lines(Object.entries(info));
+                return ok(info);
             }
             case 900:
-                if (!clean) return answer(this.uartOn ? "ENABLED" : "DISABLED");
+                if (!clean) return ok(this.uartOn ? "ENABLED" : "DISABLED");
                 if (!admin) return denied;
                 if (!["ENABLE", "DISABLE"].includes(clean.toUpperCase())) return err("Invalid parameters");
                 this.uartOn = clean.toUpperCase() === "ENABLE";
-                return answer("ok");
+                return ok("ok");
             default:
-                return json ? JSON.stringify({ cmd: `[ESP${id}]`, status: "error", data: "Invalid Command" }) : `Invalid Command: [ESP${id}]\n`;
+                return err("Invalid Command");
         }
     }
 }

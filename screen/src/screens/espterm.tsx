@@ -41,7 +41,7 @@ export function EspTermScreen({ params }: ScreenProps) {
         try {
             const answer = formatAnswer(await espCommands.send(cmd));
             needLogin = false;
-            addTermLines(answer, /^Invalid Command|"status":\s*"error"/m.test(answer) ? "warn" : "ok");
+            addTermLines(answer.text, answer.error ? "warn" : "ok");
         } catch (e) {
             needLogin = e instanceof AuthError;
             addTermLines(needLogin ? "Log in to send commands" : (e as Error).message, "warn");

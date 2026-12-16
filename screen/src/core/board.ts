@@ -1,10 +1,10 @@
 /*
  * The bridge board, through [ESPxxx] commands on /command (espcmd.ts):
- *   [ESP800]json  what it is: version, hostname, ports, UART client
- *   [ESP400]json  its settings (core/commands/ESP400.cpp)
+ *   [ESP800]      what it is: version, hostname, ports, UART client
+ *   [ESP400]      its settings (core/commands/ESP400.cpp)
  *   [ESP401]      writes one setting
- *   [ESP410]json  Wi-Fi scan
- *   [ESP420]json  status
+ *   [ESP410]      Wi-Fi scan
+ *   [ESP420]      status
  *   [ESP444]RESTART
  * Screens read the model and re-render on change (subscribe).
  */
@@ -83,9 +83,9 @@ interface JsonAnswer<T> {
     data: T;
 }
 
-/** Sends a "json" command and returns its data; throws CommandError on "error". */
+/** Sends a command and returns the data of its JSON answer; throws CommandError on "error". */
 export async function command<T>(cmd: string): Promise<T> {
-    const text = await espCommands.send(`${cmd} json`);
+    const text = await espCommands.send(cmd);
     let answer: JsonAnswer<T>;
     try {
         answer = JSON.parse(text) as JsonAnswer<T>;

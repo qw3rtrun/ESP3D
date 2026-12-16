@@ -34,7 +34,7 @@ describe("UART", () => {
         set("Framing", "26");
         expect(button(/^Save/).textContent).toBe("Save (2)");
         await save();
-        expect(writes()).toEqual(["[ESP401]P=24 T=I V=9600 json", "[ESP401]P=19 T=B V=26 json"]);
+        expect(writes()).toEqual(["[ESP401]P=24 T=I V=9600", "[ESP401]P=19 T=B V=26"]);
         expect(sim().value("uart/uart", "baud")).toBe("9600");
         expect(toastText()).toBe("Saved");
         expect(screen.queryByRole("alertdialog")).toBeNull();
@@ -98,7 +98,7 @@ describe("Wi-Fi", () => {
         expect(field("Network (SSID)").value).toBe('Neighbour "5G"');
         set("Password", "letmein99");
         await save();
-        expect(writes()).toEqual(['[ESP401]P=93 T=S V=Neighbour\\ "5G" json', "[ESP401]P=126 T=S V=letmein99 json"]);
+        expect(writes()).toEqual(['[ESP401]P=93 T=S V=Neighbour\\ "5G"', "[ESP401]P=126 T=S V=letmein99"]);
         expect(sim().value("network/sta", "SSID")).toBe('Neighbour "5G"');
     });
 
@@ -135,7 +135,7 @@ describe("Ports", () => {
         fireEvent.click(screen.getByRole("switch", { name: "Telnet" }));
         expect(screen.getAllByLabelText("Port").map((p) => (p as HTMLInputElement).value)).toEqual(["8282"]);
         await save();
-        expect(writes()).toEqual(["[ESP401]P=15 T=B V=0 json"]);
+        expect(writes()).toEqual(["[ESP401]P=15 T=B V=0"]);
     });
 
     it("refuses a port out of range", async () => {
@@ -154,7 +154,7 @@ describe("Security", () => {
         expect(screen.getByText("Account").closest("a")!.getAttribute("href")).toBe("#/login?back=security");
         set("Admin password", "n3w-pass");
         await save();
-        expect(writes()).toEqual(["[ESP401]P=289 T=S V=n3w-pass json"]);
+        expect(writes()).toEqual(["[ESP401]P=289 T=S V=n3w-pass"]);
         expect(sim().accounts.admin).toBe("n3w-pass");
         await confirmSheet(); // restart
         expect(restartCount()).toBe(1);

@@ -47,7 +47,7 @@ describe("Home", () => {
         expect(screen.getByRole("note").textContent).toContain("First start");
         screen.getByRole("button", { name: "Done" }).click();
         await flush();
-        expect(cmds().sent).toContain("[ESP800]setup=1 json");
+        expect(cmds().sent).toContain("[ESP800]setup=1");
         expect(cmds().sim.setupDone).toBe(true);
         expect(screen.queryByRole("note")).toBeNull();
     });

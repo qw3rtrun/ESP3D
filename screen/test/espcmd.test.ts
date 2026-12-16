@@ -13,8 +13,8 @@ describe("HTTP commands", () => {
 
     it("sends the command, encoded, and returns the answer", async () => {
         const urls = stub(200, "192.168.1.57\n");
-        expect(await new HttpEspCommands().send("[ESP111]ALL json=yes")).toBe("192.168.1.57\n");
-        expect(urls()).toEqual(["/command?cmd=%5BESP111%5DALL+json%3Dyes"]);
+        expect(await new HttpEspCommands().send("[ESP111]ALL")).toBe("192.168.1.57\n");
+        expect(urls()).toEqual(["/command?cmd=%5BESP111%5DALL"]);
     });
 
     it("throws AuthError on 401 and an error otherwise", async () => {
@@ -28,10 +28,19 @@ describe("HTTP commands", () => {
 });
 
 describe("answers", () => {
-    it("pretty-prints JSON and leaves text alone", () => {
-        expect(formatAnswer('{"cmd":"111","status":"ok","data":"1.2.3.4"}')).toBe('{\n  "cmd": "111",\n  "status": "ok",\n  "data": "1.2.3.4"\n}');
-        expect(formatAnswer("[List of ESP3D commands]\n[ESP] (id) - help\nok\n")).toBe("[List of ESP3D commands]\n[ESP] (id) - help\nok");
-        expect(formatAnswer("192.168.1.57\n")).toBe("192.168.1.57");
+    it("shows the data: text, lists as lines, the rest pretty-printed", () => {
+        expect(formatAnswer('{"cmd":"111","status":"ok","data":"1.2.3.4"}\n')).toEqual({ text: "1.2.3.4", error: false });
+        expect(formatAnswer('{"cmd":"0","status":"ok","data":[{"id":"0","help":"[ESP] (id) - help"},{"id":"100","help":"[ESP100] - SSID"}]}')).toEqual({
+            text: "[ESP] (id) - help\n[ESP100] - SSID",
+            error: false,
+        });
+        expect(formatAnswer('{"cmd":"420","status":"ok","data":[{"id":"chip id","value":"1234"},{"id":"SDK","value":"2.2"}]}')).toEqual({
+            text: "chip id: 1234\nSDK: 2.2",
+            error: false,
+        });
+        expect(formatAnswer('{"cmd":"111","status":"ok","data":{"ip":"1.2.3.4"}}')).toEqual({ text: '{\n  "ip": "1.2.3.4"\n}', error: false });
+        expect(formatAnswer('{"cmd":"999","status":"error","data":"Invalid Command"}')).toEqual({ text: "Invalid Command", error: true });
+        expect(formatAnswer("not json\n")).toEqual({ text: "not json", error: false });
     });
 
     it("keeps the last 300 lines", () => {

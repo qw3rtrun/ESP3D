@@ -1,8 +1,8 @@
 /*
  * ESP3D commands ([ESPxxx]) through the firmware's `/command` endpoint
- * (http/handlers/handle-command.cpp). The board answers with the command's
- * output (text, or JSON with `json`). Anything else is refused (HTTP 400):
- * the UART belongs to the bridge client. Guests are refused (HTTP 401).
+ * (http/handlers/handle-command.cpp). The board answers in JSON. Anything
+ * else is refused (HTTP 400): the UART belongs to the bridge client. Guests
+ * are refused (HTTP 401).
  */
 import { AuthError } from "./espauth";
 
@@ -30,17 +30,25 @@ export function setEspCommands(c: EspCommands) {
     espCommands = c;
 }
 
-/** JSON answers pretty-printed, others as they come. */
-export function formatAnswer(text: string): string {
-    const t = text.trim();
-    if (t.startsWith("{") || t.startsWith("[")) {
-        try {
-            return JSON.stringify(JSON.parse(t), null, 2);
-        } catch {
-            // not JSON after all, e.g. "[List of ESP3D commands]"
-        }
+/**
+ * An answer for reading: its data, a string as it is, the [ESP] help and
+ * {id, value} lists ([ESP420]) as lines, anything else pretty-printed.
+ * error: the board answered "status":"error".
+ */
+export function formatAnswer(text: string): { text: string; error: boolean } {
+    let answer: { status?: string; data?: unknown };
+    try {
+        answer = JSON.parse(text);
+    } catch {
+        return { text: text.replace(/\n+$/, ""), error: false };
     }
-    return text.replace(/\n+$/, "");
+    const error = answer.status === "error";
+    const data = answer.data;
+    if (typeof data === "string") return { text: data, error };
+    if (Array.isArray(data) && data.every((d) => d && typeof d === "object" && ("help" in d || ("id" in d && "value" in d)))) {
+        return { text: data.map((d) => ("help" in d ? d.help : `${d.id}: ${d.value}`)).join("\n"), error };
+    }
+    return { text: JSON.stringify(data === undefined ? answer : data, null, 2), error };
 }
 
 // ---------------------------------------------------------- terminal log

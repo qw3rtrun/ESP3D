@@ -58,7 +58,7 @@ describe("settings", () => {
     it("writes one with [ESP401], escaped, and keeps the model in step", async () => {
         const b = await loaded();
         await b.write(b.setting("network/network", "hostname")!, "my box");
-        expect(cmds().sent[cmds().sent.length - 1]).toBe("[ESP401]P=60 T=S V=my\\ box json");
+        expect(cmds().sent[cmds().sent.length - 1]).toBe("[ESP401]P=60 T=S V=my\\ box");
         expect(sim().value("network/network", "hostname")).toBe("my box");
         expect(b.setting("network/network", "hostname")!.value).toBe("my box");
         await b.write(b.setting("network/sta", "pwd")!, "new secret");

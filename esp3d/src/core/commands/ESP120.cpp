@@ -24,7 +24,7 @@
 
 #define COMMAND_ID 120
 // Set HTTP state which can be ON, OFF
-//[ESP120]<state> json=<no>
+//[ESP120]<state>
 void ESP3DCommands::ESP120(int cmd_params_pos, ESP3DMessage* msg) {
   ESP3DClientType target = msg->origin;
   ESP3DRequest requestId = msg->request_id;
@@ -34,11 +34,10 @@ void ESP3DCommands::ESP120(int cmd_params_pos, ESP3DMessage* msg) {
   bool hasError = false;
   String error_msg = "Invalid parameters";
   String ok_msg = "ok";
-  bool json = hasTag(msg, cmd_params_pos, "json");
   String tmpstr;
   if (msg->authentication_level == ESP3DAuthenticationLevel::guest) {
     msg->authentication_level = ESP3DAuthenticationLevel::not_authenticated;
-    dispatchAuthenticationError(msg, COMMAND_ID, json);
+    dispatchAuthenticationError(msg, COMMAND_ID);
     return;
   }
   tmpstr = get_clean_param(msg, cmd_params_pos);
@@ -52,7 +51,7 @@ void ESP3DCommands::ESP120(int cmd_params_pos, ESP3DMessage* msg) {
     }
   } else {
     if (msg->authentication_level != ESP3DAuthenticationLevel::admin) {
-      dispatchAuthenticationError(msg, COMMAND_ID, json);
+      dispatchAuthenticationError(msg, COMMAND_ID);
       return;
     }
     if (tmpstr == "OFF" || tmpstr == "ON") {
@@ -65,7 +64,7 @@ void ESP3DCommands::ESP120(int cmd_params_pos, ESP3DMessage* msg) {
       error_msg = "Invalid parameter";
     }
   }
-  if (!dispatchAnswer(msg, COMMAND_ID, json, hasError,
+  if (!dispatchAnswer(msg, COMMAND_ID, hasError,
                       hasError ? error_msg.c_str() : ok_msg.c_str())) {
     esp3d_log_e("Error sending response to clients");
   }

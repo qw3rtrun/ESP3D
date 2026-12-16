@@ -25,7 +25,7 @@
 #include "../esp3d_settings.h"
 #define COMMAND_ID 102
 // Change STA IP mode (DHCP/STATIC)
-//[ESP102]<mode>[json=no]
+//[ESP102]<mode>
 void ESP3DCommands::ESP102(int cmd_params_pos, ESP3DMessage* msg) {
   ESP3DClientType target = msg->origin;
   ESP3DRequest requestId = msg->request_id;
@@ -35,12 +35,11 @@ void ESP3DCommands::ESP102(int cmd_params_pos, ESP3DMessage* msg) {
   bool hasError = false;
   String error_msg = "Invalid parameters";
   String ok_msg = "ok";
-  bool json = hasTag(msg, cmd_params_pos, "json");
   String tmpstr;
   uint8_t byteValue = (uint8_t)-1;
   if (msg->authentication_level == ESP3DAuthenticationLevel::guest) {
     msg->authentication_level = ESP3DAuthenticationLevel::not_authenticated;
-    dispatchAuthenticationError(msg, COMMAND_ID, json);
+    dispatchAuthenticationError(msg, COMMAND_ID);
     return;
   }
   tmpstr = get_clean_param(msg, cmd_params_pos);
@@ -55,7 +54,7 @@ void ESP3DCommands::ESP102(int cmd_params_pos, ESP3DMessage* msg) {
     }
   } else {
     if (msg->authentication_level != ESP3DAuthenticationLevel::admin) {
-      dispatchAuthenticationError(msg, COMMAND_ID, json);
+      dispatchAuthenticationError(msg, COMMAND_ID);
       return;
     }
     if (tmpstr == "DHCP") {
@@ -80,7 +79,7 @@ void ESP3DCommands::ESP102(int cmd_params_pos, ESP3DMessage* msg) {
     }
   }
 
-  if (!dispatchAnswer(msg, COMMAND_ID, json, hasError,
+  if (!dispatchAnswer(msg, COMMAND_ID, hasError,
                       hasError ? error_msg.c_str() : ok_msg.c_str())) {
     esp3d_log_e("Error sending response to clients");
   }

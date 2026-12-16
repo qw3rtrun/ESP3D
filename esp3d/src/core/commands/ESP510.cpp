@@ -40,7 +40,7 @@ static bool isValidTimeout(ESP3DSettingIndex index, const String& value) {
 }
 
 // set/display the HTTP session time out (in min, 0 = never)
-//[ESP510]<timeout> json=<no>
+//[ESP510]<timeout>
 void ESP3DCommands::ESP510(int cmd_params_pos, ESP3DMessage* msg) {
   ESP3DClientType target = msg->origin;
   msg->target = target;
@@ -48,10 +48,9 @@ void ESP3DCommands::ESP510(int cmd_params_pos, ESP3DMessage* msg) {
   bool hasError = false;
   String error_msg = "Invalid parameters";
   String ok_msg = "ok";
-  bool json = hasTag(msg, cmd_params_pos, "json");
   if (msg->authentication_level != ESP3DAuthenticationLevel::admin) {
     msg->authentication_level = ESP3DAuthenticationLevel::not_authenticated;
-    dispatchAuthenticationError(msg, COMMAND_ID, json);
+    dispatchAuthenticationError(msg, COMMAND_ID);
     return;
   }
   String tmpstr = get_clean_param(msg, cmd_params_pos);
@@ -67,7 +66,7 @@ void ESP3DCommands::ESP510(int cmd_params_pos, ESP3DMessage* msg) {
     hasError = true;
     error_msg = "Set failed";
   }
-  if (!dispatchAnswer(msg, COMMAND_ID, json, hasError,
+  if (!dispatchAnswer(msg, COMMAND_ID, hasError,
                       hasError ? error_msg.c_str() : ok_msg.c_str())) {
     esp3d_log_e("Error sending response to clients");
   }

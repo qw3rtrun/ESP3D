@@ -24,34 +24,27 @@
 #include "../esp3d_settings.h"
 
 // Get available ESP3D list
-// output is JSON or plain text according parameter
-//[ESP4\50]json=<no>
+//[ESP450]
 #define COMMAND_ID 450
 void ESP3DCommands::ESP450(int cmd_params_pos, ESP3DMessage* msg) {
   ESP3DClientType target = msg->origin;
   ESP3DRequest requestId = msg->request_id;
   msg->target = target;
   msg->origin = ESP3DClientType::command;
-  bool json = hasTag(msg, cmd_params_pos, "json");
   String tmpstr;
 
   if (msg->authentication_level == ESP3DAuthenticationLevel::guest) {
-    dispatchAuthenticationError(msg, COMMAND_ID, json);
+    dispatchAuthenticationError(msg, COMMAND_ID);
     return;
   }
 
   if (!(WiFi.getMode() == WIFI_STA || WiFi.getMode() == WIFI_AP)) {
     tmpstr = "Network not enabled";
-    dispatchAnswer(msg, COMMAND_ID, json, true, tmpstr.c_str());
+    dispatchAnswer(msg, COMMAND_ID, true, tmpstr.c_str());
     return;
   }
 
-  if (json) {
-    tmpstr = "{\"cmd\":\"450\",\"status\":\"ok\",\"data\":[";
-
-  } else {
-    tmpstr = "Start Scan\n";
-  }
+  tmpstr = "{\"cmd\":\"450\",\"status\":\"ok\",\"data\":[";
   msg->type = ESP3DMessageType::head;
   if (!dispatch(msg, tmpstr.c_str())) {
     esp3d_log_e("Error sending response to clients");
@@ -69,55 +62,30 @@ void ESP3DCommands::ESP450(int cmd_params_pos, ESP3DMessage* msg) {
 
     tmpstr = "";
 
-    if (json) {
-      if (nbListed > 0) {
-        tmpstr += ",";
-      }
-
-      tmpstr += "{\"Hostname\":\"";
+    if (nbListed > 0) {
+      tmpstr += ",";
     }
+
+    tmpstr += "{\"Hostname\":\"";
     tmpstr += esp3d_mDNS.answerHostname(i);
-    if (json) {
-      tmpstr += "\",\"IP\":\"";
-    } else {
-      tmpstr += " (";
-    }
+    tmpstr += "\",\"IP\":\"";
     tmpstr += esp3d_mDNS.answerIP(i);
-    if (json) {
-      tmpstr += "\",\"port\":\"";
-      tmpstr += String(esp3d_mDNS.answerPort(i));
-      tmpstr += "\",\"TxT\":[";
-
-    } else {
-      tmpstr += ":";
-      tmpstr += String(esp3d_mDNS.answerPort(i));
-      tmpstr += ") ";
-    }
+    tmpstr += "\",\"port\":\"";
+    tmpstr += String(esp3d_mDNS.answerPort(i));
+    tmpstr += "\",\"TxT\":[";
     uint16_t nbtxt = esp3d_mDNS.answerTxtCount(i);
     for (uint8_t t = 0; t < nbtxt; t++) {
       if (t != 0) {
         tmpstr += ",";
       }
-      if (json) {
-        tmpstr += "{\"key\":\"";
-      }
+      tmpstr += "{\"key\":\"";
       tmpstr += esp3d_mDNS.answerTxtKey(i, t);
-      if (json) {
-        tmpstr += "\",\"value\":\"";
-      } else {
-        tmpstr += "=";
-      }
+      tmpstr += "\",\"value\":\"";
       tmpstr += esp3d_mDNS.answerTxt(i, t);
-      if (json) {
-        tmpstr += "\"}";
-      }
+      tmpstr += "\"}";
     }
 
-    if (json) {
-      tmpstr += "]}";
-    } else {
-      tmpstr += "\n";
-    }
+    tmpstr += "]}";
     if (!dispatch(tmpstr.c_str(), target, requestId, ESP3DMessageType::core)) {
       esp3d_log_e("Error sending answer to clients");
     }
@@ -126,13 +94,8 @@ void ESP3DCommands::ESP450(int cmd_params_pos, ESP3DMessage* msg) {
   }
 
   // end of list
-  if (json) {
-    tmpstr = "]}";
-  } else {
-    tmpstr = "End Scan\n";
-  }
+  tmpstr = "]}";
   if (!dispatch(tmpstr.c_str(), target, requestId, ESP3DMessageType::tail)) {
     esp3d_log_e("Error sending answer to clients");
   }
 }
-

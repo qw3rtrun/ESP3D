@@ -27,7 +27,7 @@
 // Get / Set UART pins:
 // DEFAULT = TX GPIO1 / RX GPIO3, SWAPPED = TX GPIO15 / RX GPIO13,
 // TX2 = TX GPIO2 / RX GPIO3
-//[ESP903]<DEFAULT/SWAPPED/TX2> json=<no>, applied at once
+//[ESP903]<DEFAULT/SWAPPED/TX2>, applied at once
 void ESP3DCommands::ESP903(int cmd_params_pos, ESP3DMessage* msg) {
   static const char* names[] = {"DEFAULT", "SWAPPED", "TX2"};
   static const uint8_t values[] = {
@@ -38,10 +38,9 @@ void ESP3DCommands::ESP903(int cmd_params_pos, ESP3DMessage* msg) {
   bool hasError = false;
   String error_msg = "Invalid parameters";
   String ok_msg = "ok";
-  bool json = hasTag(msg, cmd_params_pos, "json");
   if (msg->authentication_level == ESP3DAuthenticationLevel::guest) {
     msg->authentication_level = ESP3DAuthenticationLevel::not_authenticated;
-    dispatchAuthenticationError(msg, COMMAND_ID, json);
+    dispatchAuthenticationError(msg, COMMAND_ID);
     return;
   }
   String tmpstr = get_clean_param(msg, cmd_params_pos);
@@ -55,7 +54,7 @@ void ESP3DCommands::ESP903(int cmd_params_pos, ESP3DMessage* msg) {
     }
   } else {
     if (msg->authentication_level != ESP3DAuthenticationLevel::admin) {
-      dispatchAuthenticationError(msg, COMMAND_ID, json);
+      dispatchAuthenticationError(msg, COMMAND_ID);
       return;
     }
     tmpstr.toUpperCase();
@@ -75,7 +74,7 @@ void ESP3DCommands::ESP903(int cmd_params_pos, ESP3DMessage* msg) {
       esp3d_serial_service.applySettings();
     }
   }
-  if (!dispatchAnswer(msg, COMMAND_ID, json, hasError,
+  if (!dispatchAnswer(msg, COMMAND_ID, hasError,
                       hasError ? error_msg.c_str() : ok_msg.c_str())) {
     esp3d_log_e("Error sending response to clients");
   }

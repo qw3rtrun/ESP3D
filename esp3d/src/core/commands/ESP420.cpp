@@ -33,30 +33,18 @@
 #define COMMAND_ID 420
 
 // Get ESP current status
-// output is JSON or plain text according parameter
-//[ESP420]json=<no>
+//[ESP420]
 void ESP3DCommands::ESP420(int cmd_params_pos, ESP3DMessage* msg) {
   ESP3DClientType target = msg->origin;
   ESP3DRequest requestId = msg->request_id;
   msg->target = target;
   msg->origin = ESP3DClientType::command;
-  bool json = hasTag(msg, cmd_params_pos, "json");
-  bool addPreTag = hasTag(msg, cmd_params_pos, "addPreTag");
   String tmpstr;
   if (msg->authentication_level == ESP3DAuthenticationLevel::guest) {
-    dispatchAuthenticationError(msg, COMMAND_ID, json);
+    dispatchAuthenticationError(msg, COMMAND_ID);
     return;
   }
-  if (json) {
-    tmpstr = "{\"cmd\":\"420\",\"status\":\"ok\",\"data\":[";
-
-  } else {
-    if (addPreTag) {
-      tmpstr = "<pre>\n";
-    } else {
-      tmpstr = "Configuration:\n";
-    }
-  }
+  tmpstr = "{\"cmd\":\"420\",\"status\":\"ok\",\"data\":[";
   msg->type = ESP3DMessageType::head;
   if (!dispatch(msg, tmpstr.c_str())) {
     esp3d_log_e("Error sending response to clients");
@@ -66,45 +54,40 @@ void ESP3DCommands::ESP420(int cmd_params_pos, ESP3DMessage* msg) {
 
   // Chip ID
   tmpstr = ESP3DHal::getChipID();
-  if (!dispatchIdValue(json, "chip id", tmpstr.c_str(), target, requestId,
-                       true)) {
+  if (!dispatchIdValue("chip id", tmpstr.c_str(), target, requestId, true)) {
     return;
   }
 
   // CPU Freq
   tmpstr = String(ESP.getCpuFreqMHz());
   tmpstr += "Mhz";
-  if (!dispatchIdValue(json, "CPU Freq", tmpstr.c_str(), target, requestId,
-                       false)) {
+  if (!dispatchIdValue("CPU Freq", tmpstr.c_str(), target, requestId, false)) {
     return;
   }
 
   // Free Memory
   tmpstr = esp3d_string::formatBytes(ESP.getFreeHeap());
 
-  if (!dispatchIdValue(json, "free mem", tmpstr.c_str(), target, requestId,
-                       false)) {
+  if (!dispatchIdValue("free mem", tmpstr.c_str(), target, requestId, false)) {
     return;
   }
 
   // FW architecture
   tmpstr = ESP3DSettings::TargetBoard();
-  if (!dispatchIdValue(json, "FW arch", tmpstr.c_str(), target, requestId,
-                       false)) {
+  if (!dispatchIdValue("FW arch", tmpstr.c_str(), target, requestId, false)) {
     return;
   }
 
   // SDK Version
   tmpstr = ESP.getSdkVersion();
 
-  if (!dispatchIdValue(json, "SDK", tmpstr.c_str(), target, requestId, false)) {
+  if (!dispatchIdValue("SDK", tmpstr.c_str(), target, requestId, false)) {
     return;
   }
 
   // Arduino Version
   tmpstr = ESP3DHal::arduinoVersion();
-  if (!dispatchIdValue(json, "Arduino", tmpstr.c_str(), target, requestId,
-                       false)) {
+  if (!dispatchIdValue("Arduino", tmpstr.c_str(), target, requestId, false)) {
     return;
   }
 
@@ -129,21 +112,21 @@ void ESP3DCommands::ESP420(int cmd_params_pos, ESP3DMessage* msg) {
 #else
   tmpstr = "none";
 #endif  // ESP_LOG_FEATURE
-  if (!dispatchIdValue(json, "log", tmpstr.c_str(), target, requestId, false)) {
+  if (!dispatchIdValue("log", tmpstr.c_str(), target, requestId, false)) {
     return;
   }
 
   // Flash size
   tmpstr = esp3d_string::formatBytes(ESP.getFlashChipSize());
-  if (!dispatchIdValue(json, "flash size", tmpstr.c_str(), target, requestId,
+  if (!dispatchIdValue("flash size", tmpstr.c_str(), target, requestId,
                        false)) {
     return;
   }
 
   // update space
   tmpstr = esp3d_string::formatBytes(ESP3DHal::maxUpdateSize());
-  if (!dispatchIdValue(json, "size for update", tmpstr.c_str(), target,
-                       requestId, false)) {
+  if (!dispatchIdValue("size for update", tmpstr.c_str(), target, requestId,
+                       false)) {
     return;
   }
 
@@ -157,12 +140,11 @@ void ESP3DCommands::ESP420(int cmd_params_pos, ESP3DMessage* msg) {
   } else {
     tmpstr = "OFF";
   }
-  if (!dispatchIdValue(json, "UART", tmpstr.c_str(), target, requestId,
-                       false)) {
+  if (!dispatchIdValue("UART", tmpstr.c_str(), target, requestId, false)) {
     return;
   }
   // bridge client and traffic
-  if (!dispatchIdValue(json, "UART client", uart_bridge.ownerName(), target,
+  if (!dispatchIdValue("UART client", uart_bridge.ownerName(), target,
                        requestId, false)) {
     return;
   }
@@ -170,7 +152,7 @@ void ESP3DCommands::ESP420(int cmd_params_pos, ESP3DMessage* msg) {
   tmpstr += " sent / ";
   tmpstr += String(uart_bridge.bytesFromUart());
   tmpstr += " received";
-  if (!dispatchIdValue(json, "UART bytes", tmpstr.c_str(), target, requestId,
+  if (!dispatchIdValue("UART bytes", tmpstr.c_str(), target, requestId,
                        false)) {
     return;
   }
@@ -178,36 +160,33 @@ void ESP3DCommands::ESP420(int cmd_params_pos, ESP3DMessage* msg) {
   if (WiFi.getMode() != WIFI_OFF) {
     // sleep mode
     tmpstr = WiFiConfig::getSleepModeString();
-    if (!dispatchIdValue(json, "sleep mode", tmpstr.c_str(), target, requestId,
+    if (!dispatchIdValue("sleep mode", tmpstr.c_str(), target, requestId,
                          false)) {
       return;
     }
   }
   // Wifi enabled
   tmpstr = (WiFi.getMode() == WIFI_OFF) ? "OFF" : "ON";
-  if (!dispatchIdValue(json, "wifi", tmpstr.c_str(), target, requestId,
-                       false)) {
+  if (!dispatchIdValue("wifi", tmpstr.c_str(), target, requestId, false)) {
     return;
   }
 
   // Hostname
   tmpstr = NetConfig::hostname();
-  if (!dispatchIdValue(json, "hostname", tmpstr.c_str(), target, requestId,
-                       false)) {
+  if (!dispatchIdValue("hostname", tmpstr.c_str(), target, requestId, false)) {
     return;
   }
 
   // MDNS enabled
   tmpstr = esp3d_mDNS.started() ? "ON" : "OFF";
-  if (!dispatchIdValue(json, "MDNS", tmpstr.c_str(), target, requestId,
-                       false)) {
+  if (!dispatchIdValue("MDNS", tmpstr.c_str(), target, requestId, false)) {
     return;
   }
 
   if (HTTP_Server::started()) {
     // http port
     tmpstr = String(HTTP_Server::port());
-    if (!dispatchIdValue(json, "HTTP port", tmpstr.c_str(), target, requestId,
+    if (!dispatchIdValue("HTTP port", tmpstr.c_str(), target, requestId,
                          false)) {
       return;
     }
@@ -215,7 +194,7 @@ void ESP3DCommands::ESP420(int cmd_params_pos, ESP3DMessage* msg) {
   if (telnet_server.started()) {
     // telnet port
     tmpstr = String(telnet_server.port());
-    if (!dispatchIdValue(json, "Telnet port", tmpstr.c_str(), target, requestId,
+    if (!dispatchIdValue("Telnet port", tmpstr.c_str(), target, requestId,
                          false)) {
       return;
     }
@@ -224,8 +203,8 @@ void ESP3DCommands::ESP420(int cmd_params_pos, ESP3DMessage* msg) {
   if (telnet_server.isConnected()) {
     // telnet client IP
     tmpstr = telnet_server.clientIPAddress();
-    if (!dispatchIdValue(json, "Telnet Client", tmpstr.c_str(), target,
-                         requestId, false)) {
+    if (!dispatchIdValue("Telnet Client", tmpstr.c_str(), target, requestId,
+                         false)) {
       return;
     }
   }
@@ -233,8 +212,8 @@ void ESP3DCommands::ESP420(int cmd_params_pos, ESP3DMessage* msg) {
   if (websocket_data_server.started()) {
     // websocket port
     tmpstr = String(websocket_data_server.port());
-    if (!dispatchIdValue(json, "Websocket port", tmpstr.c_str(), target,
-                         requestId, false)) {
+    if (!dispatchIdValue("Websocket port", tmpstr.c_str(), target, requestId,
+                         false)) {
       return;
     }
   }
@@ -242,8 +221,8 @@ void ESP3DCommands::ESP420(int cmd_params_pos, ESP3DMessage* msg) {
   if (websocket_data_server.isConnected()) {
     // websocket client IP
     tmpstr = websocket_data_server.clientIPAddress();
-    if (!dispatchIdValue(json, "Websocket Client", tmpstr.c_str(), target,
-                         requestId, false)) {
+    if (!dispatchIdValue("Websocket Client", tmpstr.c_str(), target, requestId,
+                         false)) {
       return;
     }
   }
@@ -254,7 +233,7 @@ void ESP3DCommands::ESP420(int cmd_params_pos, ESP3DMessage* msg) {
              : (WiFi.getMode() == WIFI_AP)     ? "ap"
              : (WiFi.getMode() == WIFI_AP_STA) ? "mixed"
                                                : "unknown";
-    if (!dispatchIdValue(json, "wifi mode", tmpstr.c_str(), target, requestId,
+    if (!dispatchIdValue("wifi mode", tmpstr.c_str(), target, requestId,
                          false)) {
       return;
     }
@@ -264,8 +243,7 @@ void ESP3DCommands::ESP420(int cmd_params_pos, ESP3DMessage* msg) {
              : (WiFi.getMode() == WIFI_AP_STA)
                  ? WiFi.macAddress() + "/" + WiFi.softAPmacAddress()
                  : "unknown";
-    if (!dispatchIdValue(json, "mac", tmpstr.c_str(), target, requestId,
-                         false)) {
+    if (!dispatchIdValue("mac", tmpstr.c_str(), target, requestId, false)) {
       return;
     }
 
@@ -273,114 +251,103 @@ void ESP3DCommands::ESP420(int cmd_params_pos, ESP3DMessage* msg) {
     if (WiFi.getMode() == WIFI_STA) {
       // Connected to SSID
       tmpstr = (WiFi.isConnected()) ? WiFi.SSID() : "";
-      if (!dispatchIdValue(json, "SSID", tmpstr.c_str(), target, requestId,
-                           false)) {
+      if (!dispatchIdValue("SSID", tmpstr.c_str(), target, requestId, false)) {
         return;
       }
       if (WiFi.isConnected()) {  // in case query come from serial
         // Signal strength
         tmpstr = WiFiConfig::getSignal(WiFi.RSSI(), false);
         tmpstr += "%";
-        if (!dispatchIdValue(json, "signal", tmpstr.c_str(), target, requestId,
+        if (!dispatchIdValue("signal", tmpstr.c_str(), target, requestId,
                              false)) {
           return;
         }
         // Phy Mode
         tmpstr = WiFiConfig::getPHYModeString(WIFI_STA);
-        if (!dispatchIdValue(json, "phy mode", tmpstr.c_str(), target,
-                             requestId, false)) {
+        if (!dispatchIdValue("phy mode", tmpstr.c_str(), target, requestId,
+                             false)) {
           return;
         }
         // Channel
         tmpstr = String(WiFi.channel());
-        if (!dispatchIdValue(json, "channel", tmpstr.c_str(), target, requestId,
+        if (!dispatchIdValue("channel", tmpstr.c_str(), target, requestId,
                              false)) {
           return;
         }
         // IP Mode
         tmpstr = (NetConfig::isIPModeDHCP(ESP_WIFI_STA)) ? "dhcp" : "static";
-        if (!dispatchIdValue(json, "ip mode", tmpstr.c_str(), target, requestId,
+        if (!dispatchIdValue("ip mode", tmpstr.c_str(), target, requestId,
                              false)) {
           return;
         }
         // IP value
         tmpstr = WiFi.localIP().toString();
-        if (!dispatchIdValue(json, "ip", tmpstr.c_str(), target, requestId,
-                             false)) {
+        if (!dispatchIdValue("ip", tmpstr.c_str(), target, requestId, false)) {
           return;
         }
         // Gateway value
         tmpstr = WiFi.gatewayIP().toString();
-        if (!dispatchIdValue(json, "gw", tmpstr.c_str(), target, requestId,
-                             false)) {
+        if (!dispatchIdValue("gw", tmpstr.c_str(), target, requestId, false)) {
           return;
         }
         // Mask value
         tmpstr = WiFi.subnetMask().toString();
-        if (!dispatchIdValue(json, "msk", tmpstr.c_str(), target, requestId,
-                             false)) {
+        if (!dispatchIdValue("msk", tmpstr.c_str(), target, requestId, false)) {
           return;
         }
         // DNS value
         tmpstr = WiFi.dnsIP().toString();
-        if (!dispatchIdValue(json, "DNS", tmpstr.c_str(), target, requestId,
-                             false)) {
+        if (!dispatchIdValue("DNS", tmpstr.c_str(), target, requestId, false)) {
           return;
         }
       }
       // Disabled Mode
       tmpstr = "OFF";
-      if (!dispatchIdValue(json, "ap", tmpstr.c_str(), target, requestId,
-                           false)) {
+      if (!dispatchIdValue("ap", tmpstr.c_str(), target, requestId, false)) {
         return;
       }
       // Disabled Mode
       tmpstr = WiFi.softAPmacAddress();
-      if (!dispatchIdValue(json, "mac", tmpstr.c_str(), target, requestId,
-                           false)) {
+      if (!dispatchIdValue("mac", tmpstr.c_str(), target, requestId, false)) {
         return;
       }
     } else if (WiFi.getMode() == WIFI_AP) {
       // AP SSID
       tmpstr = WiFiConfig::AP_SSID();
-      if (!dispatchIdValue(json, "SSID", tmpstr.c_str(), target, requestId,
-                           false)) {
+      if (!dispatchIdValue("SSID", tmpstr.c_str(), target, requestId, false)) {
         return;
       }
       // AP Visibility
       tmpstr = (WiFiConfig::is_AP_visible()) ? "yes" : "no";
-      if (!dispatchIdValue(json, "visible", tmpstr.c_str(), target, requestId,
+      if (!dispatchIdValue("visible", tmpstr.c_str(), target, requestId,
                            false)) {
         return;
       }
       // AP Authentication
       tmpstr = WiFiConfig::AP_Auth_String();
-      if (!dispatchIdValue(json, "authentication", tmpstr.c_str(), target,
-                           requestId, false)) {
+      if (!dispatchIdValue("authentication", tmpstr.c_str(), target, requestId,
+                           false)) {
         return;
       }
       // DHCP Server
       tmpstr = (NetConfig::isDHCPServer(ESP_WIFI_AP)) ? "ON" : "OFF";
-      if (!dispatchIdValue(json, "DHCP Server", tmpstr.c_str(), target,
-                           requestId, false)) {
+      if (!dispatchIdValue("DHCP Server", tmpstr.c_str(), target, requestId,
+                           false)) {
         return;
       }
       // IP Value
       tmpstr = WiFi.softAPIP().toString();
-      if (!dispatchIdValue(json, "ip", tmpstr.c_str(), target, requestId,
-                           false)) {
+      if (!dispatchIdValue("ip", tmpstr.c_str(), target, requestId, false)) {
         return;
       }
       // Gateway Value
       tmpstr = WiFiConfig::AP_Gateway_String();
-      if (!dispatchIdValue(json, "gw", tmpstr.c_str(), target, requestId,
-                           false)) {
+      if (!dispatchIdValue("gw", tmpstr.c_str(), target, requestId, false)) {
         return;
       }
       // Mask Value
       tmpstr = WiFiConfig::AP_Mask_String();
-      if (!dispatchIdValue(json, "msk", tmpstr.c_str(), target, requestId,
-                           false)) {
+      if (!dispatchIdValue("msk", tmpstr.c_str(), target, requestId, false)) {
         return;
       }
       // Connected clients
@@ -389,7 +356,7 @@ void ESP3DCommands::ESP420(int cmd_params_pos, ESP3DMessage* msg) {
       entry = WiFiConfig::getConnectedSTA(&nb, true);
 
       tmpstr = String(nb);
-      if (!dispatchIdValue(json, "clients", tmpstr.c_str(), target, requestId,
+      if (!dispatchIdValue("clients", tmpstr.c_str(), target, requestId,
                            false)) {
         return;
       }
@@ -397,8 +364,8 @@ void ESP3DCommands::ESP420(int cmd_params_pos, ESP3DMessage* msg) {
         // Client
         tmpstr = entry;
         String label = "# " + String(i);
-        if (!dispatchIdValue(json, label.c_str(), tmpstr.c_str(), target,
-                             requestId, false)) {
+        if (!dispatchIdValue(label.c_str(), tmpstr.c_str(), target, requestId,
+                             false)) {
           return;
         }
         entry = WiFiConfig::getConnectedSTA();
@@ -406,14 +373,12 @@ void ESP3DCommands::ESP420(int cmd_params_pos, ESP3DMessage* msg) {
 
       // Disabled Mode
       tmpstr = "OFF";
-      if (!dispatchIdValue(json, "sta", tmpstr.c_str(), target, requestId,
-                           false)) {
+      if (!dispatchIdValue("sta", tmpstr.c_str(), target, requestId, false)) {
         return;
       }
 
       tmpstr = WiFi.macAddress();
-      if (!dispatchIdValue(json, "mac", tmpstr.c_str(), target, requestId,
-                           false)) {
+      if (!dispatchIdValue("mac", tmpstr.c_str(), target, requestId, false)) {
         return;
       }
     }
@@ -421,8 +386,8 @@ void ESP3DCommands::ESP420(int cmd_params_pos, ESP3DMessage* msg) {
 
   // authentication enabled
   tmpstr = "ON";
-  if (!dispatchIdValue(json, "authentication", tmpstr.c_str(), target,
-                       requestId, false)) {
+  if (!dispatchIdValue("authentication", tmpstr.c_str(), target, requestId,
+                       false)) {
     return;
   }
 
@@ -434,27 +399,12 @@ void ESP3DCommands::ESP420(int cmd_params_pos, ESP3DMessage* msg) {
 #endif  // SHORT_BUILD_VERSION
   tmpstr += FW_VERSION;
 
-  if (!dispatchIdValue(json, "FW ver", tmpstr.c_str(), target, requestId,
-                       false)) {
+  if (!dispatchIdValue("FW ver", tmpstr.c_str(), target, requestId, false)) {
     return;
   }
 
   // end of list
-  if (json) {
-    if (!dispatch("]}", target, requestId, ESP3DMessageType::tail)) {
-      esp3d_log_e("Error sending answer to clients");
-    }
-  } else {
-    {
-      if (addPreTag) {
-        tmpstr = "</pre>\n";
-      } else {
-        tmpstr = "ok\n";
-      }
-      if (!dispatch(tmpstr.c_str(), target, requestId,
-                    ESP3DMessageType::tail)) {
-        esp3d_log_e("Error sending answer to clients");
-      }
-    }
+  if (!dispatch("]}", target, requestId, ESP3DMessageType::tail)) {
+    esp3d_log_e("Error sending answer to clients");
   }
 }

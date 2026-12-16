@@ -3,7 +3,7 @@
 The bridge firmware runs `[ESPxxx]` commands sent to `/command` over HTTP:
 
 ```
-GET /command?cmd=[ESP420] json
+GET /command?cmd=[ESP420]
 ```
 
 Only `[ESPxxx]` commands are accepted. Anything else gets HTTP 400
@@ -15,9 +15,10 @@ telnet or WebSocket client, and the firmware never writes to it.
 - Parameters follow the command, separated by spaces: `[ESP401]P=24 T=I V=9600`.
 - A space or a backslash inside a value is escaped with a backslash:
   `[ESP100]My\ network`.
-- `json` (or `json=yes`) answers in JSON:
-  `{"cmd":"<id>","status":"ok"|"error","data":<answer>}`. Without it the
-  answer is plain text.
+- Every answer is JSON: `{"cmd":"<id>","status":"ok"|"error","data":<answer>}`.
+  `data` is a string, an object (`[ESP103]`, `[ESP111]ALL`, `[ESP800]`) or a
+  list (`[ESP]`, `[ESP400]`, `[ESP410]`, `[ESP420]`, `[ESP450]`). A `json`
+  parameter, which older clients add, is ignored.
 - Without a parameter, a command that sets something displays the current
   value instead.
 
@@ -96,7 +97,7 @@ connected.
 | `[ESP400]` | user | All settings, for the web app (below) |
 | `[ESP401]P=(position) T=(type) V=(value)` | admin | Write one setting |
 
-`[ESP400] json` lists entries like:
+`[ESP400]` lists entries like:
 
 ```json
 {"F":"uart/uart","P":"24","T":"I","V":"115200","H":"baud","O":[{"300":"300"},{"1200":"1200"}]}

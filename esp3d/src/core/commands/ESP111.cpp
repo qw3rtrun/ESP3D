@@ -25,7 +25,7 @@
 
 #define COMMAND_ID 111
 // Get current IP
-//[ESP111] ALL [json=no]
+//[ESP111] ALL
 void ESP3DCommands::ESP111(int cmd_params_pos, ESP3DMessage* msg) {
   ESP3DClientType target = msg->origin;
   ESP3DRequest requestId = msg->request_id;
@@ -35,47 +35,28 @@ void ESP3DCommands::ESP111(int cmd_params_pos, ESP3DMessage* msg) {
   bool hasError = false;
   String error_msg = "Invalid parameters";
   String ok_msg = "ok";
-  bool json = hasTag(msg, cmd_params_pos, "json");
   bool showAll = hasTag(msg, cmd_params_pos, "ALL");
   String tmpstr;
   if (msg->authentication_level == ESP3DAuthenticationLevel::guest) {
     msg->authentication_level = ESP3DAuthenticationLevel::not_authenticated;
-    dispatchAuthenticationError(msg, COMMAND_ID, json);
+    dispatchAuthenticationError(msg, COMMAND_ID);
     return;
   }
   if (!showAll) {
     ok_msg = NetConfig::localIP().c_str();
   } else {
-    if (json) {
-      ok_msg = "{\"ip\":\"";
-    } else {
-      ok_msg = "IP: ";
-    }
+    ok_msg = "{\"ip\":\"";
     ok_msg += NetConfig::localIP().c_str();
-    if (json) {
-      ok_msg += "\",\"gw\":\"";
-    } else {
-      ok_msg += "\nGW: ";
-    }
+    ok_msg += "\",\"gw\":\"";
     ok_msg += NetConfig::localGW().c_str();
-    if (json) {
-      ok_msg += "\",\"msk\":\"";
-    } else {
-      ok_msg += "\nMSK: ";
-    }
+    ok_msg += "\",\"msk\":\"";
     ok_msg += NetConfig::localMSK().c_str();
-    if (json) {
-      ok_msg += "\",\"dns\":\"";
-    } else {
-      ok_msg += "\nDNS: ";
-    }
+    ok_msg += "\",\"dns\":\"";
     ok_msg += NetConfig::localDNS().c_str();
-    if (json) {
-      ok_msg += "\"}";
-    }
+    ok_msg += "\"}";
   }
 
-  if (!dispatchAnswer(msg, COMMAND_ID, json, hasError,
+  if (!dispatchAnswer(msg, COMMAND_ID, hasError,
                       hasError ? error_msg.c_str() : ok_msg.c_str())) {
     esp3d_log_e("Error sending response to clients");
   }

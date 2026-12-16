@@ -25,7 +25,7 @@
 #define COMMAND_ID 401
 #include "../../modules/serial/serial_service.h"
 // Set EEPROM setting
-//[ESP401]P=<position> T=<type> V=<value> json=<no>
+//[ESP401]P=<position> T=<type> V=<value>
 void ESP3DCommands::ESP401(int cmd_params_pos, ESP3DMessage* msg) {
   ESP3DClientType target = msg->origin;
   ESP3DRequest requestId = msg->request_id;
@@ -40,11 +40,10 @@ void ESP3DCommands::ESP401(int cmd_params_pos, ESP3DMessage* msg) {
   String sval = get_param(msg, cmd_params_pos, "V=", &foundV);
   String styp = get_param(msg, cmd_params_pos, "T=");
 
-  bool json = hasTag(msg, cmd_params_pos, "json");
   String tmpstr;
   if (msg->authentication_level != ESP3DAuthenticationLevel::admin) {
     msg->authentication_level = ESP3DAuthenticationLevel::not_authenticated;
-    dispatchAuthenticationError(msg, COMMAND_ID, json);
+    dispatchAuthenticationError(msg, COMMAND_ID);
     return;
   }
 
@@ -145,28 +144,20 @@ void ESP3DCommands::ESP401(int cmd_params_pos, ESP3DMessage* msg) {
   }
 
   if (!hasError) {
-    if (json) {
-      ok_msg = spos;
-    } else {
-      ok_msg = "ok";
-    }
+    ok_msg = spos;
   } else {
-    if (json) {
-      String tmp = "{\"error\":\"";
-      tmp += error_msg;
+    String tmp = "{\"error\":\"";
+    tmp += error_msg;
+    tmp += "\"";
+    if (spos.length() > 0) {
+      tmp += ",\"position\":\"";
+      tmp += spos;
       tmp += "\"";
-      if (spos.length() > 0) {
-        tmp += ",\"position\":\"";
-        tmp += spos;
-        tmp += "\"";
-      }
-      tmp += "}";
-      error_msg = tmp;
-    } else {
-      error_msg += spos.length() > 0 ? " for P=" + spos : "";
     }
+    tmp += "}";
+    error_msg = tmp;
   }
-  if (!dispatchAnswer(msg, COMMAND_ID, json, hasError,
+  if (!dispatchAnswer(msg, COMMAND_ID, hasError,
                       hasError ? error_msg.c_str() : ok_msg.c_str())) {
     esp3d_log_e("Error sending response to clients");
   }
