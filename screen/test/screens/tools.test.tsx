@@ -9,7 +9,7 @@ const confirmSheet = () => fireEvent.click(document.querySelector(".sheet .btn-r
 describe("Tools", () => {
     it("links to the tool screens with Tools as their parent", () => {
         renderApp("tools");
-        for (const r of ["leveling", "endstops", "console", "settings"]) {
+        for (const r of ["leveling", "endstops", "console", "eeprom"]) {
             expect(document.querySelector(`a[href="#/${r}?back=tools"]`)).toBeTruthy();
         }
         expect(document.querySelector('a[href^="#/about"]')).toBeNull(); // About is under ESP3D settings
@@ -169,7 +169,7 @@ describe("Endstops", () => {
 
     it("links to the endstop setup in Settings", () => {
         renderApp("endstops");
-        expect(document.querySelector('a[href="#/settings?back=endstops"]')).toBeTruthy();
+        expect(document.querySelector('a[href="#/eeprom?back=endstops"]')).toBeTruthy();
     });
 });
 
@@ -265,39 +265,95 @@ describe("Console", () => {
     });
 });
 
-describe("Settings", () => {
+const M503 = [
+    "echo:; Linear Units:",
+    "echo:  G21 ; (mm)",
+    "echo:; Steps per unit:",
+    "echo:  M92 X80.00 Y80.00 Z400.00 E500.00",
+    "echo:; Acceleration (units/s2) (P<print-accel> R<retract-accel> T<travel-accel>):",
+    "echo:  M204 P3000.00 R3000.00 T3000.00",
+    "echo:; Auto Temp Control:",
+    "echo:  M104 S0 B250 F0.00",
+    "echo:; Material heatup parameters:",
+    "echo:  M145 S0 H180.00 B70.00 F0",
+    "echo:  M145 S1 H240.00 B110.00 F0",
+    "echo:; Power-Loss Recovery:",
+    "echo:  M413 S1",
+    "ok P15 B3",
+];
+
+describe("Settings (the screen's own)", () => {
     const sw = (name: string) => screen.getByRole("switch", { name });
 
-    it("toggles the screen options", () => {
-        renderApp("settings");
+    it("toggles the screen options and sends nothing to the printer", () => {
+        renderApp("settings", { offline: true }); // works without the printer
         const sent = spySend();
         fireEvent.click(sw("Warning sound"));
         fireEvent.click(sw("Finish sound"));
-        fireEvent.click(sw("Autosave"));
         fireEvent.click(sw("Auto power off"));
-        expect(printer.options).toMatchObject({ warnSound: false, finishSound: false, autosave: false, autoOff: true });
-        expect(sent()).toEqual(["M413 S0"]);
-        expect(sw("Auto power off").getAttribute("aria-checked")).toBe("true");
-    });
-
-    it("shows machine values; unfinished rows say so", () => {
-        renderApp("settings");
-        expect(screen.getByText("220×220×250")).toBeTruthy();
+        expect(printer.options).toMatchObject({ warnSound: false, finishSound: false, autoOff: true });
+        expect(sent()).toEqual([]);
+        expect(screen.queryByRole("switch", { name: "Autosave" })).toBeNull(); // a printer setting
+        expect(screen.queryByText("Save to EEPROM")).toBeNull();
         fireEvent.click(button(/^Language/));
         expect(toastText()).toBe("Language is not designed yet");
-        fireEvent.click(button(/^Touch calibration/));
-        expect(toastText()).toBe("Touch calibration is not designed yet");
-        expect(document.querySelector('a[href="#/endstops?back=settings"]')).toBeTruthy();
+    });
+});
+
+describe("Printer settings (EEPROM)", () => {
+    const sw = (name: string) => screen.getByRole("switch", { name });
+    const rows = () => [...document.querySelectorAll(".list-row")].map((r) => r.textContent!.trim());
+
+    async function openSettings() {
+        renderApp("eeprom", { offline: true });
+        const ws = await connectBehindPage();
+        expect(ws.sent).toEqual(["M503\n"]); // asked for as the page opens
+        ws.sent.shift();
+        return ws;
+    }
+
+    it("reads the printer's settings with M503 and shows them under Marlin's titles", async () => {
+        await openSettings();
+        expect(screen.getByText("Reading the settings from the printer…")).toBeTruthy();
+        printerSays(...M503);
+        const titles = [...document.querySelectorAll(".group-title")].map((t) => t.textContent);
+        expect(titles).toEqual(["Steps per unit M92", "Acceleration (units/s2) M204", "Material heatup parameters M145", "Power-Loss Recovery M413", "Machine"]);
+        expect(rows().slice(0, 7)).toEqual(["X80.00", "Y80.00", "Z400.00", "E500.00", "Print3000.00", "Retract3000.00", "Travel3000.00"]);
+        expect(rows()).toContain("S1 · Nozzle240.00");
+        expect(sw("Power-Loss Recovery").getAttribute("aria-checked")).toBe("true");
+        expect(screen.queryByText(/M104/)).toBeNull(); // a heater target is not a setting
+        expect(printer.log).toEqual([]); // the screen's own M503 stays out of the console
+        expect(document.querySelector('a[href="#/endstops?back=eeprom"]')).toBeTruthy();
     });
 
-    it("saves to and reverts from EEPROM", () => {
-        renderApp("settings");
+    it("edits a value on the keypad, then reads the settings again", async () => {
+        const ws = await openSettings();
+        printerSays(...M503);
+        fireEvent.click([...document.querySelectorAll(".list-row")].find((r) => r.textContent!.startsWith("S1 · Nozzle"))!);
+        await settle();
+        expect(route()).toBe("keypad");
+        expect(h1()).toBe("Material heatup parameters S1 H");
+        expect(screen.getByText("M145 H · now 240.00")).toBeTruthy();
+        fireEvent.click(button("+10"));
+        fireEvent.click(button("Set"));
+        await settle();
+        expect(route()).toBe("eeprom");
+        expect(ws.sent).toEqual(["M145 S1 H250\n"]);
+        printerSays("ok");
+        expect(ws.sent).toEqual(["M145 S1 H250\n", "M503\n"]);
+    });
+
+    it("switches power-loss recovery, saves and reverts", async () => {
+        const ws = await openSettings();
+        printerSays(...M503);
         const sent = spySend();
+        fireEvent.click(sw("Power-Loss Recovery"));
         fireEvent.click(button("Save to EEPROM"));
         expect(toastText()).toBe("Saved to EEPROM");
         fireEvent.click(button("Revert"));
         expect(toastText()).toBe("Settings reverted from EEPROM");
-        expect(sent()).toEqual(["M500", "M501"]);
+        expect(sent()).toEqual(["M413 S0", "M500", "M501"]);
+        expect(ws.sent[0]).toBe("M413 S0\n");
     });
 });
 

@@ -21,6 +21,7 @@ import { PreheatScreen } from "./screens/preheat";
 import { PrintingScreen } from "./screens/printing";
 import { RecoveryScreen } from "./screens/recovery";
 import { SettingsScreen } from "./screens/settings";
+import { EepromScreen } from "./screens/eeprom";
 import { ToolsScreen } from "./screens/tools";
 import { TuningScreen } from "./screens/tuning";
 import { needsPrinter } from "./core/ui";
@@ -32,6 +33,7 @@ import { needsPrinter } from "./core/ui";
 export const ONLINE_ROUTES: Record<string, ScreenComponent> = {
     preheat: PreheatScreen,
     keypad: KeypadScreen,
+    eeprom: EepromScreen,
     motion: MotionScreen,
     filament: FilamentScreen,
     files: FilesScreen,

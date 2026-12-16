@@ -17,6 +17,22 @@ const AMBIENT = 22;
 const BUILD = { x: 220, y: 220, z: 250 };
 
 const fmt = (n) => n.toFixed(2);
+
+/**
+ * EEPROM settings, as M503 lists them (Marlin 2.1): [title, code, index, values].
+ * Each code changes its values (M92 X81); M500 stores them, M501 reads them back.
+ */
+const EEPROM = () => [
+    ["Steps per unit", "M92", null, { X: 80, Y: 80, Z: 400, E: 93 }],
+    ["Max feedrates (units/s)", "M203", null, { X: 300, Y: 300, Z: 5, E: 25 }],
+    ["Max Acceleration (units/s2)", "M201", null, { X: 3000, Y: 3000, Z: 100, E: 10000 }],
+    ["Acceleration (units/s2) (P<print-accel> R<retract-accel> T<travel-accel>)", "M204", null, { P: 3000, R: 3000, T: 3000 }],
+    ["Home offset", "M206", null, { X: 0, Y: 0, Z: 0 }],
+    ["Material heatup parameters", "M145", "S0", { H: 200, B: 60, F: 0 }],
+    ["Material heatup parameters", "M145", "S1", { H: 240, B: 100, F: 0 }],
+    ["Hotend PID", "M301", null, { P: 22.2, I: 1.08, D: 114 }],
+    ["Power-Loss Recovery", "M413", null, { S: 1 }],
+];
 const t1 = (n) => n.toFixed(1);
 
 class Marlin extends EventEmitter {
@@ -37,6 +53,8 @@ class Marlin extends EventEmitter {
         this.busy = false;
         this.seconds = 0;
         this.timer = setInterval(() => this.tick(), 1000);
+        this.eeprom = EEPROM();
+        this.stored = JSON.stringify(this.eeprom);
     }
 
     stop() {
@@ -235,27 +253,38 @@ class Marlin extends EventEmitter {
             case "M400":
                 return null;
             case "M500":
+                this.stored = JSON.stringify(this.eeprom);
                 this.say("echo:Settings Stored (705 bytes; crc 51242)");
                 return null;
             case "M501":
+                this.eeprom = JSON.parse(this.stored);
                 this.say("echo:V86 stored settings retrieved (705 bytes; crc 51242)");
                 return null;
-            case "M503":
-                this.say(
-                    "echo:; Linear Units:",
-                    "echo:  G21 ; (mm)",
-                    "echo:; Steps per unit:",
-                    "echo:  M92 X80.00 Y80.00 Z400.00 E93.00",
-                    "echo:; Max feedrates (units/s):",
-                    "echo:  M203 X300.00 Y300.00 Z5.00 E25.00"
-                );
+            case "M503": {
+                const out = ["echo:; Linear Units:", "echo:  G21 ; (mm)"];
+                let title = "";
+                for (const [t, c, index, values] of this.eeprom) {
+                    if (t !== title) out.push(`echo:; ${(title = t)}:`);
+                    const v = Object.entries(values).map(([l, n]) => l + (c === "M413" || c === "M145" && l === "F" ? n : fmt(n)));
+                    out.push(`echo:  ${c}${index ? " " + index : ""} ${v.join(" ")}`);
+                }
+                this.say(...out);
                 return null;
+            }
             case "M81":
                 this.say("echo:Power off (simulated)");
                 return null;
-            default:
+            default: {
+                // a setting of M503: change the values given
+                const c = code.toUpperCase();
+                const set = this.eeprom.filter(([, sc, index]) => sc === c && (!index || rest.includes(index)));
+                if (set.length === 1) {
+                    for (const l of Object.keys(set[0][3])) if (has(l) && !Number.isNaN(word(l))) set[0][3][l] = word(l);
+                    return null;
+                }
                 this.say(`echo:Unknown command: "${cmd}"`);
                 return null;
+            }
         }
     }
 

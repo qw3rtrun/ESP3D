@@ -12,7 +12,7 @@ const TILES: Array<[route: string, label: string, sub: string, icon: IconName, a
     ["filament", "Filament", "Load / unload", "spool", "blue", true],
     ["tools", "Tools", "Level, endstops, G-code", "wrench", "blue", true],
     ["esp", "ESP3D", "Wi-Fi, files, update", "wifi", "green", false],
-    ["settings", "Settings", "Sound, language, save", "sliders", "orange", false],
+    ["settings", "Settings", "Sound, language", "sliders", "orange", false],
 ];
 
 /** Faded look of what needs the printer while it is not connected. */

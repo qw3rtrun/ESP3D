@@ -25,7 +25,7 @@ export function ToolsScreen() {
         ["Endstops", "Live switch state", "endstop", "green", "endstops"],
         ["G-code", "Console & echo", "terminal", "blue", "console"],
         ["G-code groups", "Saved macros", "layers", "orange", () => toast("G-code groups are not designed yet")],
-        ["Settings", "Machine & screen", "sliders", "green", "settings"],
+        ["Printer settings", "EEPROM values", "sliders", "green", "eeprom"],
         ["Power off", "After nozzle cools", "power", "red", powerOff],
     ];
     return (

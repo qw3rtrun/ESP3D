@@ -423,6 +423,40 @@ describe("filament", () => {
 
 });
 
+describe("settings from M503", () => {
+    it("reads the known settings under their titles; an earlier ok does not end it", async () => {
+        const off = p.attachLink();
+        await connectPrinter();
+        p.readEeprom();
+        printerSays("ok"); // the ok of a command sent before M503
+        expect(p.eeprom).toBeNull();
+        printerSays(
+            "echo:; Steps per unit:",
+            "echo:  M92 X80.00 Y80.00 Z400.00 E500.00",
+            "echo:; Advanced (B<min_segment_time_us> S<min_feedrate> T<min_travel_feedrate> J<junc_dev>):",
+            "echo:  M205 B20000.00 S0.00 T0.00 J0.01",
+            "echo:  M200 S0 D1.75",
+            "; Hotend PID:",
+            "  M301 E0 P33.28 I10.95 D25.29",
+            "  M301 E1 P30.00 I9.00 D20.00",
+            "echo:; Power-Loss Recovery:",
+            "echo:  M413 S0",
+            "ok"
+        );
+        expect(p.eeprom).toEqual([
+            { code: "M92", title: "Steps per unit", params: [["X", "80.00"], ["Y", "80.00"], ["Z", "400.00"], ["E", "500.00"]] },
+            { code: "M205", title: "Advanced", params: [["B", "20000.00"], ["S", "0.00"], ["T", "0.00"], ["J", "0.01"]] },
+            { code: "M301", title: "Hotend PID", params: [["P", "33.28"], ["I", "10.95"], ["D", "25.29"]], index: "E0" },
+            { code: "M301", title: "Hotend PID", params: [["P", "30.00"], ["I", "9.00"], ["D", "20.00"]], index: "E1" },
+            { code: "M413", title: "Power-Loss Recovery", params: [["S", "0"]] },
+        ]);
+        expect(p.options.autosave).toBe(false); // M413 S0
+        p.setEeprom(p.eeprom![3], "D", 21.5);
+        expect(sent()).toContain("M301 E1 D21.5");
+        off();
+    });
+});
+
 describe("files", () => {
     it("has two pages and a half of SD files and a USB drive", () => {
         expect(p.storage.sd).toHaveLength(16);

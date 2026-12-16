@@ -82,9 +82,9 @@ export function EndstopsScreen({ params }: ScreenProps) {
                 </div>
             </div>
 
-            <a href={link("settings", { back: "endstops" })} class="btn btn-sm btn-secondary">
+            <a href={link("eeprom", { back: "endstops" })} class="btn btn-sm btn-secondary">
                 <Icon name="sliders" size={18} />
-                Endstop setup (MIN / MAX)
+                Printer settings
             </a>
         </div>
     );

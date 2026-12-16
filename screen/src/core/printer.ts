@@ -218,6 +218,33 @@ const NOT_SENT: Partial<Record<LinkState, string>> = {
     off: "offline mode, connect the printer first",
 };
 
+/**
+ * A line of the printer's settings (M503): "M92 X80.00 Y80.00 Z400.00 E500.00"
+ * under Marlin's own title ("Steps per unit:"). Sending the code with one of
+ * its parameters changes that value (in RAM until M500 saves it).
+ */
+export interface EepromSetting {
+    code: string;
+    /** Marlin's comment line above it, "Steps per unit" */
+    title: string;
+    /** The values, as the printer printed them */
+    params: Array<[letter: string, value: string]>;
+    /** For a code listed more than once (M145 S0, S1): the parameter that tells them apart, sent along */
+    index?: string;
+}
+
+/**
+ * The M503 lines the screen shows and edits: the EEPROM settings that are
+ * plain numbers. Left out on purpose: units (G21, M149), heater targets
+ * (M104 under "Auto Temp Control"), volumetric mode (M200 D turns it on).
+ */
+export const EEPROM_CODES = new Set(["M92", "M145", "M201", "M203", "M204", "M205", "M206", "M207", "M208", "M209", "M218", "M301", "M304", "M412", "M413", "M851", "M900"]);
+/** On/off settings: S1 on, S0 off. */
+export const EEPROM_SWITCHES = new Set(["M209", "M412", "M413"]);
+
+/** An M503 line: "echo:; Steps per unit:" (a title) or "echo:  M92 X80.00 Y80.00 ; comment". */
+const M503_LINE = /^(?:echo:)?\s*(?:;\s*(.*?):?\s*$|([GM]\d+)((?:\s+[A-Z]-?[\d.]+)*)\s*(?:;.*)?$)/;
+
 /** The tool (T0, T1) of a nozzle. */
 export const tool = (id: HeaterId) => (id === "e1" ? "T1" : "T0");
 
@@ -314,6 +341,12 @@ export class Printer {
         ] as Network[],
     };
 
+    /** The printer's settings from the last M503; null until one was read. */
+    eeprom: EepromSetting[] | null = null;
+    /** M503 being read: settings so far, and the title they come under. */
+    private eepromReading: EepromSetting[] | null = null;
+    private eepromTitle = "";
+
     /** The last M119 report; null until one came since the link went online. */
     switches: EndstopReport | null = null;
     /** M119 report being read (between "Reporting endstop status" and its last line). */
@@ -403,6 +436,7 @@ export class Printer {
             this.posKnown = false;
             this.switches = this.reading = null;
             this.pollPending = false;
+            this.eeprom = this.eepromReading = null;
             // temperature reports, the cold extrusion limit, the travel limits
             if (link.state === "online") this.ask(`M155 S${TEMP_INTERVAL}`, "M302", "M211");
             this.changed();
@@ -463,12 +497,33 @@ export class Printer {
         const cold = /Cold extrudes are (en|dis)abled \(min temp (\d+)C\)/.exec(line);
         if (cold) this.machine.extrudeMinTemp = cold[1] === "en" ? 0 : Number(cold[2]);
         const ok = /^ok\b/.test(line);
+        if (this.eepromReading) this.readEepromLine(line, ok);
         // A report the printer sent on its own (M155): read, not logged.
         if (temps && !ok && line.includes("/")) {
             this.autoReport = true;
             return false;
         }
         return true;
+    }
+
+    private readEepromLine(line: string, ok: boolean) {
+        const list = this.eepromReading!;
+        const m = M503_LINE.exec(line);
+        // "Acceleration (units/s2) (P<print-accel> R<retract-accel> T<travel-accel>)": the hint goes
+        if (m?.[1] !== undefined) this.eepromTitle = m[1].replace(/\s*\([^)]*<[^)]*\)/g, "");
+        else if (m?.[2] && EEPROM_CODES.has(m[2])) {
+            const params = [...m[3].matchAll(/([A-Z])(-?[\d.]+)/g)].map((p): [string, string] => [p[1], p[2]]);
+            if (params.length) list.push({ code: m[2], title: this.eepromTitle, params });
+        } else if (ok && list.length) {
+            // the ok of M503 (an earlier command's ok comes before any setting)
+            for (const s of list) {
+                if (list.filter((o) => o.code === s.code).length > 1) s.index = s.params.shift()!.join("");
+            }
+            const recovery = list.find((s) => s.code === "M413");
+            if (recovery) this.options.autosave = recovery.params[0]?.[1] !== "0";
+            this.eeprom = list;
+            this.eepromReading = null;
+        }
     }
 
     private pushLog(line: LogLine) {
@@ -653,6 +708,19 @@ export class Printer {
     setAutosave(on: boolean) {
         this.options.autosave = on;
         this.send(`M413 S${on ? 1 : 0}`);
+    }
+
+    /** Read the printer's settings (M503), quietly; eeprom is replaced once all came. */
+    readEeprom() {
+        this.eepromReading = [];
+        this.eepromTitle = "";
+        this.ask("M503");
+    }
+
+    /** Change one value of a setting (in RAM until M500), then read them all back. */
+    setEeprom(s: EepromSetting, letter: string, value: number) {
+        this.send(`${s.code} ${s.index ? s.index + " " : ""}${letter}${value}`);
+        this.readEeprom();
     }
 
     setOption<K extends keyof Printer["options"]>(key: K, value: Printer["options"][K]) {

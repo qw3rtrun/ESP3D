@@ -16,7 +16,9 @@ readings in the chart, the nozzle count from the reports) and Filament (the
 cold-extrusion limit from `M302`, the printer's refusals as toasts) and
 Endstops (the fitted switches and runout sensors from `M119`, polled every
 second) and Leveling (points on the bed size from `M211`, the instruction shown
-once `M400` + `M114` report the nozzle there). Temperatures, position and
+once `M400` + `M114` report the nozzle there) and Printer settings (the
+EEPROM values from `M503`, edited on the keypad, `M500` / `M501`); Settings on
+Main holds only the screen's own options. Temperatures, position and
 switches are real on every page; print progress is still simulated in
 `src/core/printer.ts` until its pages are wired.
 

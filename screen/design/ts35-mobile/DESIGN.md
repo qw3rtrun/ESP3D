@@ -287,7 +287,7 @@ All values are example data unless they are marked as coming from TS35.
 - Primary: Resume print (orange, `M1000`) · Not now · Discard (red tint, `M1000 C` / clear the recovery file).
 
 ### Tools
-- 2×3 tiles (flexible): Leveling, Endstops, G-code (console), G-code groups (saved macros), Settings, Power off (red, "After nozzle cools"). The TS35's Offline mode tile became the printer switch on Main; About moved to ESP3D settings.
+- 2×3 tiles (flexible): Leveling, Endstops, G-code (console), G-code groups (saved macros), Printer settings ("EEPROM values"), Power off (red, "After nozzle cools"). The TS35's Offline mode tile became the printer switch on Main; About moved to ESP3D settings.
 
 ### Leveling guide
 - Header action: settings (points, Z hop, inset).
@@ -296,7 +296,7 @@ All values are example data unless they are marked as coming from TS35.
 - Instruction card: "Slide a sheet of paper under the nozzle. Turn the knob under **the back-right corner** until the paper drags slightly."
 - Buttons: Previous + Next point (the last one reads "Finish").
 - Each point: `G28` once, then `G90`, `G1 Z5` → `G1 X Y` → `G1 Z0`, then quietly `M400` (wait for the moves) and `M114`. Until the printer reports the nozzle at the point, the instruction card is greyed: "Moving to **the back-right corner**… wait until the nozzle stops."
-- Point positions: 14 % in from each edge of the bed the printer reports with `M211` (soft endstop maxima, asked for quietly on every connect; 220×220 until then). Settings › Build size shows the same values.
+- Point positions: 14 % in from each edge of the bed the printer reports with `M211` (soft endstop maxima, asked for quietly on every connect; 220×220 until then). Printer settings › Build size shows the same values.
 
 ### Endstops
 - Header pill: green "Live · 1 s" (poll `M119` every second), shown once the first report came.
@@ -304,7 +304,7 @@ All values are example data unless they are marked as coming from TS35.
 - Runout card: the sensors the printer reports (`filament:` = Sensor 1; `filament1:`, `filament2:`…), or "None reported by the printer". The state is Marlin's raw switch state: whether "Triggered" means filament present depends on the firmware's `FIL_RUNOUT_STATE`.
 - The polls are quiet (not in the console): sent when the page opens, then every second, never two at once; a report more than 5 s late is given up and asked again. `M119` typed in the console is logged and updates the page too.
 - Tip card (flexible area): how to test by hand.
-- Button → Settings endstop setup (MIN/MAX per axis, TS35 2-16).
+- Button → Printer settings (the TS35's MIN/MAX endstop setup, 2-16, is compile-time in Marlin: no EEPROM value).
 
 ### Console (G-code)
 - Header action: Clear.
@@ -315,10 +315,18 @@ All values are example data unless they are marked as coming from TS35.
 - Link status card above the log while the printer cannot be used: "Connecting to the printer…", "Printer not connected, retrying", "Another client is using the printer link", or "Log in to use the printer" with a **Log in** link (→ Log in as User, back to the console). Hidden when connected.
 - A command that cannot be sent is logged in light red with the reason ("Not sent: printer not connected", "Not sent: log in to use the printer", …).
 
-### Settings
-- "Screen" group card: Warning sound, Finish sound, Autosave, Auto power off (switches with sub-labels) + Language ▸ (opens a list of the 11 languages).
-- "Machine" group card: Build size ▸ (X×Y×Z, opens the keypad), Kinematics ▸ (Cartesian / Delta, TS35 2-35), Endstops ▸ (→ Endstops screen / MIN/MAX setup), Touch calibration ▸.
-- Footer: "Saving needs EEPROM_SETTINGS enabled in firmware" (TS35 2-17) + Revert (`M501`) + **Save to EEPROM** (green, `M500`).
+### Settings (Main tile: the screen's own)
+- Offline page: the options of this screen, nothing goes to the printer.
+- "Screen" group card: Warning sound, Finish sound, Auto power off ("After a print, needs the power module"), switches with sub-labels, + Language ▸ (opens a list of the 11 languages).
+- Note: "The printer's own settings are under Tools › Printer settings".
+
+### Printer settings (Tools tile: the printer's EEPROM)
+- Online page. Opening it asks the printer for its settings with `M503`, quietly (not in the console); "Reading the settings from the printer…" until the answer is complete.
+- One group card per Marlin title ("Steps per unit M92", "Max feedrates (units/s) M203", "Hotend PID M301"…), so it shows what this firmware has; the parameter hints Marlin puts in titles ("(P<print-accel> …)") are cut. Shown: M92, M145, M201, M203, M204, M205, M206, M207, M208, M209, M218, M301, M304, M412, M413, M851, M900. Not shown: units (G21, M149), heater targets (M104 under Auto Temp Control), volumetric mode (M200).
+- A row per value: name (axis letter, or Print / Retract / Travel, Nozzle / Bed / Fan, Jerk X…; "S1 · " before it when the code is listed more than once) and the value as the printer printed it ▸. Tapping opens the Keypad ("Material heatup parameters S1 H", "M145 H · now 240.00", button **Set**); the value is sent at once (`M145 S1 H250`, in RAM) and the list is read again. No minus key: a negative value can only be moved towards 0.
+- On/off settings (M209 auto-retract, M412 runout detection, M413 power-loss recovery) are switches (`S1` / `S0`). M413 also sets Tuning's Autosave.
+- "Machine" group card: Build size (from `M211`, read-only), Endstops ▸ (live state).
+- Footer: "Changes apply at once; saving needs EEPROM_SETTINGS in firmware" (TS35 2-17) + Revert (`M501`, then read again) + **Save to EEPROM** (green, `M500`).
 
 ### About
 - Device block: JZ-TS35, "JZ 3DP Touch Screen".
@@ -338,16 +346,17 @@ Main ─┬─ Preheat ── Keypad
       │                  ├─ ESP terminal
       │                  ├─ Firmware update
       │                  └─ About
-      ├─ Settings ── Endstops
+      ├─ Settings
       ├─ Tools ─┬─ Leveling
-      │         ├─ Endstops ── Settings
+      │         ├─ Endstops
       │         ├─ Console
-      │         └─ Settings
+      │         └─ Printer settings ─┬─ Keypad
+      │                              └─ Endstops
       └─ Files ─┬─ Confirm ── Printing ─┬─ Tuning ── Console
                 └─ Recovery ── Printing └─ (Stop) Finished ── Main / Printing (again)
 ```
 
-Online pages (need the printer connected): Preheat, Keypad, Motion, Filament, Files, Confirm, Printing, Tuning, Finished, Recovery, Tools and its Leveling, Endstops, Console. Offline pages (screen and board): Main, ESP3D settings and its subpages, Log in, Settings, About.
+Online pages (need the printer connected): Preheat, Keypad, Motion, Filament, Files, Confirm, Printing, Tuning, Finished, Recovery, Tools and its Leveling, Endstops, Console, Printer settings. Offline pages (screen and board): Main, ESP3D settings and its subpages, Log in, Settings, About.
 
 The app starts in **offline mode**: no printer connection until the user turns on the printer switch on Main. If the board then asks for a password, Log in opens (account preselected: the board session's, else User, with the orange note "The printer connection needs your password.") and goes back once logged in. Only for that connect: a later prompt (expired session) shows on the status card. An online page opened before that shows "Printer not connected" (header with Back → Main, the link status card with **Connect**, a one-line note) and becomes the page once the printer is connected; it falls back to that screen while the connection is lost. Recovery on power-up waits for the printer wiring (it needs the printer's power-loss state).
 

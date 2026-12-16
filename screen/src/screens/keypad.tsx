@@ -7,7 +7,8 @@ import { Header } from "../core/ui";
 
 /**
  * A value the keypad can edit. Reuse the screen for any numeric setting by
- * adding an entry here and linking to #/keypad?h=<key>&back=<route>.
+ * adding an entry here and linking to #/keypad?h=<key>&back=<route>; a
+ * printer setting is #/keypad?h=eeprom:<n>:<letter> (n: its place in M503).
  */
 interface KeypadTarget {
     title: string;
@@ -17,6 +18,8 @@ interface KeypadTarget {
     context: () => string;
     initial: () => number;
     apply: (v: number) => void;
+    /** The confirm button; "Set target" by default */
+    action?: string;
 }
 
 function heaterTarget(id: HeaterId, title: string): KeypadTarget {
@@ -40,6 +43,25 @@ const TARGETS: Record<string, KeypadTarget> = {
     bed: heaterTarget("bed", "Bed target"),
 };
 
+/** A value of the printer's settings (Printer settings): "eeprom:3:X". */
+function eepromTarget(h: string): KeypadTarget | null {
+    const [, n, letter] = h.split(":");
+    const s = printer.eeprom?.[Number(n)];
+    const p = s?.params.find(([l]) => l === letter);
+    if (!s || !p) return null;
+    const v = Number(p[1]);
+    return {
+        title: `${s.title || s.code} ${s.index ? s.index + " " : ""}${letter}`,
+        unit: "",
+        min: Math.min(0, v), // no minus key: a negative value can only go towards 0
+        max: 99999,
+        context: () => `${s.code} ${letter} · now ${p[1]}`,
+        initial: () => v,
+        apply: (x) => printer.setEeprom(s, letter, x),
+        action: "Set",
+    };
+}
+
 const KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "0", "⌫"];
 const NUDGES: Array<[string, number]> = [
     ["−10", -10],
@@ -50,7 +72,8 @@ const NUDGES: Array<[string, number]> = [
 const MAX_DIGITS = 5;
 
 export function KeypadScreen({ params }: ScreenProps) {
-    const t = TARGETS[params.get("h") || ""] || TARGETS.e0;
+    const h = params.get("h") || "";
+    const t = (h.startsWith("eeprom:") && eepromTarget(h)) || TARGETS[h] || TARGETS.e0;
     const back = backOf(params, "preheat");
     const [v, setV] = useState(() => String(t.initial()));
     const num = parseFloat(v) || 0;
@@ -85,7 +108,7 @@ export function KeypadScreen({ params }: ScreenProps) {
                 {NUDGES.map(([l, d]) => (
                     <button
                         key={l}
-                        onClick={() => setV(String(Math.max(0, round(num + d, 1))))}
+                        onClick={() => setV(String(Math.max(t.min, round(num + d, 1))))}
                         style="height:48px;border:1px solid var(--line-strong);border-radius:14px;font-size:16px;font-weight:600;font-family:var(--font-mono)"
                     >
                         {l}
@@ -115,7 +138,7 @@ export function KeypadScreen({ params }: ScreenProps) {
                 }}
             >
                 <Icon name="check" size={20} />
-                Set target
+                {t.action || "Set target"}
             </button>
         </div>
     );
