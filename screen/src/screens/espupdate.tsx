@@ -91,8 +91,8 @@ export function EspUpdateScreen({ params }: ScreenProps) {
             <div class="screen">
                 <Header title="Firmware update" back={backOf(params, "main")} />
                 <Current />
-                <Empty icon="download" title="Web update is off">
-                    This firmware is built without update over HTTP.
+                <Empty icon="download" title="No room for an update">
+                    The flash has no room for a new image next to this one (512 KB boards): flash it over serial.
                 </Empty>
             </div>
         );

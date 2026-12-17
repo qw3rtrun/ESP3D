@@ -36,7 +36,10 @@ const char* ESP3DHal::arduinoVersion() {
 // there, sector aligned.
 size_t ESP3DHal::maxUpdateSize() {
   size_t freeSpace = ESP.getFreeSketchSpace();
-  return freeSpace > 0x1000 ? (freeSpace - 0x1000) & 0xFFFFF000 : 0;
+  size_t size = freeSpace > 0x1000 ? (freeSpace - 0x1000) & 0xFFFFF000 : 0;
+  // 0 when an image the size of this one does not fit (512 KB flash):
+  // [ESP800] then says WebUpdate: Disabled
+  return size >= ESP.getSketchSize() ? size : 0;
 }
 
 bool ESP3DHal::begin() {

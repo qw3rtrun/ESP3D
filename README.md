@@ -46,6 +46,7 @@ mode.
 | Env | Board | Flash |
 |---|---|---|
 | `esp01_1m` (default) | ESP-01 / ESP-01S | 1 MB |
+| `esp01_512k` | the first, blue ESP-01 | 512 KB, no update over HTTP |
 | `esp8285_1m` | ESP8285 modules | 1 MB |
 | `esp12_4m` | ESP-12E/F, NodeMCU, Wemos D1 mini | 4 MB |
 
@@ -59,6 +60,8 @@ No layout has a filesystem: an update over HTTP writes the new image next to
 the running one, so the firmware must fit twice in the sketch space (about
 500 KB on 1 MB boards; it is about 405 KB). Later updates go through the web
 app's **Update** page with `firmware.bin` (or a gzipped `firmware.bin.gz`).
+On a 512 KB board the firmware fits only once: everything else works, but
+updates are flashed over serial, and the **Update** page says so.
 
 UART defaults per board can be set with build flags, e.g.
 `-DDEFAULT_BAUD_RATE=9600 -DDEFAULT_SERIAL_PINS=ESP_SERIAL_PINS_SWAPPED`.

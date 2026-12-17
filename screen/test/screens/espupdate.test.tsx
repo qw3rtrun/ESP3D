@@ -121,7 +121,7 @@ describe("Firmware update", () => {
         board.info = { ...board.info, version: "3.0.0", webUpdate: false };
         renderApp("espupdate");
         await flush();
-        expect(screen.getByText("Web update is off")).toBeTruthy();
+        expect(screen.getByText("No room for an update")).toBeTruthy();
         expect(screen.queryByLabelText("Firmware file")).toBeNull();
     });
 });

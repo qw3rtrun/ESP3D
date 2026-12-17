@@ -31,7 +31,7 @@ class ESP3DHal {
   static void wait(uint32_t milliseconds);
   static uint16_t getChipID();
   static const char* arduinoVersion();
-  // largest firmware image an update can write
+  // largest firmware image an update can write, 0 if updates cannot fit
   static size_t maxUpdateSize();
 };
 #endif  //_ESP3D_HAL_H

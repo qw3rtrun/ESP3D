@@ -11,12 +11,12 @@ ESP3D minimal (branch `3.X-minimal`): a hard fork of ESP3D 3.x cut down to an ES
 PlatformIO (`platformio.ini`, `src_dir = esp3d`, `build_dir = .pioenvs`, the only bundled library is `libraries/arduinoWebSockets-2.6.1`). Arduino IDE builds go through `esp3d/esp3d.ino`.
 
 ```sh
-pio run -e esp01_1m              # default; also esp8285_1m, esp12_4m
+pio run -e esp01_1m              # default; also esp01_512k, esp8285_1m, esp12_4m
 pio run -e esp01_1m -t upload
 pio device monitor -e esp01_1m   # 115200
 ```
 
-- Every env uses a flash layout without a filesystem (`eagle.flash.1m.ld`, `eagle.flash.4m.ld`). An update over HTTP writes the new image into the free sketch space, so `firmware.bin` must stay under half of it, minus a sector: about 510 KB on 1 MB boards (`ESP3DHal::maxUpdateSize()`). It is about 405 KB; CI (`.github/workflows/build.yml`) fails above the limit. Check the size after any change that adds code.
+- Every env uses a flash layout without a filesystem (`eagle.flash.1m.ld`, `eagle.flash.4m.ld`, `eagle.flash.512k.ld`). An update over HTTP writes the new image into the free sketch space, so `firmware.bin` must stay under half of it, minus a sector: about 510 KB on 1 MB boards (`ESP3DHal::maxUpdateSize()`). It is about 405 KB; CI (`.github/workflows/build.yml`) fails above the limit. `esp01_512k` (499,696 B of sketch space) has no room for an update: `maxUpdateSize()` is 0 there, `[ESP800]` says `WebUpdate: Disabled`, and CI only checks that the image fits. Check the size after any change that adds code.
 - `tools/no_float_io.py` drops the core's forced printf/scanf float support (about 17 KB): `%f` prints nothing, format numbers as integers.
 - There are no firmware unit tests. Check a change by building `esp01_1m` and `esp12_4m`.
 - Formatting: `python tools/format_sources.py` (clang-format, Google style) for `esp3d/`.
