@@ -93,6 +93,7 @@ describe("Serial terminal", () => {
 
     it("points to Ports when the WebSocket bridge is off", async () => {
         cmds().sim.setting("service/websocketp", "enable").V = "0";
+        cmds().sim.boot(); // it applies at the restart
         renderApp("serial");
         await flush();
         expect(screen.getByText("The WebSocket bridge is off")).toBeTruthy();

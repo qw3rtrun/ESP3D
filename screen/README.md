@@ -48,25 +48,40 @@ regenerated header with the change. Format with Prettier at width 160.
 `config/server.js` stands in for the board. Vite forwards every request that
 is not its own to it, as if the page came from the board.
 
-- `/login`: `admin`/`admin` and `user`/`user` (`ESP3D_AUTH=off`: no login).
+- `/login`: `admin`/`admin` and `user`/`user`.
 - `/command`: every command of [docs/Commands.md](../docs/Commands.md), from
-  `config/simboard.js`, with the firmware's JSON answers and
-  access levels. It holds `[ESP400]`'s settings with the firmware's groups,
-  names and limits, so `[ESP110]`, `[ESP902]` and the others change the same
-  values. Help comes from `ESP0.cpp`. It starts as a first start
-  (`[ESP800]` `Setup: Enabled`); `[ESP130]`/`[ESP160]CLOSE` disconnect the
-  bridge's client, `[ESP900]DISABLE` stops the UART, `[ESP444]RESET` goes back
-  to the defaults, `[ESP500]LOGOUT` ends the session.
+  `config/simboard.js`, which follows `core/commands/ESPxxx.cpp`: the same
+  access levels, value checks and answer text (including the firmware's
+  parameter parsing, and its quirks). Without `cmd`, 400; `ping` answers 200.
+  It holds `[ESP400]`'s settings, plus the ones `[ESP401]` alone writes
+  (`P=18` setup), and a running state taken from them at boot: the Wi-Fi
+  mode and the bridges' ports. As on the board, a port, `[ESP130]OFF` or a
+  password applies at the restart (`[ESP444]RESTART`); `[ESP110]` and
+  `[ESP115]` restart or stop the network and the bridges at once. Help comes
+  from `ESP0.cpp`. It starts as a first start (`[ESP800]` `Setup: Enabled`);
+  `[ESP130]`/`[ESP160]CLOSE` disconnect the bridge's client, `[ESP900]DISABLE`
+  stops the UART, `[ESP444]RESET` goes back to the defaults, `[ESP500]LOGOUT`
+  ends the session.
 - `/updatefw`: admin only; a good upload "restarts".
-- The bridges: WebSocket on 8282, telnet (raw TCP) on 2323, one client across
-  both. The UART echoes each line (`echo: <line>`), or with
-  `node config/server.js --uart=<host:port>` (or `ESP3D_UART`) it is a TCP
-  connection, e.g. to a serial-to-TCP tool.
+- The bridges: WebSocket on 8282, telnet (raw TCP) on 2323 (`ESP3D_WS_PORT`,
+  `ESP3D_TELNET_PORT`; HTTP on `ESP3D_PORT`, 8090), one client across both.
+  A refused client gets the firmware's error (`error: another client is
+  already connected`, `error: the UART is in use by telnet`) and is closed.
+  UART bytes reach the client in batches, after 5 ms or at 512 bytes, as
+  binary frames on the WebSocket. The UART echoes each line
+  (`echo: <line>`), or with `node config/server.js --uart=<host:port>` (or
+  `ESP3D_UART`) it is a TCP connection, e.g. to a serial-to-TCP tool.
+
+`startSimulator()` (exported by `server.js`) runs it from code; port 0 takes
+a free one.
 
 The tests use the same `simboard.js` behind a mock `/command`
 (`test/mocks.ts`, a board already set up), so the board code runs against the
-simulated firmware; `test/simboard.test.ts` checks its answers against the
-firmware's. A change to a command's answer goes in both.
+simulated firmware. `test/simboard.test.ts` checks its answers against the
+firmware's, and `test/server.test.ts` runs the simulator on real sockets
+(Vitest project `simulator`, in Node): `/command`, and the bridges' echo,
+batching, refusals and `CLOSE`. A change to a command's answer goes in both
+the firmware and `simboard.js`.
 
 ## Layout
 

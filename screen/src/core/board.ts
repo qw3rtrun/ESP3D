@@ -95,7 +95,9 @@ export async function command<T>(cmd: string): Promise<T> {
     if (answer.status !== "ok") {
         const data = answer.data as unknown;
         if (typeof data === "string" && /authentication/i.test(data)) throw new AuthError();
-        throw new CommandError(typeof data === "string" ? data : `${cmd} failed`);
+        // [ESP401] answers {"error": "...", "position": "..."}
+        const reason = typeof data === "string" ? data : (data as { error?: unknown } | null)?.error;
+        throw new CommandError(typeof reason === "string" ? reason : `${cmd} failed`);
     }
     return answer.data;
 }

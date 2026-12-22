@@ -45,7 +45,8 @@ describe("ESP terminal", () => {
             ">>> [ESP111]ALL",
             "{",
             '  "ip": "192.168.1.57",',
-            '  "gw": "192.168.1.1",',
+            // NetConfig::localGW() answers the station's own IP
+            '  "gw": "192.168.1.57",',
             '  "msk": "255.255.255.0",',
             '  "dns": "192.168.1.1"',
             "}",

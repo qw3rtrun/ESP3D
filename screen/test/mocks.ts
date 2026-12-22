@@ -24,8 +24,14 @@ export interface SimBoard {
     uartOn: boolean;
     accounts: Record<Account, string>;
     counters: { toUart: number; fromUart: number };
+    /** what runs: from the settings at boot, until the next restart */
+    running: { wifi: "sta" | "ap" | ""; telnet: number; websocket: number };
     value(group: string, name: string): string;
     setting(group: string, name: string): SimSetting;
+    /** the board restarts: the running state from the settings */
+    boot(): void;
+    /** [ESP110], [ESP115]: the network and its bridges restarted or stopped */
+    onNetwork: () => void;
     run(line: string, level: Level, ctx?: { logout?: () => void }): string | { code: number; text: string } | null;
 }
 
@@ -33,7 +39,14 @@ export interface SimBoard {
 export function newSimBoard(
     opts: { owner?: () => { kind: string; ip: string } | null; onRestart?: () => void; onClose?: (kind: string) => void; firstStart?: boolean } = {}
 ): SimBoard {
-    const sim = new SimBoardJs({ bridge: () => ({ owner: opts.owner?.() ?? null }), onRestart: opts.onRestart, onClose: opts.onClose }) as SimBoard;
+    const sim: SimBoard = new SimBoardJs({
+        bridge: () => ({ owner: opts.owner?.() ?? null }),
+        onRestart: () => {
+            opts.onRestart?.();
+            sim.boot();
+        },
+        onClose: opts.onClose,
+    });
     sim.setupDone = !opts.firstStart;
     return sim;
 }

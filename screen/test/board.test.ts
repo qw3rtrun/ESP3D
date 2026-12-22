@@ -57,10 +57,10 @@ describe("settings", () => {
 
     it("writes one with [ESP401], escaped, and keeps the model in step", async () => {
         const b = await loaded();
-        await b.write(b.setting("network/network", "hostname")!, "my box");
-        expect(cmds().sent[cmds().sent.length - 1]).toBe("[ESP401]P=60 T=S V=my\\ box");
-        expect(sim().value("network/network", "hostname")).toBe("my box");
-        expect(b.setting("network/network", "hostname")!.value).toBe("my box");
+        await b.write(b.setting("network/sta", "SSID")!, "my box");
+        expect(cmds().sent[cmds().sent.length - 1]).toBe("[ESP401]P=93 T=S V=my\\ box");
+        expect(sim().value("network/sta", "SSID")).toBe("my box");
+        expect(b.setting("network/sta", "SSID")!.value).toBe("my box");
         await b.write(b.setting("network/sta", "pwd")!, "new secret");
         expect(b.setting("network/sta", "pwd")!.value).toBe(HIDDEN_PASSWORD);
     });
@@ -68,6 +68,7 @@ describe("settings", () => {
     it("throws what the firmware refuses", async () => {
         const b = await loaded();
         await expect(b.write(b.setting("uart/uart", "baud")!, "7")).rejects.toThrow(CommandError);
+        await expect(b.write(b.setting("uart/uart", "baud")!, "7")).rejects.toThrow("Invalid value for T");
         cmds().level = "user";
         await expect(b.write(b.setting("uart/uart", "baud")!, "9600")).rejects.toBeInstanceOf(AuthError);
     });
