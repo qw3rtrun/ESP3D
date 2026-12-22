@@ -57,7 +57,8 @@ void ESP3DCommands::ESP111(int cmd_params_pos, ESP3DMessage* msg) {
   }
 
   if (!dispatchAnswer(msg, COMMAND_ID, hasError,
-                      hasError ? error_msg.c_str() : ok_msg.c_str())) {
+                      hasError ? error_msg.c_str() : ok_msg.c_str(),
+                      !hasError && showAll)) {
     esp3d_log_e("Error sending response to clients");
   }
 }

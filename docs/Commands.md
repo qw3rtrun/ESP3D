@@ -14,7 +14,8 @@ telnet or WebSocket client, and the firmware never writes to it.
 
 - Parameters follow the command, separated by spaces: `[ESP401]P=24 T=I V=9600`.
 - A space or a backslash inside a value is escaped with a backslash:
-  `[ESP100]My\ network`.
+  `[ESP100]My\ network`, `[ESP555]back\\slash`. A parameter (`P=`) or a
+  tag (`CLOSE`) is a whole word: `[ESP130]OFF CLOSE`.
 - Every answer is JSON: `{"cmd":"<id>","status":"ok"|"error","data":<answer>}`.
   `data` is a string, an object (`[ESP103]`, `[ESP111]ALL`, `[ESP800]`) or a
   list (`[ESP]`, `[ESP400]`, `[ESP410]`, `[ESP420]`, `[ESP450]`). A `json`
@@ -34,8 +35,9 @@ The telnet and WebSocket bridges have no login and run no commands.
 
 ## Changes and restarts
 
-Wi-Fi, hostname, port and password changes are saved and apply after a
-restart (`[ESP444]RESTART`). UART changes (`[ESP900]`–`[ESP903]`, and the
+Wi-Fi (passwords included), hostname and port changes are saved and apply
+after a restart (`[ESP444]RESTART`). The login passwords (`[ESP550]`,
+`[ESP555]`) apply at once. UART changes (`[ESP900]`–`[ESP903]`, and the
 `uart` settings of `[ESP401]`) apply at once; a connected client stays
 connected.
 
@@ -128,8 +130,8 @@ connected.
 |---|---|---|
 | `[ESP500](LOGOUT)` | user | Current login level; `LOGOUT` ends the HTTP session |
 | `[ESP510](minutes)` | admin | Session timeout in minutes, 0 for none |
-| `[ESP550](password)` | admin | Admin password |
-| `[ESP555](password)` | user | User password; a user can change it too |
+| `[ESP550](password)` | admin | Admin password, used at once. Never displayed |
+| `[ESP555](password)` | user | User password, used at once; a user can change it too. Never displayed |
 
 ### UART
 

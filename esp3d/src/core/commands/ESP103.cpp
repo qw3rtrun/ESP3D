@@ -35,6 +35,7 @@ void ESP3DCommands::ESP103(int cmd_params_pos, ESP3DMessage* msg) {
   bool hasError = false;
   String error_msg = "Invalid parameters";
   String ok_msg = "ok";
+  bool isObject = false;
   String tmpstr;
   const char* cmdList[] = {"IP=", "MSK=", "GW=", "DNS="};
   uint8_t cmdListSize = sizeof(cmdList) / sizeof(char*);
@@ -48,6 +49,7 @@ void ESP3DCommands::ESP103(int cmd_params_pos, ESP3DMessage* msg) {
   }
   tmpstr = get_clean_param(msg, cmd_params_pos);
   if (tmpstr.length() == 0) {
+    isObject = true;
     ok_msg = "{\"ip\":\"";
     ok_msg += ESP3DSettings::readIPString(ESP_STA_IP_VALUE);
     ok_msg += "\",\"gw\":\"";
@@ -86,7 +88,8 @@ void ESP3DCommands::ESP103(int cmd_params_pos, ESP3DMessage* msg) {
     }
   }
   if (!dispatchAnswer(msg, COMMAND_ID, hasError,
-                      hasError ? error_msg.c_str() : ok_msg.c_str())) {
+                      hasError ? error_msg.c_str() : ok_msg.c_str(),
+                      !hasError && isObject)) {
     esp3d_log_e("Error sending response to clients");
   }
 }

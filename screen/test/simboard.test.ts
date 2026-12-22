@@ -8,10 +8,11 @@ const json = (a: unknown) => JSON.parse(a as string);
 const data = (a: unknown) => json(a).data;
 
 describe("parameters, like esp3d_commands.cpp", () => {
-    it("reads a value up to an unescaped blank; a backslash never stays", () => {
+    it("reads a value up to an unescaped blank, a label at the start of a word", () => {
         expect(getParam("IP=10.0.0.5 MSK=255.0.0.0\n", "MSK=")).toEqual({ value: "255.0.0.0", found: true });
         expect(getParam("V=my\\ box\n", "V=").value).toBe("my box");
-        expect(getParam("V=a\\\\b\n", "V=").value).toBe("ab");
+        expect(getParam("V=a\\\\b\n", "V=").value).toBe("a\\b");
+        expect(getParam("XIP=1 IP=2\n", "IP=").value).toBe("2");
         expect(getParam("V=\n", "V=")).toEqual({ value: "", found: true });
         expect(getParam("P=1\n", "V=")).toEqual({ value: "", found: false });
     });
@@ -21,6 +22,7 @@ describe("parameters, like esp3d_commands.cpp", () => {
         expect(hasTag("CLOSE=yes\n", "CLOSE")).toBe(true);
         expect(hasTag("CLOSED\n", "CLOSE")).toBe(false);
         expect(hasTag("close\n", "CLOSE")).toBe(false);
+        expect(hasTag("abcdNOPASSWORD\n", "NOPASSWORD")).toBe(false);
     });
 
     it("takes the first word as the clean parameter, without json", () => {
@@ -80,27 +82,30 @@ describe("simulated commands", () => {
         expect(data(sim.run("[ESP106]", "user"))).toBe("Password not displayable");
         expect(sim.run("[ESP510]", "user")).toMatchObject({ code: 401 });
         expect(data(sim.run("[ESP510]", "admin"))).toBe("3");
-        // [ESP115]: showing needs admin, setting does not
-        expect(sim.run("[ESP115]", "user")).toMatchObject({ code: 401 });
-        expect(data(sim.run("[ESP115]ON", "user"))).toBe("ok");
+        expect(data(sim.run("[ESP115]", "user"))).toBe("ON");
+        expect(sim.run("[ESP115]ON", "user")).toMatchObject({ code: 401 });
         expect(sim.run("[ESP550]x", "user")).toMatchObject({ code: 401 });
         expect(sim.run("[ESP420]", "guest")).toMatchObject({ code: 401 });
     });
 
-    it("changes the login passwords at the restart only, except with [ESP401]", () => {
+    it("changes the login passwords at once", () => {
         const sim = newSimBoard();
-        expect(data(sim.run("[ESP555]secret", "user"))).toBe("ok");
-        expect(data(sim.run("[ESP555]", "user"))).toBe("secret");
-        expect(sim.accounts.user).toBe("user");
-        sim.boot();
-        expect(sim.accounts.user).toBe("secret");
-        expect(data(sim.run("[ESP401]P=289 T=S V=boss", "admin"))).toBe("289");
+        expect(data(sim.run("[ESP555]sec\\ ret", "user"))).toBe("Invalid parameter");
+        expect(data(sim.run("[ESP555]sec\\\\ret", "user"))).toBe("ok");
+        expect(sim.accounts.user).toBe("sec\\ret");
+        expect(data(sim.run("[ESP550]boss", "admin"))).toBe("ok");
         expect(sim.accounts.admin).toBe("boss");
+        expect(data(sim.run("[ESP401]P=289 T=S V=chief", "admin"))).toBe("289");
+        expect(sim.accounts.admin).toBe("chief");
+        sim.run("[ESP444]RESET", "admin");
+        expect(sim.accounts).toEqual({ admin: "admin", user: "user" });
     });
 
-    it("never shows the Wi-Fi passwords", () => {
+    it("never shows a password", () => {
         const sim = newSimBoard();
         expect(data(sim.run("[ESP101]", "admin"))).toBe("Password not displayable");
+        expect(data(sim.run("[ESP550]", "admin"))).toBe("Password not displayable");
+        expect(data(sim.run("[ESP555]", "user"))).toBe("Password not displayable");
         expect(data(sim.run("[ESP106]NOPASSWORD", "admin"))).toBe("ok");
         expect(sim.value("network/ap", "pwd")).toBe("");
         expect(json(sim.run("[ESP400]", "user")).data.find((s: { P: string }) => s.P === "126").V).toBe("********");
@@ -215,9 +220,11 @@ describe("simulated commands", () => {
         expect(sim.run("[ESP999]", "admin")).toBe('{"cmd":"999","status":"error","data":"Invalid Command"}\n');
     });
 
-    it("puts a text in the answer without escaping it, like dispatchAnswer", () => {
+    it("escapes a text in the answer, even one that looks like an object", () => {
         const sim = newSimBoard();
-        sim.run('[ESP100]a"b', "admin");
-        expect(sim.run("[ESP100]", "user")).toBe('{"cmd":"100","status":"ok","data":"a"b"}\n');
+        sim.run('[ESP100]{a"b\\\\', "admin");
+        expect(sim.run("[ESP100]", "user")).toBe('{"cmd":"100","status":"ok","data":"{a\\"b\\\\"}\n');
+        expect(data(sim.run("[ESP100]", "user"))).toBe('{a"b\\');
+        expect(data(sim.run('[ESP401]P="x T=S V=1', "admin"))).toEqual({ error: "Invalid value for T", position: '"x' });
     });
 });

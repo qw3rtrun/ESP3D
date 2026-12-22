@@ -39,6 +39,7 @@ class ESP3DCommands {
                         bool* found = nullptr);
 
   bool hasTag(ESP3DMessage* msg, uint start, const char* label);
+  bool nextWord(ESP3DMessage* msg, uint& pos, String& word);
   const char* get_clean_param(ESP3DMessage* msg, uint start);
   bool has_param(ESP3DMessage* msg, uint start);
 
@@ -88,8 +89,10 @@ class ESP3DCommands {
   bool dispatch(ESP3DMessage* msg, const char* sbuf);
   bool dispatch(ESP3DMessage* msg, uint8_t* sbuf, size_t len);
   bool dispatch(ESP3DMessage* msg);
+  // answerMsg is a text (sent as a JSON string), or with isObject a JSON
+  // object sent as it is
   bool dispatchAnswer(ESP3DMessage* msg, uint cmdid, bool hasError,
-                      const char* answerMsg);
+                      const char* answerMsg, bool isObject = false);
   bool dispatchIdValue(const char* Id, const char* value,
                        ESP3DClientType target, ESP3DRequest requestId,
                        bool isFirst = false);

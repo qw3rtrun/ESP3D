@@ -21,6 +21,7 @@
 #include "../../modules/authentication/authentication_service.h"
 #include "../esp3d_commands.h"
 #include "../esp3d_settings.h"
+#include "../esp3d_string.h"
 
 #define COMMAND_ID 401
 #include "../../modules/serial/serial_service.h"
@@ -151,14 +152,15 @@ void ESP3DCommands::ESP401(int cmd_params_pos, ESP3DMessage* msg) {
     tmp += "\"";
     if (spos.length() > 0) {
       tmp += ",\"position\":\"";
-      tmp += spos;
+      tmp += esp3d_string::jsonEscape(spos.c_str());
       tmp += "\"";
     }
     tmp += "}";
     error_msg = tmp;
   }
   if (!dispatchAnswer(msg, COMMAND_ID, hasError,
-                      hasError ? error_msg.c_str() : ok_msg.c_str())) {
+                      hasError ? error_msg.c_str() : ok_msg.c_str(),
+                      hasError)) {
     esp3d_log_e("Error sending response to clients");
   }
 }

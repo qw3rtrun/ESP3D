@@ -118,7 +118,7 @@ void ESP3DCommands::ESP0(int cmd_params_pos, ESP3DMessage* msg) {
       tmpstr += "\",\"help\":\"";
       tmpstr += help[i];
       tmpstr += "\"}";
-      dispatchAnswer(msg, COMMAND_ID, false, tmpstr.c_str());
+      dispatchAnswer(msg, COMMAND_ID, false, tmpstr.c_str(), true);
       return;
     }
   }

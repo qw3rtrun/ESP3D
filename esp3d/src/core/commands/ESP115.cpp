@@ -45,16 +45,16 @@ void ESP3DCommands::ESP115(int cmd_params_pos, ESP3DMessage* msg) {
 
   uint8_t current_radio_mode = NetConfig::getMode();
   if (tmpstr.length() == 0) {
-    if (msg->authentication_level != ESP3DAuthenticationLevel::admin) {
-      dispatchAuthenticationError(msg, COMMAND_ID);
-      return;
-    }
     if (current_radio_mode == ESP_NO_NETWORK) {
       ok_msg = "OFF";
     } else {
       ok_msg = "ON";
     }
   } else {
+    if (msg->authentication_level != ESP3DAuthenticationLevel::admin) {
+      dispatchAuthenticationError(msg, COMMAND_ID);
+      return;
+    }
     if (tmpstr == "OFF") {
       if (current_radio_mode != ESP_NO_NETWORK) {
         NetConfig::end();

@@ -51,107 +51,75 @@ bool ESP3DCommands::hasTag(ESP3DMessage* msg, uint start, const char* label) {
     return false;
   }
   String lbl = label;
-  // esp3d_log("checking message for tag %s", label);
-  uint lenLabel = strlen(label);
   lbl += "=";
   lbl = get_param(msg, start, lbl.c_str());
   if (lbl.length() != 0) {
-    // esp3d_log("Label is used with parameter %s", lbl.c_str());
-    // make result uppercase
     lbl.toUpperCase();
     return (lbl == "YES" || lbl == "1" || lbl == "TRUE");
   }
-  bool prevCharIsEscaped = false;
-  bool prevCharIsspace = true;
-  // esp3d_log("Checking  label as tag");
-  for (uint i = start; i < msg->size; i++) {
-    char c = char(msg->data[i]);
-    // esp3d_log("%c", c);
-    if (c == label[0] && prevCharIsspace) {
-      uint p = 0;
-      while (i < msg->size && p < lenLabel && c == label[p]) {
-        i++;
-        p++;
-        if (i < msg->size) {
-          c = char(msg->data[i]);
-          // esp3d_log("%c vs %c", c, char(msg->data[i]));
-        }
-      }
-      if (p == lenLabel) {
-        // end of params
-        if (i == msg->size || std::isspace(c)) {
-          // esp3d_log("label %s found", label);
-          return true;
-        }
-      }
-      if (std::isspace(c) && !prevCharIsEscaped) {
-        prevCharIsspace = true;
-      }
-      if (c == '\\') {
-        prevCharIsEscaped = true;
-      } else {
-        prevCharIsEscaped = false;
-      }
+  // the tag alone, as one word
+  String word;
+  uint pos = start;
+  while (nextWord(msg, pos, word)) {
+    if (word == label) {
+      return true;
     }
   }
-  // esp3d_log("label %s not found", label);
   return false;
 }
 
+// The next word of the parameters from pos, with its escapes resolved: a
+// backslash takes the next character as it is (a blank, a backslash), an
+// unescaped blank ends the word. False when there is no word left.
+bool ESP3DCommands::nextWord(ESP3DMessage* msg, uint& pos, String& word) {
+  const char* data = (const char*)msg->data;
+  uint size = msg->size;
+  while (pos < size && std::isspace(static_cast<unsigned char>(data[pos]))) {
+    pos++;
+  }
+  if (pos >= size) {
+    return false;
+  }
+  word = "";
+  bool escaped = false;
+  for (; pos < size; pos++) {
+    char c = data[pos];
+    if (escaped) {
+      word += c;
+      escaped = false;
+    } else if (c == '\\') {
+      escaped = true;
+    } else if (std::isspace(static_cast<unsigned char>(c))) {
+      break;
+    } else {
+      word += c;
+    }
+  }
+  return true;
+}
+
+// The value of the word that starts with label (label=value), or "".
+// found: there is such a word, even with an empty value.
 const char* ESP3DCommands::get_param(ESP3DMessage* msg, uint start,
                                      const char* label, bool* found) {
+  static String value;
+  value = "";
+  if (found) {
+    *found = false;
+  }
   if (!msg) {
     esp3d_log_e("no message");
     return "";
   }
-  const char* data = (const char*)msg->data;
-  uint size = msg->size;
-  int startPos = -1;
-  uint lenLabel = strlen(label);
-  static String value;
-  bool prevCharIsEscaped = false;
-  bool prevCharIsspace = true;
-  value = "";
-  uint startp = start;
-  if (found) {
-    *found = false;
-  }
-  while (char(data[startp]) == ' ' && startp < size) {
-    startp++;
-  }
-  for (uint i = startp; i < size; i++) {
-    char c = char(data[i]);
-    if (c == label[0] && startPos == -1 && prevCharIsspace) {
-      uint p = 0;
-      while (i < size && p < lenLabel && c == label[p]) {
-        i++;
-        p++;
-        if (i < size) {
-          c = char(data[i]);
-        }
+  String word;
+  uint pos = start;
+  while (nextWord(msg, pos, word)) {
+    if (word.startsWith(label)) {
+      value = word.substring(strlen(label));
+      if (found) {
+        *found = true;
       }
-      if (p == lenLabel) {
-        startPos = i;
-        if (found) {
-          *found = true;
-        }
-      }
-    }
-    if (std::isspace(c) && !prevCharIsEscaped) {
-      prevCharIsspace = true;
-    }
-    if (startPos > -1 && i < size) {
-      if (c == '\\') {
-        prevCharIsEscaped = true;
-      }
-      if (std::isspace(c) && !prevCharIsEscaped) {
-        return value.c_str();
-      }
-
-      if (c != '\\') {
-        value += c;
-        prevCharIsEscaped = false;
-      }
+      break;
     }
   }
   esp3d_log("found *%s*", value.c_str());
@@ -161,49 +129,22 @@ const char* ESP3DCommands::get_param(ESP3DMessage* msg, uint start,
 // The first value that is not pwd=: answers are always JSON, but a json or
 // json= left from older clients is skipped too, so it is never read as a
 // value
+// The first word, escapes resolved, skipping json, json=... and pwd=...
 const char* ESP3DCommands::get_clean_param(ESP3DMessage* msg, uint start) {
+  static String value;
+  value = "";
   if (!msg) {
     esp3d_log_e("no message");
     return "";
   }
-  static String value;
-  bool prevCharIsEscaped = false;
-  uint startp = start;
-  while (char(msg->data[startp]) == ' ' && startp < msg->size) {
-    startp++;
+  uint pos = start;
+  while (nextWord(msg, pos, value)) {
+    if (!(value == "json" || value.startsWith("json=") ||
+          value.startsWith("pwd="))) {
+      return value.c_str();
+    }
   }
   value = "";
-  for (uint i = startp; i < msg->size; i++) {
-    char c = char(msg->data[i]);
-    if (c == '\\') {
-      prevCharIsEscaped = true;
-    }
-    if (std::isspace(c) && !prevCharIsEscaped) {
-      esp3d_log("testing *%s*", value.c_str());
-      if (value == "json" || value.startsWith("json=") ||
-          value.startsWith("pwd=")) {
-        esp3d_log("clearing *%s*", value.c_str());
-        value = "";
-      } else {
-        esp3d_log("returning *%s*", value.c_str());
-        return value.c_str();
-      }
-    }
-    if (c != '\\') {
-      if ((std::isspace(c) && prevCharIsEscaped) || !std::isspace(c)) {
-        value += c;
-      }
-      prevCharIsEscaped = false;
-    }
-  }
-  esp3d_log("testing *%s*", value.c_str());
-  // for empty value
-  if (value == "json" || value.startsWith("json=") ||
-      value.startsWith("pwd=")) {
-    esp3d_log("clearing *%s*", value.c_str());
-    value = "";
-  }
-  esp3d_log("returning *%s*", value.c_str());
   return value.c_str();
 }
 
@@ -544,21 +485,22 @@ bool ESP3DCommands::dispatchAuthenticationError(ESP3DMessage* msg, uint cmdid) {
 // {"cmd":"<id>","status":"ok|error","data":<answerMsg, quoted unless an
 // object>}
 bool ESP3DCommands::dispatchAnswer(ESP3DMessage* msg, uint cmdid, bool hasError,
-                                   const char* answerMsg) {
+                                   const char* answerMsg, bool isObject) {
   if (!msg || !answerMsg) {
     esp3d_log_e("no msg");
     return false;
   }
   // answer is one message, override for safety
   msg->type = ESP3DMessageType::unique;
-  bool quoted = answerMsg[0] != '{';
+  bool quoted = !isObject;
   String tmpstr = "{\"cmd\":\"" + String(cmdid) + "\",\"status\":\"";
   tmpstr += hasError ? "error" : "ok";
   tmpstr += "\",\"data\":";
   if (quoted) {
     tmpstr += "\"";
   }
-  tmpstr += answerMsg;
+  // a text is a JSON string: escaped
+  tmpstr += quoted ? esp3d_string::jsonEscape(answerMsg) : answerMsg;
   if (quoted) {
     tmpstr += "\"";
   }

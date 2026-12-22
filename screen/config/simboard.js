@@ -5,7 +5,7 @@ const path = require("path");
  * The firmware's [ESPxxx] commands (docs/Commands.md), answered like
  * core/commands/ESPxxx.cpp: same access levels, same checks, same answer
  * text byte for byte (core/esp3d_commands.cpp builds the JSON by hand, and so
- * does this file, quirks included). Used by the simulator (server.js) and by
+ * does this file). Used by the simulator (server.js) and by
  * the tests (test/mocks.ts).
  *
  * The board has settings (what [ESP400] lists, what survives a restart) and a
@@ -181,86 +181,50 @@ const isSpace = (c) => c === " " || c === "\t" || c === "\n" || c === "\r" || c 
 
 /*
  * The parameters are the text after "]" with the "\n" handle-command.cpp
- * adds. These follow ESP3DCommands::get_param, hasTag and get_clean_param
- * character for character: a label matches anywhere, even inside a word,
- * and a backslash escapes the next character but never stays in a value.
+ * adds. These follow ESP3DCommands::nextWord, get_param, hasTag and
+ * get_clean_param: words split at unescaped blanks, a backslash takes the
+ * next character as it is (a blank, a backslash).
  */
 
-/** get_param: the value after label, up to an unescaped blank. */
-function getParam(params, label) {
-    const size = params.length;
-    let start = -1;
-    let value = "";
-    let escaped = false;
-    let found = false;
+/** nextWord: the words of the parameters, escapes resolved. */
+function words(params) {
+    const out = [];
     let i = 0;
-    while (i < size && params[i] === " ") i++;
-    for (; i < size; i++) {
-        let c = params[i];
-        if (c === label[0] && start === -1) {
-            let p = 0;
-            while (i < size && p < label.length && c === label[p]) {
-                i++;
-                p++;
-                if (i < size) c = params[i];
-            }
-            if (p === label.length) {
-                start = i;
-                found = true;
-            }
-        }
-        if (start > -1 && i < size) {
-            if (c === "\\") escaped = true;
-            if (isSpace(c) && !escaped) return { value, found };
-            if (c !== "\\") {
-                value += c;
+    while (i < params.length) {
+        while (i < params.length && isSpace(params[i])) i++;
+        if (i >= params.length) break;
+        let word = "";
+        let escaped = false;
+        for (; i < params.length; i++) {
+            const c = params[i];
+            if (escaped) {
+                word += c;
                 escaped = false;
-            }
+            } else if (c === "\\") escaped = true;
+            else if (isSpace(c)) break;
+            else word += c;
         }
+        out.push(word);
     }
-    return { value, found };
+    return out;
 }
 
-/** hasTag: label alone (followed by a blank or the end), or label=yes/1/true. */
+/** get_param: the value of the word that starts with label; found even when empty. */
+function getParam(params, label) {
+    const word = words(params).find((w) => w.startsWith(label));
+    return word === undefined ? { value: "", found: false } : { value: word.slice(label.length), found: true };
+}
+
+/** hasTag: label as a word, or label=yes/1/true. */
 function hasTag(params, label) {
     const v = getParam(params, label + "=").value;
     if (v.length) return ["YES", "1", "TRUE"].includes(v.toUpperCase());
-    const size = params.length;
-    for (let i = 0; i < size; i++) {
-        let c = params[i];
-        if (c === label[0]) {
-            let p = 0;
-            while (i < size && p < label.length && c === label[p]) {
-                i++;
-                p++;
-                if (i < size) c = params[i];
-            }
-            if (p === label.length && (i === size || isSpace(c))) return true;
-        }
-    }
-    return false;
+    return words(params).includes(label);
 }
 
-/** get_clean_param: the first word, escapes resolved; json, json=… and pwd=… skipped. */
+/** get_clean_param: the first word, skipping json, json=… and pwd=…. */
 function cleanParam(params) {
-    const skipped = (v) => v === "json" || v.startsWith("json=") || v.startsWith("pwd=");
-    let value = "";
-    let escaped = false;
-    let i = 0;
-    while (i < params.length && params[i] === " ") i++;
-    for (; i < params.length; i++) {
-        const c = params[i];
-        if (c === "\\") escaped = true;
-        if (isSpace(c) && !escaped) {
-            if (!skipped(value)) return value;
-            value = "";
-        }
-        if (c !== "\\") {
-            if (!isSpace(c) || escaped) value += c;
-            escaped = false;
-        }
-    }
-    return skipped(value) ? "" : value;
+    return words(params).find((w) => !(w === "json" || w.startsWith("json=") || w.startsWith("pwd="))) ?? "";
 }
 
 // ------------------------------------------------------------ answers
@@ -278,11 +242,11 @@ function jsonEscape(s) {
 }
 
 /**
- * dispatchAnswer: a text that does not start with "{" is put in quotes as it
- * is, without escaping. Every answer ends with "\n" (formatCommand).
+ * dispatchAnswer: a text is a JSON string, escaped; an object goes as it is.
+ * Every answer ends with "\n" (formatCommand).
  */
-function answer(id, error, text) {
-    const data = text[0] === "{" ? text : `"${text}"`;
+function answer(id, error, text, isObject = false) {
+    const data = isObject ? text : `"${jsonEscape(text)}"`;
     return `{"cmd":"${id}","status":"${error ? "error" : "ok"}","data":${data}}\n`;
 }
 
@@ -338,16 +302,16 @@ const ON_OFF = { show: { 1: "ON", 0: "OFF" }, parse: { ON: "1", OFF: "0" } };
  *   read, write: the level to show it, to set it ("user" by default, "admin")
  *   show: stored value -> text (else the value; unknown: "Unknown")
  *   parse: text -> stored value (else the text itself); upper: uppercase first
- *   secret: showing it is an error ("Password not displayable"), NOPASSWORD empties it
+ *   secret: showing it is an error ("Password not displayable"); noPassword: NOPASSWORD empties it
  *   applied(sim): what the command does besides storing
  */
 const SETTING_COMMANDS = {
     100: { P: P.staSsid, write: "admin" },
-    101: { P: P.staPassword, read: "admin", write: "admin", secret: true },
+    101: { P: P.staPassword, read: "admin", write: "admin", secret: true, noPassword: true },
     102: { P: P.ipMode, write: "admin", show: { 1: "DHCP", 0: "STATIC" }, unknown: (v) => "Unknown:" + v, parse: { DHCP: "1", STATIC: "0" } },
     104: { P: P.fallbackMode, write: "admin", show: { 5: "WIFI-SETUP", 0: "OFF" }, parse: { "WIFI-SETUP": "5", OFF: "0" }, upper: true },
     105: { P: P.apSsid, write: "admin" },
-    106: { P: P.apPassword, write: "admin", secret: true },
+    106: { P: P.apPassword, write: "admin", secret: true, noPassword: true },
     107: { P: P.apIp, write: "admin" },
     108: { P: P.apChannel, write: "admin" },
     109: { P: P.fallbackRetry, write: "admin", ...ON_OFF },
@@ -366,9 +330,8 @@ const SETTING_COMMANDS = {
     121: { P: P.httpPort, write: "admin" },
     131: { P: P.telnetPort, write: "admin" },
     161: { P: P.websocketPort, write: "admin" },
-    // shown in clear, and the login keeps the old one until a restart (no AuthenticationService::update())
-    550: { P: P.adminPassword, read: "admin", write: "admin" },
-    555: { P: P.userPassword, write: "user" },
+    550: { P: P.adminPassword, read: "admin", write: "admin", secret: true, applied: (sim) => sim.updateAccounts() },
+    555: { P: P.userPassword, write: "user", secret: true, applied: (sim) => sim.updateAccounts() },
     901: { P: P.baud, write: "admin" },
     902: {
         P: P.framing,
@@ -419,7 +382,11 @@ class SimBoard {
     boot() {
         this.network(this.value(P.radioBoot) === "1", false);
         this.uartOn = true;
-        // AuthenticationService::begin() reads the passwords once
+        this.updateAccounts();
+    }
+
+    /** AuthenticationService::update(): the login takes the passwords of the settings. */
+    updateAccounts() {
         this.accounts = { admin: this.value(P.adminPassword), user: this.value(P.userPassword) };
     }
 
@@ -548,8 +515,8 @@ class SimBoard {
     }
 
     execute(id, params, level, ctx) {
-        const reply = (text) => ({ text: answer(id, false, text) });
-        const fail = (text) => ({ text: answer(id, true, text) });
+        const reply = (text, isObject) => ({ text: answer(id, false, text, isObject) });
+        const fail = (text, isObject) => ({ text: answer(id, true, text, isObject) });
         const denied = { denied: true, text: answer(id, true, "Wrong authentication level") };
         const can = (need) => RANK[level] >= RANK[need];
         const admin = can("admin");
@@ -568,7 +535,7 @@ class SimBoard {
             if (!can(cmd.write)) return denied;
             let raw = cmd.upper ? clean.toUpperCase() : clean;
             if (cmd.parse) raw = cmd.parse[raw] ?? "-1";
-            if (cmd.secret && hasTag(params, "NOPASSWORD")) raw = "";
+            if (cmd.noPassword && hasTag(params, "NOPASSWORD")) raw = "";
             const v = storedValue(s, s.T, raw);
             if (v === undefined) return fail("Invalid parameter");
             this.store(s, v);
@@ -588,13 +555,13 @@ class SimBoard {
                 const n = toInt(clean);
                 const h = HELP.find((x) => helpId(x) === n);
                 if (!h) return fail("This command is not supported: " + n);
-                return reply(`{"id":"${n}","help":"${h}"}`);
+                return reply(`{"id":"${n}","help":"${h}"}`, true);
             }
             case 103: {
                 const names = { "IP=": P.staIp, "MSK=": P.staMask, "GW=": P.staGateway, "DNS=": P.staDns };
                 if (!clean) {
                     const v = (p) => this.value(p);
-                    return reply(`{"ip":"${v(P.staIp)}","gw":"${v(P.staGateway)}","msk":"${v(P.staMask)}","dns":"${v(P.staDns)}"}`);
+                    return reply(`{"ip":"${v(P.staIp)}","gw":"${v(P.staGateway)}","msk":"${v(P.staMask)}","dns":"${v(P.staDns)}"}`, true);
                 }
                 if (!admin) return denied;
                 // each given value is written when valid, even if another is not
@@ -613,22 +580,18 @@ class SimBoard {
             case 111: {
                 const wifi = this.running.wifi;
                 const ap = this.value(P.apIp);
-                // NetConfig::localGW() gives the station's own IP as its gateway
                 const all =
                     wifi === "sta"
-                        ? { ...this.ip(), gw: this.ip().ip }
+                        ? this.ip()
                         : wifi === "ap"
                           ? { ip: ap, gw: ap, msk: "255.255.255.0", dns: ap }
                           : { ip: "0.0.0.0", gw: "0.0.0.0", msk: "0.0.0.0", dns: "0.0.0.0" };
                 if (!hasTag(params, "ALL")) return reply(all.ip);
-                return reply(`{"ip":"${all.ip}","gw":"${all.gw}","msk":"${all.msk}","dns":"${all.dns}"}`);
+                return reply(`{"ip":"${all.ip}","gw":"${all.gw}","msk":"${all.msk}","dns":"${all.dns}"}`, true);
             }
             case 115: {
-                // showing needs admin, setting does not (ESP115.cpp)
-                if (!clean) {
-                    if (!admin) return denied;
-                    return reply(this.running.wifi ? "ON" : "OFF");
-                }
+                if (!clean) return reply(this.running.wifi ? "ON" : "OFF");
+                if (!admin) return denied;
                 if (clean === "OFF") {
                     if (this.running.wifi) this.network(false);
                 } else if (clean === "ON") {
@@ -667,13 +630,11 @@ class SimBoard {
                     if (v === undefined) error = "Invalid value for T";
                     else {
                         this.store(s, v);
-                        // AuthenticationService::update()
-                        if (s.P === P.adminPassword || s.P === P.userPassword)
-                            this.accounts = { admin: this.value(P.adminPassword), user: this.value(P.userPassword) };
+                        if (s.P === P.adminPassword || s.P === P.userPassword) this.updateAccounts();
                     }
                 }
                 if (!error) return reply(pos);
-                return fail(`{"error":"${error}"${pos ? `,"position":"${pos}"` : ""}}`);
+                return fail(`{"error":"${error}"${pos ? `,"position":"${jsonEscape(pos)}"` : ""}}`, true);
             }
             case 410:
                 if (clean) return fail("This command doesn't take parameters");
@@ -697,6 +658,7 @@ class SimBoard {
                 const reset = hasTag(params, "RESET");
                 if (reset) {
                     this.resetSettings();
+                    this.updateAccounts();
                     this.log("settings reset");
                 }
                 if (!restart && !reset) return fail("Invalid parameters");

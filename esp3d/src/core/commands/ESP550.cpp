@@ -42,14 +42,8 @@ void ESP3DCommands::ESP550(int cmd_params_pos, ESP3DMessage* msg) {
   }
   tmpstr = get_clean_param(msg, cmd_params_pos);
   if (tmpstr.length() == 0) {
-    const ESP3DSettingDescription* settingPtr =
-        ESP3DSettings::getSettingPtr(ESP_ADMIN_PWD);
-    if (settingPtr) {
-      ok_msg = ESP3DSettings::readString(ESP_ADMIN_PWD);
-    } else {
-      hasError = true;
-      error_msg = "This setting is unknown";
-    }
+    hasError = true;
+    error_msg = "Password not displayable";
   } else {
     esp3d_log(
         "got %s param for a value of %s, is valid %d", tmpstr.c_str(),
@@ -60,6 +54,9 @@ void ESP3DCommands::ESP550(int cmd_params_pos, ESP3DMessage* msg) {
       if (!ESP3DSettings::writeString(ESP_ADMIN_PWD, tmpstr.c_str())) {
         hasError = true;
         error_msg = "Set value failed";
+      } else {
+        // the login takes the new password at once
+        AuthenticationService::update();
       }
     } else {
       hasError = true;

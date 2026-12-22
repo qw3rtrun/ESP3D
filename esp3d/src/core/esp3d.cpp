@@ -93,6 +93,8 @@ bool Esp3D::reset() {
     esp3d_log_e("Reset settings error");
     return false;
   }
+  // the login takes the default passwords at once
+  AuthenticationService::update();
   return true;
 }
 

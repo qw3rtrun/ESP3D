@@ -99,7 +99,7 @@ String NetConfig::localIP() {
 String NetConfig::localGW() {
   static String currentIP = "";
   if (WiFi.getMode() == WIFI_STA) {
-    currentIP = WiFi.localIP().toString();
+    currentIP = WiFi.gatewayIP().toString();
   } else if (WiFi.getMode() == WIFI_AP) {
     currentIP = WiFiConfig::getAPGateway().toString();
   }

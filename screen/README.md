@@ -51,8 +51,7 @@ is not its own to it, as if the page came from the board.
 - `/login`: `admin`/`admin` and `user`/`user`.
 - `/command`: every command of [docs/Commands.md](../docs/Commands.md), from
   `config/simboard.js`, which follows `core/commands/ESPxxx.cpp`: the same
-  access levels, value checks and answer text (including the firmware's
-  parameter parsing, and its quirks). Without `cmd`, 400; `ping` answers 200.
+  access levels, value checks, parameter parsing and answer text. Without `cmd`, 400; `ping` answers 200.
   It holds `[ESP400]`'s settings, plus the ones `[ESP401]` alone writes
   (`P=18` setup), and a running state taken from them at boot: the Wi-Fi
   mode and the bridges' ports. As on the board, a port, `[ESP130]OFF` or a
