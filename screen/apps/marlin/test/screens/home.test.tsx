@@ -5,6 +5,7 @@ import { FakeSocket } from "../mocks";
 import {
     button,
     byLabel,
+    cardFile,
     connectPrinter,
     flush,
     h1,
@@ -16,6 +17,7 @@ import {
     refusePrinter,
     renderApp,
     route,
+    setCard,
     settle,
     spySend,
     tick,
@@ -108,11 +110,16 @@ describe("Home", () => {
     it("replaces the Print card with the running job", async () => {
         renderApp("main");
         await printerOnline();
-        update(() => printer.startPrint(printer.storage.sd[4], 0.5));
+        setCard();
+        update(() => printer.startPrint(cardFile("benchy.gcode")));
+        expect(document.querySelector('a[href="#/printing"]')!.textContent).toContain("0 m in");
+        tick(5);
+        printerSays("SD printing byte 783360/1566720");
+        tick(55);
         expect(h1()).toBe("Printing 50%");
         const card = document.querySelector('a[href="#/printing"]')!;
-        expect(card.textContent).toContain("model.gcode");
-        expect(card.textContent).toContain("left");
+        expect(card.textContent).toContain("benchy.gcode");
+        expect(card.textContent).toContain("~1 m left");
         update(() => printer.pause());
         expect(h1()).toBe("Paused 50%");
         expect(card.textContent).toContain("Paused");

@@ -1,6 +1,6 @@
 import { useState } from "preact/hooks";
 import { go } from "@generic/core/app";
-import { hms } from "@generic/core/html";
+import { fileSize, hms } from "@generic/core/html";
 import { Icon } from "../core/icons";
 import { printer } from "../core/printer";
 import { Empty, Header, Stat, Toggle } from "../core/ui";
@@ -20,8 +20,6 @@ export function FinishedScreen() {
     const f = job.file;
     const stopped = job.status === "stopped";
     const color = stopped ? "orange" : "green";
-    const layers = f.layers ?? 0;
-    const filament = f.filament ?? 0;
 
     return (
         <div class="screen">
@@ -46,8 +44,8 @@ export function FinishedScreen() {
 
             <div class="grid-3">
                 <Stat k={stopped ? "Ran for" : "Total time"} v={hms(job.elapsed)} />
-                <Stat k="Filament" v={`${stopped ? (filament * job.progress).toFixed(1) : filament} m`} />
-                <Stat k="Layers" v={stopped ? `${Math.floor(job.progress * layers)}/${layers}` : String(layers)} />
+                <Stat k="Printed" v={`${Math.floor(job.progress * 100)}%`} />
+                <Stat k="Size" v={fileSize(f.size ?? 0)} />
             </div>
 
             <div class="card" style="flex-direction:row;align-items:center;gap:12px;height:64px;padding:0 16px">

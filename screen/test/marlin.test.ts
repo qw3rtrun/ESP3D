@@ -80,4 +80,64 @@ describe("Marlin emulator", () => {
             "ok",
         ]);
     });
+
+    it("lists its SD card with M20, long names with L", () => {
+        m.process("M20 L");
+        expect(out[0]).toBe("Begin file list");
+        expect(out).toContain("BENCHY~1.GCO 1566720 benchy.gcode");
+        expect(out).toContain("MODELS/GEARSE~1.GCO 2938880 gear_set.gcode");
+        expect(out.slice(-2)).toEqual(["End file list", "ok"]);
+        out = [];
+        m.process("M20");
+        expect(out[1]).toBe("BENCHY~1.GCO 1566720");
+        out = [];
+        m.process("M22");
+        m.process("M20");
+        expect(out).toEqual(["echo:SD card released", "ok", "echo:No media", "ok"]);
+    });
+
+    it("prints a file: M23, M24, progress with M27 and its auto-report, Done printing file", () => {
+        m.process("M27");
+        m.process("M23 CALIBR~1.GCO");
+        expect(out).toEqual(["Not SD printing", "ok", "echo:Now fresh file: CALIBR~1.GCO", "File opened: CALIBR~1.GCO Size: 215040", "File selected", "ok"]);
+        out = [];
+        m.process("M27 C");
+        m.process("M24");
+        m.process("M27 S2");
+        vi.advanceTimersByTime(60000);
+        expect(out[0]).toBe("Current file: CALIBR~1.GCO calibration_cube.gcode");
+        expect(out).toContain("SD printing byte 107520/215040");
+        m.process("M25"); // paused: no progress
+        vi.advanceTimersByTime(10000);
+        expect(out[out.length - 1]).toBe("SD printing byte 107520/215040");
+        m.process("M24");
+        vi.advanceTimersByTime(60000);
+        expect(out).toContain("Done printing file");
+        expect(out[out.length - 1]).toBe("Not SD printing");
+    });
+
+    it("aborts with M524, refuses unknown files, deletes with M30", () => {
+        m.process("M23 NOPE.GCO");
+        expect(out).toEqual(["echo:open failed, File: NOPE.GCO.", "ok"]);
+        m.process("M23 BENCHY~1.GCO");
+        m.process("M24");
+        out = [];
+        m.process("M30 BENCHY~1.GCO"); // printing it
+        m.process("M524");
+        m.process("M27");
+        m.process("M30 BENCHY~1.GCO");
+        expect(out).toEqual([
+            "Deletion failed, File: BENCHY~1.GCO.",
+            "ok",
+            "echo:Print aborted",
+            "ok",
+            "Not SD printing",
+            "ok",
+            "File deleted:BENCHY~1.GCO",
+            "ok",
+        ]);
+        out = [];
+        m.process("M20");
+        expect(out.some((l: string) => l.startsWith("BENCHY"))).toBe(false);
+    });
 });

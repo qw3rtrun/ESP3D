@@ -9,7 +9,7 @@ import { uart } from "@generic/core/uart";
 import { resetTerminal } from "@generic/screens/espterm";
 import { FakeSocket, MockEspAuth, MockEspCommands, MockEspFirmware, newSimBoard } from "./mocks";
 import { link } from "../src/core/link";
-import { Printer, printer } from "../src/core/printer";
+import { FileEntry, parseFileList, Printer, printer } from "../src/core/printer";
 import { HOME, routes, watchJobEnd } from "../src/routes";
 
 let unwatch: (() => void) | null = null;
@@ -122,11 +122,12 @@ const SETUP_ANSWERS: Record<string, string> = {
     M114: "X:0.00 Y:0.00 Z:0.00 E:0.00 Count X:0 Y:0 Z:0\nok\n",
     M119: "Reporting endstop status\nx_min: open\ny_min: open\nz_min: open\nok\n",
     M211: "  M211 S1 ; ON\n  Min:  X0.00 Y0.00 Z0.00   Max:  X220.00 Y220.00 Z250.00\nok\n",
+    M27: "Not SD printing\nok\n",
 };
 
 /**
  * A page opened before the printer connects: connect, answer the screen's own
- * queries (M155, M302, M211) as Marlin would, and stop at the first command
+ * queries (M155, M302, M211, M27) as Marlin would, and stop at the first command
  * the page itself sends (it opens once the printer is online). Returns the
  * socket with that command and the rest unanswered in ws.sent.
  */
@@ -135,7 +136,7 @@ export async function connectBehindPage(): Promise<FakeSocket> {
     await flush();
     const ws = FakeSocket.last();
     act(() => ws.accept());
-    for (const own of ["M155 S2", "M302", "M211"]) {
+    for (const own of ["M155 S2", "M302", "M211", "M27"]) {
         if (ws.sent[0]?.trim() !== own) throw new Error(`expected ${own}, got ${ws.sent[0]}`);
         ws.sent.shift();
         act(() => ws.receive(SETUP_ANSWERS[own] ?? "ok\n"));
@@ -152,6 +153,45 @@ export function answerSetup(ws = FakeSocket.last()) {
         act(() => ws.receive(SETUP_ANSWERS[cmd] ?? "ok\n"));
     }
     ws.sent.length = 0;
+}
+
+/**
+ * An SD card as M20 L lists it: 8.3 path, bytes, long name (none for OLD.GCO).
+ * At the root a folder and eight files: two pages of six.
+ */
+export const CARD = [
+    "BENCHY~1.GCO 1566720 benchy.gcode",
+    "CALIBR~1.GCO 215040 calibration_cube.gcode",
+    "MODELS/GEARSE~1.GCO 2938880 gear_set.gcode",
+    "MODELS/TOOLHO~1.GCO 1935360 tool_holder.gcode",
+    "PHONES~1.GCO 1239040 phone_stand.gcode",
+    "CABLEC~1.GCO 348160 cable_clip_x10.gcode",
+    "VASESP~1.GCO 778240 vase_spiral.gcode",
+    "TEMPTO~1.GCO 665600 temp_tower.gcode",
+    "HINGET~1.GCO 184320 hinge_test.gcode",
+    "OLD.GCO 1024",
+];
+
+/** The printer lists its card (the answer to M20 L). */
+export function cardSays(lines = CARD) {
+    printerSays("Begin file list", ...lines, "End file list", "ok");
+}
+
+/** Put a card in the model directly (no printer link), as if it had been listed. */
+export function setCard(lines = CARD): FileEntry[] {
+    printer.files = parseFileList(lines);
+    printer.sdInserted = true;
+    return printer.files;
+}
+
+/** A file of the model's card by its shown name, folders included. */
+export function cardFile(name: string, list = printer.files ?? []): FileEntry {
+    for (const f of list) {
+        if (f.name === name) return f;
+        const inner = f.children && cardFile(name, f.children);
+        if (inner) return inner;
+    }
+    return undefined as unknown as FileEntry;
 }
 
 /** The printer prints these lines on the link. */

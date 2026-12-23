@@ -100,7 +100,9 @@ is not its own to it, as if the page came from the board.
 - The UART's target (`--uart=`, or `ESP3D_UART`): by default it echoes each
   line (`echo: <line>`); `--uart=marlin` is the Marlin emulator
   (`config/targets/marlin.js`: moves, homing, heaters and their reports,
-  `M114`, `M119`, `M503`/`M500`/`M501` and the rest the marlin app sends);
+  `M114`, `M119`, `M503`/`M500`/`M501`, an SD card with a few files to list
+  and print (`M20`, `M23`/`M24`/`M25`, `M27`, `M30`, `M524`) and the rest the
+  marlin app sends);
   `--uart=<host:port>` is a TCP connection, e.g. to a serial-to-TCP tool or
   to Marlin's own simulator (MarlinSimulator, its serial port on TCP).
   `[ESP800]` says `Screen: marlin` with the emulator, else `generic`.
@@ -146,6 +148,9 @@ command's answer goes in both the firmware and `simboard.js`.
 Pages are addressed by hash (`#/wifi?back=main`); `back=` sets where the
 header's back button goes.
 
-The marlin app still simulates the print itself (the SD/USB file lists, a
-job's progress and power-loss recovery in `printer.ts`) until those pages are
-wired to the printer; everything else on it reads the real printer.
+The marlin app prints from the printer's SD card: `M20 L` lists it, `M23` +
+`M24` start a file, `M27` reports the progress (auto-reported with `M27 S2`
+where the printer can, polled otherwise), and `M1000` / `M1000 C` resume or
+forget a print after a power loss. Marlin does not say a file's print time,
+filament or layers, so the app shows its size and estimates the time left
+from the progress so far.

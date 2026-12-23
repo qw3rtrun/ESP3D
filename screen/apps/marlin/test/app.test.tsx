@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { ask, backOf, confirm, currentRoute, go, link, toast } from "@generic/core/app";
 import { FakeSocket } from "./mocks";
 import { ONLINE_ROUTES, OFFLINE_ROUTES } from "../src/routes";
-import { button, byLabel, flush, h1, nav, printer, printerOnline, renderApp, route, settle, tick, update } from "./helpers";
+import { button, byLabel, cardFile, flush, h1, nav, printer, printerOnline, printerSays, renderApp, route, setCard, settle, tick, update } from "./helpers";
 
 describe("links and routes", () => {
     it("builds hash links with query parameters", () => {
@@ -188,21 +188,25 @@ describe("confirm sheet", () => {
 });
 
 describe("job end", () => {
-    it("shows Finished when the print ends on the Printing screen", () => {
+    it("shows Finished when the print ends on the Printing screen", async () => {
+        setCard();
         renderApp("main");
-        update(() => printer.startPrint(printer.storage.sd[14], 0.99)); // hinge_test, 11 min
+        await printerOnline();
+        update(() => printer.startPrint(cardFile("hinge_test.gcode")));
         nav("printing");
-        tick(10);
+        printerSays("Done printing file");
         settle();
         expect(route()).toBe("finished");
         expect(h1()).toBe("Print finished");
     });
 
-    it("stays put when the print ends on another screen", () => {
+    it("stays put when the print ends on another screen", async () => {
+        setCard();
         renderApp("main");
-        update(() => printer.startPrint(printer.storage.sd[14], 0.99));
+        await printerOnline();
+        update(() => printer.startPrint(cardFile("hinge_test.gcode")));
         nav("tools");
-        tick(10);
+        printerSays("Done printing file");
         settle();
         expect(route()).toBe("tools");
     });

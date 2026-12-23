@@ -1,10 +1,16 @@
 import { confirm, link } from "@generic/core/app";
-import { duration, hms } from "@generic/core/html";
+import { duration, fileSize, hms } from "@generic/core/html";
 import { Icon, IconName } from "../core/icons";
-import { Heater, printer } from "../core/printer";
+import { Heater, Job, printer } from "../core/printer";
 import { Empty, Header } from "../core/ui";
 
 const RING = 2 * Math.PI * 86;
+
+/** "~25m", from the progress so far; "--" until there is enough of it. */
+function remainingText(job: Job): string {
+    const left = printer.remaining(job);
+    return left === null ? "--" : `~${duration(left)}`;
+}
 
 function TempCell({ label, h, color }: { label: string; h: Heater; color: string }) {
     const on = h.target > 0;
@@ -117,7 +123,7 @@ export function PrintingScreen() {
                             <span style="font-size:24px;color:var(--muted)">%</span>
                         </span>
                         <span style="font-size:13px;color:var(--muted)">
-                            Layer {printer.layerOf(job)} of {job.file.layers ?? 1}
+                            {job.reported ? `${fileSize(job.progress * (job.file.size ?? 0))} of ${fileSize(job.file.size ?? 0)}` : "Starting…"}
                         </span>
                     </div>
                 </div>
@@ -125,10 +131,10 @@ export function PrintingScreen() {
                     <Figure k="Elapsed" v={hms(job.elapsed)} />
                     <Figure
                         k="Remaining"
-                        v={`~${duration(printer.remaining(job))}`}
+                        v={remainingText(job)}
                         style="border-left:1px solid var(--line);border-right:1px solid var(--line);color:var(--green)"
                     />
-                    <Figure k="Z height" v={printer.pos.z.toFixed(2)} />
+                    <Figure k="Z height" v={printer.posKnown ? printer.pos.z.toFixed(2) : "--"} />
                 </div>
             </div>
 

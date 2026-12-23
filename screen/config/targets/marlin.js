@@ -11,6 +11,12 @@ const { EventEmitter } = require("events");
  * Heaters move toward their targets once a second; M155 / M154 turn on the
  * automatic temperature / position reports.
  *
+ * The SD card holds a few files (8.3 paths, long names, a folder): M20 lists
+ * them, M23 / M24 print one (the bytes read advance with the feed rate, so a
+ * file takes about PRINT_SECONDS), M25 pauses, M524 aborts, M27 reports (C:
+ * the file, S: auto-report), M30 deletes, and "Done printing file" ends it.
+ * M1000 (power-loss recovery) has nothing saved: just ok.
+ *
  * Covers what the marlin app uses; anything else answers
  * `echo:Unknown command: "<line>"` and ok, as Marlin does.
  */
@@ -36,6 +42,18 @@ const EEPROM = () => [
 ];
 const t1 = (n) => n.toFixed(1);
 
+/** About how long the emulator takes to "print" a file at 100% speed, seconds. */
+const PRINT_SECONDS = 120;
+
+/** The card: [8.3 path, long name, bytes]. */
+const CARD = () => [
+    ["BENCHY~1.GCO", "benchy.gcode", 1566720],
+    ["CALIBR~1.GCO", "calibration_cube.gcode", 215040],
+    ["PHONES~1.GCO", "phone_stand.gcode", 1239040],
+    ["MODELS/GEARSE~1.GCO", "gear_set.gcode", 2938880],
+    ["MODELS/VASESP~1.GCO", "vase_spiral.gcode", 778240],
+];
+
 class Marlin extends EventEmitter {
     constructor() {
         super();
@@ -55,6 +73,7 @@ class Marlin extends EventEmitter {
         this.seconds = 0;
         this.timer = setInterval(() => this.tick(), 1000);
         this.eeprom = EEPROM();
+        this.card = { mounted: true, files: CARD(), open: null, printing: false, pos: 0, report: 0 };
         this.stored = JSON.stringify(this.eeprom);
     }
 
@@ -277,6 +296,61 @@ class Marlin extends EventEmitter {
                 this.say(...out);
                 return null;
             }
+            case "M20": {
+                const c = this.card;
+                if (!c.mounted) return (this.say("echo:No media"), null);
+                this.say(
+                    "Begin file list",
+                    ...c.files.map(([path, long, size]) => (has("L") ? `${path} ${size} ${long}` : `${path} ${size}`)),
+                    "End file list"
+                );
+                return null;
+            }
+            case "M21":
+                this.card.mounted = true;
+                this.say("echo:SD card ok");
+                return null;
+            case "M22":
+                this.card = { ...this.card, mounted: false, open: null, printing: false };
+                this.say("echo:SD card released");
+                return null;
+            case "M23": {
+                const name = rest.join(" ");
+                const f = this.card.mounted && this.card.files.find(([path, long]) => path.toUpperCase() === name.toUpperCase() || long === name);
+                if (!f) return (this.say(`echo:open failed, File: ${name}.`), null);
+                this.card.open = f;
+                this.card.pos = 0;
+                this.say(`echo:Now fresh file: ${f[0]}`, `File opened: ${f[0]} Size: ${f[2]}`, "File selected");
+                return null;
+            }
+            case "M24":
+                if (this.card.open) this.card.printing = true;
+                return null;
+            case "M25":
+                this.card.printing = false;
+                return null;
+            case "M524":
+                if (this.card.open) this.say("echo:Print aborted");
+                this.card.open = null;
+                this.card.printing = false;
+                return null;
+            case "M27": {
+                const c = this.card;
+                if (has("C")) return (this.say(`Current file: ${c.open ? `${c.open[0]} ${c.open[1]}` : "(no file)"}`), null);
+                if (has("S")) return ((c.report = word("S") || 0), null);
+                this.say(this.sdStatus());
+                return null;
+            }
+            case "M30": {
+                const name = rest.join(" ");
+                const i = this.card.files.findIndex(([path]) => path.toUpperCase() === name.toUpperCase());
+                if (i < 0 || this.card.open === this.card.files[i]) return (this.say(`Deletion failed, File: ${name}.`), null);
+                this.card.files.splice(i, 1);
+                this.say(`File deleted:${name}`);
+                return null;
+            }
+            case "M1000":
+                return null;
             case "M81":
                 this.say("echo:Power off (simulated)");
                 return null;
@@ -334,8 +408,23 @@ class Marlin extends EventEmitter {
         });
     }
 
+    sdStatus() {
+        const c = this.card;
+        return c.open ? `SD printing byte ${Math.floor(c.pos)}/${c.open[2]}` : "Not SD printing";
+    }
+
     tick() {
         this.seconds++;
+        const c = this.card;
+        if (c.printing && c.open) {
+            c.pos = Math.min(c.open[2], c.pos + ((c.open[2] / PRINT_SECONDS) * this.feed) / 100);
+            if (c.pos >= c.open[2]) {
+                this.say("Done printing file");
+                c.open = null;
+                c.printing = false;
+            }
+        }
+        if (c.report && this.seconds % c.report === 0) this.say(this.sdStatus());
         for (const [id, h] of Object.entries(this.heaters)) {
             const goal = h.target > 0 ? h.target : AMBIENT;
             const diff = goal - h.current;

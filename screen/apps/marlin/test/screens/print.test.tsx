@@ -1,122 +1,156 @@
-/* The printing flow: Files, Confirm, Printing, Tuning, Finished, Recovery. */
+/* The printing flow: Files, Confirm, Printing, Tuning, Finished, Recovery, on the printer's SD card. */
 import { fireEvent, screen } from "@testing-library/preact";
-import { describe, expect, it } from "vitest";
-import { button, byLabel, h1, nav, printer, renderApp, route, settle, spySend, tick, update } from "../helpers";
+import { describe, expect, it, vi } from "vitest";
+import {
+    button,
+    byLabel,
+    cardFile,
+    cardSays,
+    connectBehindPage,
+    connectPrinter,
+    h1,
+    nav,
+    printer,
+    printerSays,
+    renderApp,
+    route,
+    setCard,
+    settle,
+    spySend,
+    tick,
+    update,
+} from "../helpers";
 
 const rows = () => [...document.querySelectorAll(".file-row")].map((r) => r.querySelector(".ellipsis")!.textContent);
-const radio = (name: string) => screen.getByRole("radio", { name });
 const confirmSheet = () => fireEvent.click(document.querySelector(".sheet .btn-red, .sheet .btn-green")!);
+const benchy = () => cardFile("benchy.gcode");
+/** The value under a Printing figure's label. */
+const figure = (label: string) => screen.getByText(label).nextElementSibling!.textContent;
 
 describe("Files", () => {
-    it("lists six items per page with a pager", () => {
+    it("reads the card when it opens (M20 L) and lists it", async () => {
+        renderApp("files", { offline: true });
+        const ws = await connectBehindPage();
+        expect(ws.sent).toEqual(["M20 L\n"]);
+        expect(screen.getByText("Reading the SD card…")).toBeTruthy();
+        cardSays();
+        expect(rows()[0]).toBe("MODELS");
+        expect(rows()[1]).toBe("benchy.gcode");
+    });
+
+    it("lists folders first, six items per page with a pager", () => {
+        setCard();
         renderApp("files");
         expect(h1()).toBe("Print");
-        expect(rows()).toEqual([
-            "Marble Machine",
-            "Iron Man MK6 Suit",
-            "Soldering Fingers.gcode",
-            "OTTO_head_v3.gcode",
-            "model.gcode",
-            "calibration_cube.gcode",
-        ]);
-        expect(screen.getByText("Page 1 of 3 · 16 items")).toBeTruthy();
+        expect(rows()).toEqual(["MODELS", "benchy.gcode", "calibration_cube.gcode", "phone_stand.gcode", "cable_clip_x10.gcode", "vase_spiral.gcode"]);
+        expect(screen.getByText("Page 1 of 2 · 9 items")).toBeTruthy();
         expect((byLabel("Previous page") as HTMLButtonElement).disabled).toBe(true);
     });
 
-    it("shows folder size, file size and time, NEW and the last printed file", () => {
+    it("shows a folder's count, a file's size, the 8.3 name without a long one, and the last printed file", () => {
+        setCard();
+        printer.lastPrinted = "BENCHY~1.GCO";
         renderApp("files");
-        expect(screen.getByText("Folder · 14 files")).toBeTruthy();
-        expect(screen.getByText("2.4 MB · 1 h 52 m")).toBeTruthy();
-        expect(screen.getAllByText("NEW")).toHaveLength(1);
-        expect(document.querySelector(".file-row.last")!.textContent).toContain("model.gcode");
+        expect(screen.getByText("Folder · 2 files")).toBeTruthy();
+        expect(screen.getByText("1.5 MB")).toBeTruthy();
+        expect(document.querySelector(".file-row.last")!.textContent).toContain("benchy.gcode");
+        fireEvent.click(byLabel("Next page"));
+        expect(rows()).toEqual(["temp_tower.gcode", "hinge_test.gcode", "OLD.GCO"]);
     });
 
     it("pages with the buttons and by swiping", () => {
+        setCard();
         renderApp("files");
         fireEvent.click(byLabel("Next page"));
-        expect(rows()[0]).toBe("benchy.gcode");
-        fireEvent.click(byLabel("Next page"));
-        expect(screen.getByText("Page 3 of 3 · 16 items")).toBeTruthy();
-        expect(rows()).toHaveLength(4);
+        expect(screen.getByText("Page 2 of 2 · 9 items")).toBeTruthy();
         expect((byLabel("Next page") as HTMLButtonElement).disabled).toBe(true);
-
         const s = document.querySelector(".screen")!;
         fireEvent.touchStart(s, { touches: [{ clientX: 100 }] });
         fireEvent.touchEnd(s, { changedTouches: [{ clientX: 300 }] }); // swipe right = previous
-        expect(screen.getByText("Page 2 of 3 · 16 items")).toBeTruthy();
+        expect(screen.getByText("Page 1 of 2 · 9 items")).toBeTruthy();
         fireEvent.touchStart(s, { touches: [{ clientX: 300 }] });
         fireEvent.touchEnd(s, { changedTouches: [{ clientX: 280 }] }); // too short
-        expect(screen.getByText("Page 2 of 3 · 16 items")).toBeTruthy();
+        expect(screen.getByText("Page 1 of 2 · 9 items")).toBeTruthy();
     });
 
     it("opens folders and goes back up", () => {
+        setCard();
         renderApp("files");
-        fireEvent.click(button(/^Marble Machine/));
-        expect(h1()).toBe("Marble Machine");
-        expect(rows()[0]).toBe("marble_part_01.gcode");
-        expect(screen.getByText("Page 1 of 3 · 14 items")).toBeTruthy();
+        fireEvent.click(button(/^MODELS/));
+        expect(h1()).toBe("MODELS");
+        expect(rows()).toEqual(["gear_set.gcode", "tool_holder.gcode"]);
         fireEvent.click(byLabel("Up one folder"));
         expect(h1()).toBe("Print");
     });
 
-    it("switches to the USB drive", () => {
-        renderApp("files");
-        fireEvent.click(radio("USB drive"));
-        expect(rows()).toEqual(["drawer_handle.gcode", "plant_pot.gcode", "raspberry_case.gcode"]);
-        expect(screen.getByText("Page 1 of 1 · 3 items")).toBeTruthy();
-    });
-
-    it("shows an empty state when the SD card is removed or a folder is empty", () => {
+    it("says when there is no card, while it reads, and when it is empty", () => {
         printer.sdInserted = false;
         renderApp("files");
-        expect(screen.getByText("SD card removed")).toBeTruthy();
-        fireEvent.click(radio("USB drive"));
-        expect(rows()).toHaveLength(3);
-        printer.storage.usb = [];
-        update(() => printer.setSdInserted(false));
-        expect(screen.getByText("This folder is empty")).toBeTruthy();
+        expect(screen.getByText("No SD card")).toBeTruthy();
+        printer.sdInserted = null;
+        nav("main");
+        nav("files");
+        expect(screen.getByText("Reading the SD card…")).toBeTruthy();
+        setCard([]);
+        nav("main");
+        nav("files");
+        expect(screen.getByText("No files on the SD card")).toBeTruthy();
+    });
+
+    it("reads the card again on Refresh", () => {
+        setCard();
+        renderApp("files");
+        const list = vi.spyOn(printer, "listFiles");
+        fireEvent.click(byLabel("Refresh"));
+        expect(list).toHaveBeenCalledTimes(1);
     });
 
     it("opening a file selects it and asks to confirm", () => {
+        setCard();
         renderApp("files");
-        fireEvent.click(button(/^OTTO_head_v3/));
+        fireEvent.click(button(/^benchy/));
         settle();
         expect(route()).toBe("confirm");
-        expect(printer.selectedFile!.name).toBe("OTTO_head_v3.gcode");
+        expect(printer.selectedFile).toMatchObject({ name: "benchy.gcode", path: "BENCHY~1.GCO" });
     });
 });
 
 describe("Confirm print", () => {
-    const pick = (name: string) => (printer.selectedFile = printer.storage.sd.find((f) => f.name === name)!);
+    const pick = (name: string) => (printer.selectedFile = cardFile(name));
 
-    it("shows the file and its stats", () => {
-        pick("model.gcode");
+    it("shows the file, its size and its name on the card", () => {
+        setCard();
+        pick("gear_set.gcode");
         renderApp("confirm");
         expect(h1()).toBe("Start print?");
-        expect(screen.getByText("model.gcode")).toBeTruthy();
-        expect(screen.getByText("38 m")).toBeTruthy();
-        expect(screen.getByText("3.2 m")).toBeTruthy();
-        expect(screen.getByText("890 KB")).toBeTruthy();
+        expect(screen.getByText("gear_set.gcode")).toBeTruthy();
+        expect(screen.getByText("2.8 MB")).toBeTruthy();
+        expect(screen.getByText("MODELS/GEARSE~1.GCO")).toBeTruthy();
     });
 
     it("toggles the finish sound and auto power off", () => {
-        pick("model.gcode");
+        setCard();
+        pick("benchy.gcode");
         renderApp("confirm");
         fireEvent.click(screen.getByRole("switch", { name: "Sound when finished" }));
         fireEvent.click(screen.getByRole("switch", { name: "Power off after cool-down" }));
         expect(printer.options).toMatchObject({ finishSound: false, autoOff: true });
     });
 
-    it("starts the print", () => {
-        pick("model.gcode");
+    it("starts the print with the file's 8.3 path", () => {
+        setCard();
+        pick("gear_set.gcode");
         renderApp("confirm");
+        const sent = spySend();
         fireEvent.click(button("Start print"));
         settle();
+        expect(sent().slice(0, 2)).toEqual(["M23 MODELS/GEARSE~1.GCO", "M24"]);
         expect(route()).toBe("printing");
-        expect(printer.job!.file.name).toBe("model.gcode");
+        expect(printer.job!.file.name).toBe("gear_set.gcode");
     });
 
     it("deletes the file after confirmation", () => {
+        setCard();
         pick("benchy.gcode");
         renderApp("confirm");
         const sent = spySend();
@@ -129,14 +163,15 @@ describe("Confirm print", () => {
         confirmSheet();
         return Promise.resolve().then(() => {
             settle();
-            expect(sent()).toEqual(["M30 benchy.gcode"]);
+            expect(sent()).toEqual(["M30 BENCHY~1.GCO"]);
             expect(route()).toBe("files");
         });
     });
 
     it("is busy while another job runs, and says so with no file", () => {
-        pick("model.gcode");
-        printer.startPrint(printer.storage.sd[5]);
+        setCard();
+        pick("benchy.gcode");
+        printer.startPrint(cardFile("hinge_test.gcode"));
         renderApp("confirm");
         expect((button("Printer busy") as HTMLButtonElement).disabled).toBe(true);
         fireEvent.click(button("Schedule"));
@@ -156,34 +191,44 @@ describe("Printing", () => {
         expect(document.querySelector('a[href="#/files"]')).toBeTruthy();
     });
 
-    it("shows progress, layer, times, temperatures and rates", () => {
-        printer.startPrint(printer.storage.sd[4], 0.5); // model.gcode
+    it("shows the printer's progress, the time so far and left, temperatures and rates", async () => {
+        setCard();
         renderApp("printing");
-        tick(1);
-        expect(h1()).toBe("model.gcode");
-        expect(screen.getByText("Printing")).toBeTruthy();
-        expect(screen.getByText("Layer 25 of 48")).toBeTruthy();
-        expect(screen.getByText("00:00:01")).toBeTruthy();
-        expect(screen.getByText("~19 m")).toBeTruthy();
+        await connectPrinter();
+        update(() => printer.startPrint(benchy()));
+        expect(h1()).toBe("benchy.gcode");
+        expect(screen.getByText("Starting…")).toBeTruthy();
+        expect(figure("Remaining")).toBe("--"); // not enough progress yet
+        tick(5);
+        printerSays("SD printing byte 783360/1566720");
+        tick(55);
+        expect(screen.getByText("50")).toBeTruthy();
+        expect(screen.getByText("765 KB of 1.5 MB")).toBeTruthy();
+        expect(screen.getByText("00:01:00")).toBeTruthy();
+        expect(figure("Remaining")).toBe("~1 m");
         expect(screen.getByText("of 200°")).toBeTruthy();
-        expect(screen.getByText("off")).toBeTruthy(); // nozzle 2
         expect(screen.getAllByText("100%")).toHaveLength(3);
-        const ring = document.querySelectorAll(".ring circle")[1];
-        expect(ring.getAttribute("opacity")).toBe("1");
+        expect(document.querySelectorAll(".ring circle")[1].getAttribute("opacity")).toBe("1");
     });
 
-    it("pauses and resumes", () => {
-        printer.startPrint(printer.storage.sd[4]);
+    it("pauses with M25 and resumes with M24, counting time only while printing", () => {
+        setCard();
+        printer.startPrint(benchy());
         renderApp("printing");
+        const sent = spySend();
         expect(document.querySelectorAll(".ring circle")[1].getAttribute("opacity")).toBe("0");
         fireEvent.click(button("Pause"));
         expect(screen.getByText("Paused")).toBeTruthy();
+        tick(5);
+        expect(printer.job!.elapsed).toBe(0);
         fireEvent.click(button("Resume"));
         expect(printer.job!.status).toBe("printing");
+        expect(sent()).toEqual(["M25", "M24"]);
     });
 
     it("stops only after confirmation, then shows Finished", async () => {
-        printer.startPrint(printer.storage.sd[4]);
+        setCard();
+        printer.startPrint(benchy());
         renderApp("printing");
         fireEvent.click(byLabel("Stop print"));
         fireEvent.click(button("Cancel"));
@@ -199,7 +244,8 @@ describe("Printing", () => {
     });
 
     it("links to tuning", () => {
-        printer.startPrint(printer.storage.sd[4]);
+        setCard();
+        printer.startPrint(benchy());
         renderApp("printing");
         expect(byLabel("Tune").getAttribute("href")).toBe("#/tuning");
     });
@@ -209,7 +255,9 @@ describe("Tuning", () => {
     const value = (label: string) => byLabel(`Raise ${label}`).previousElementSibling!.textContent;
 
     it("steps every value live and respects the limits", () => {
-        printer.startPrint(printer.storage.sd[4], 0.62);
+        setCard();
+        printer.startPrint(benchy());
+        printer.job!.progress = 0.62;
         renderApp("tuning");
         expect(screen.getByText("Applies live · 62% done")).toBeTruthy();
         const sent = spySend();
@@ -235,7 +283,8 @@ describe("Tuning", () => {
     });
 
     it("Reset restores 100 % rates, zero offset and the start temperatures", () => {
-        printer.startPrint(printer.storage.sd[4]);
+        setCard();
+        printer.startPrint(benchy());
         renderApp("tuning");
         fireEvent.click(byLabel("Raise Print speed"));
         fireEvent.click(byLabel("Raise Nozzle 1"));
@@ -265,30 +314,34 @@ describe("Finished", () => {
         expect(screen.getByText("No finished print yet")).toBeTruthy();
     });
 
-    it("shows the totals of a finished print", () => {
-        // 1 s before the end of the 38 min model.gcode
-        printer.startPrint(printer.storage.sd[4], 1 - 1 / (38 * 60));
-        printer.job!.elapsed = 38 * 60 - 1;
-        tick(1);
-        renderApp("finished");
+    it("shows the totals when the printer says it is done", async () => {
+        setCard();
+        renderApp("main");
+        await connectPrinter();
+        update(() => printer.startPrint(benchy()));
+        tick(5);
+        printerSays("SD printing byte 1566000/1566720", "Done printing file");
+        nav("finished");
         expect(h1()).toBe("Print finished");
-        expect(screen.getByText("00:38:00")).toBeTruthy();
-        expect(screen.getByText("3.2 m")).toBeTruthy();
-        expect(screen.getByText("48")).toBeTruthy();
+        expect(screen.getByText("00:00:05")).toBeTruthy();
+        expect(screen.getByText("100%")).toBeTruthy();
+        expect(screen.getByText("1.5 MB")).toBeTruthy();
     });
 
-    it("shows partial totals of a stopped print", () => {
-        printer.startPrint(printer.storage.sd[4], 0.5);
+    it("shows how far a stopped print got", () => {
+        setCard();
+        printer.startPrint(benchy());
+        printer.job!.progress = 0.5;
         printer.stop();
         renderApp("finished");
         expect(h1()).toBe("Print stopped");
         expect(screen.getByText("Ran for")).toBeTruthy();
-        expect(screen.getByText("1.6 m")).toBeTruthy();
-        expect(screen.getByText("24/48")).toBeTruthy();
+        expect(screen.getByText("50%")).toBeTruthy();
     });
 
     it("Done turns heaters off unless Keep heaters on", () => {
-        printer.startPrint(printer.storage.sd[4]);
+        setCard();
+        printer.startPrint(benchy());
         printer.stop();
         renderApp("finished");
         fireEvent.click(screen.getByRole("switch", { name: "Keep heaters on" }));
@@ -303,17 +356,19 @@ describe("Finished", () => {
     });
 
     it("prints again", () => {
-        printer.startPrint(printer.storage.sd[4]);
+        setCard();
+        printer.startPrint(benchy());
         printer.stop();
         renderApp("finished");
         fireEvent.click(button("Print again"));
         settle();
         expect(route()).toBe("printing");
-        expect(printer.job!.file.name).toBe("model.gcode");
+        expect(printer.job!.file.name).toBe("benchy.gcode");
     });
 
     it("deletes the file after confirmation", async () => {
-        printer.startPrint(printer.storage.sd[4]);
+        setCard();
+        printer.startPrint(benchy());
         printer.stop();
         renderApp("finished");
         fireEvent.click(button("Delete file"));
@@ -321,43 +376,45 @@ describe("Finished", () => {
         await Promise.resolve();
         settle();
         expect(route()).toBe("main");
-        expect(printer.storage.sd.map((f) => f.name)).not.toContain("model.gcode");
+        expect(printer.files!.map((f) => f.name)).not.toContain("benchy.gcode");
     });
 });
 
 describe("Recovery", () => {
-    it("shows the saved job", () => {
+    it("explains power-loss recovery and says whether it is on", () => {
         renderApp("recovery");
-        expect(screen.getByText("Unfinished print found")).toBeTruthy();
-        expect(screen.getByText("62%")).toBeTruthy();
-        expect(screen.getByText("112.40")).toBeTruthy();
-        expect(screen.getByText("00:23")).toBeTruthy();
+        expect(screen.getByText("After a power loss")).toBeTruthy();
+        expect(screen.getByText(/Power-loss recovery is on/)).toBeTruthy();
+        update(() => printer.setAutosave(false));
+        expect(screen.getByText(/Power-loss recovery is off/)).toBeTruthy();
     });
 
-    it("resumes the print", () => {
+    it("resumes with M1000 and asks the printer which file", () => {
         renderApp("recovery");
+        const sent = spySend();
         fireEvent.click(button("Resume print"));
         settle();
+        expect(sent()).toEqual(["M1000"]);
         expect(route()).toBe("printing");
-        expect(printer.job!.progress).toBe(0.62);
+        expect(printer.job!.file.name).toBe("Resumed print");
     });
 
-    it("discards after confirmation", async () => {
+    it("discards with M1000 C after confirmation", async () => {
         renderApp("recovery");
+        const sent = spySend();
         fireEvent.click(button("Discard"));
         confirmSheet();
         await Promise.resolve();
         settle();
+        expect(sent()).toEqual(["M1000 C"]);
         expect(route()).toBe("main");
-        expect(printer.recovery).toBeNull();
     });
 
-    it("cannot resume while printing, and is empty when nothing was saved", () => {
-        printer.startPrint(printer.storage.sd[5]);
+    it("cannot resume while printing", () => {
+        setCard();
+        printer.startPrint(benchy());
         renderApp("recovery?back=files");
         expect((button("Resume print") as HTMLButtonElement).disabled).toBe(true);
         expect(byLabel("Back").getAttribute("href")).toBe("#/files");
-        update(() => printer.discardRecovery());
-        expect(screen.getByText("No unfinished print")).toBeTruthy();
     });
 });

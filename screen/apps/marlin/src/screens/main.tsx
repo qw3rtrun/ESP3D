@@ -4,7 +4,7 @@ import { board } from "@generic/core/board";
 import { duration } from "@generic/core/html";
 import { Icon, IconName } from "../core/icons";
 import { link as printerLink } from "../core/link";
-import { Heater, printer } from "../core/printer";
+import { Heater, Job, printer } from "../core/printer";
 import { LinkStatus, ProgressBar, startPrinter, Toggle } from "../core/ui";
 
 /** [route, label, sub, icon, accent, needs the printer] */
@@ -43,7 +43,7 @@ function PrintCard() {
             >
                 <div class="col" style="gap:4px">
                     <span style="font-size:24px;font-weight:700;letter-spacing:-0.02em">Print</span>
-                    <span style="font-size:14px;font-weight:500">Choose a file from SD or USB</span>
+                    <span style="font-size:14px;font-weight:500">Choose a file on the SD card</span>
                 </div>
                 <span style="width:52px;height:52px;border-radius:16px;background:var(--on-red);color:var(--red);display:grid;place-items:center">
                     <Icon name="printer" size={26} />
@@ -63,7 +63,7 @@ function PrintCard() {
                 <span class="ellipsis" style="flex:1;font-size:15px;font-weight:600">
                     {job.file.name}
                 </span>
-                <span class="cap">{paused ? "Paused" : `~${duration(printer.remaining(job))} left`}</span>
+                <span class="cap">{paused ? "Paused" : remaining(job)}</span>
                 <span class="mono" style={`font-size:18px;color:${color}`}>
                     {Math.floor(job.progress * 100)}%
                 </span>
@@ -71,6 +71,12 @@ function PrintCard() {
             <ProgressBar pct={job.progress * 100} color={color} />
         </a>
     );
+}
+
+/** "~25m left", or the time so far until there is enough progress to tell. */
+function remaining(job: Job): string {
+    const left = printer.remaining(job);
+    return left === null ? `${duration(job.elapsed)} in` : `~${duration(left)} left`;
 }
 
 const LINK_TITLE = { off: "Offline mode", connecting: "Connecting…", offline: "Printer offline", busy: "Printer in use" } as const;

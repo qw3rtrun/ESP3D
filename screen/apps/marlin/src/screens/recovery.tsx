@@ -1,13 +1,18 @@
+/*
+ * Power-loss recovery. With it on (M413 S1), Marlin saves where a print is
+ * and can pick it up after a power loss: M1000 resumes, M1000 C forgets it.
+ * It does not tell the host what it saved, so this page offers both and the
+ * printer's own reports take over once it prints again.
+ */
 import { backOf, confirm, go, link, ScreenProps } from "@generic/core/app";
-import { hms } from "@generic/core/html";
 import { Icon } from "../core/icons";
 import { printer } from "../core/printer";
-import { Empty, Header, ProgressBar, Stat } from "../core/ui";
+import { Header } from "../core/ui";
 
 async function discard() {
     const ok = await confirm({
         title: "Discard the unfinished print?",
-        body: "The saved position is deleted and the print cannot be resumed.",
+        body: "The position the printer saved is deleted and the print cannot be resumed.",
         confirmLabel: "Discard",
         danger: true,
     });
@@ -17,56 +22,26 @@ async function discard() {
 }
 
 export function RecoveryScreen({ params }: ScreenProps) {
-    const r = printer.recovery;
     const back = backOf(params, "main");
-    if (!r) {
-        return (
-            <div class="screen">
-                <Header title="Recovery" back={back} />
-                <Empty icon="history" title="No unfinished print">
-                    After a power loss the last job shows up here so you can pick it up again.
-                </Empty>
-            </div>
-        );
-    }
-    const pct = Math.floor(r.progress * 100);
+    const on = printer.options.autosave;
     return (
         <div class="screen">
             <Header title="Recovery" back={back} />
 
-            <div class="fill" style="display:flex;flex-direction:column;justify-content:center;gap:16px">
-                <div style="display:flex;flex-direction:column;align-items:center;gap:12px;text-align:center">
-                    <span style="width:84px;height:84px;border-radius:42px;background:var(--orange-tint-2);color:var(--orange);display:grid;place-items:center">
-                        <Icon name="zap" size={40} />
-                    </span>
-                    <span style="font-size:24px;font-weight:700;letter-spacing:-0.01em">Unfinished print found</span>
-                    <span class="opt" style="font-size:14px;color:var(--muted);line-height:1.45;max-width:300px">
-                        Power was lost during a print. The printer saved where it stopped and can pick up from that layer.
-                    </span>
-                </div>
-
-                <div style="background:var(--surface);border-radius:22px;padding:16px;display:flex;flex-direction:column;gap:12px">
-                    <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px">
-                        <span class="ellipsis" style="font-size:16px;font-weight:600">
-                            {r.file.name}
-                        </span>
-                        <span class="mono" style="font-size:15px;color:var(--orange)">
-                            {pct}%
-                        </span>
-                    </div>
-                    <ProgressBar pct={pct} color="var(--orange)" />
-                    <div class="grid-3">
-                        <Stat k="X" v={r.x.toFixed(2)} onBg />
-                        <Stat k="Y" v={r.y.toFixed(2)} onBg />
-                        <Stat k="Z" v={r.z.toFixed(2)} onBg />
-                        <Stat k="Nozzle" v={`${r.nozzle}°`} onBg color="var(--orange)" />
-                        <Stat k="Bed" v={`${r.bed}°`} onBg color="var(--blue)" />
-                        <Stat k="Fan" v={`${r.fan}%`} onBg />
-                        <Stat k="Speed" v={`${r.speed}%`} onBg />
-                        <Stat k="Flow" v={`${r.flow}%`} onBg />
-                        <Stat k="Elapsed" v={hms(r.elapsed).slice(0, 5)} onBg />
-                    </div>
-                </div>
+            <div class="fill" style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;text-align:center">
+                <span style="width:84px;height:84px;border-radius:42px;background:var(--orange-tint-2);color:var(--orange);display:grid;place-items:center">
+                    <Icon name="zap" size={40} />
+                </span>
+                <span style="font-size:24px;font-weight:700;letter-spacing:-0.01em">After a power loss</span>
+                <span class="opt" style="font-size:14px;color:var(--muted);line-height:1.45;max-width:300px">
+                    If the power went off during a print, the printer may have saved where it stopped and can pick up from there.
+                </span>
+                <span class="cap">
+                    Power-loss recovery is {on ? "on" : "off"} ·{" "}
+                    <a href={link("tuning")} class="text-btn" style="display:inline">
+                        change
+                    </a>
+                </span>
             </div>
 
             <button

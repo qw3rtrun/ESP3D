@@ -1,10 +1,14 @@
+/*
+ * Print: the files of the printer's SD card (M20 L), read when the page opens
+ * and again on Refresh; a folder opens in place, a file goes to Start print.
+ */
 import { ComponentChildren } from "preact";
-import { useRef, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import { go, link } from "@generic/core/app";
-import { duration, fileSize } from "@generic/core/html";
+import { fileSize } from "@generic/core/html";
 import { Icon } from "../core/icons";
-import { FileEntry, printer, StorageId } from "../core/printer";
-import { Empty, Pager, Seg } from "../core/ui";
+import { FileEntry, printer } from "../core/printer";
+import { Empty, Pager } from "../core/ui";
 
 const PER_PAGE = 6;
 
@@ -18,7 +22,7 @@ function Thumb({ bg, color, children }: { bg: string; color: string; children: C
 
 function Row({ f, onOpen }: { f: FileEntry; onOpen: () => void }) {
     const folder = f.type === "folder";
-    const last = !folder && f.name === printer.lastPrinted;
+    const last = !folder && f.path === printer.lastPrinted;
     return (
         <button class={`file-row${last ? " last" : ""}`} onClick={onOpen}>
             {folder ? (
@@ -34,24 +38,22 @@ function Row({ f, onOpen }: { f: FileEntry; onOpen: () => void }) {
                 <span class="ellipsis" style="font-size:15px;font-weight:600">
                     {f.name}
                 </span>
-                <span class="cap ellipsis">
-                    {folder ? `Folder · ${f.children?.length ?? 0} files` : `${fileSize(f.size ?? 0)} · ${duration(f.duration ?? 0)}`}
-                </span>
+                <span class="cap ellipsis">{folder ? `Folder · ${f.children?.length ?? 0} files` : fileSize(f.size ?? 0)}</span>
             </span>
             {folder && <Icon name="chevronRight" size={18} style="color:var(--muted)" />}
-            {f.isNew && <span style="font-size:11px;font-weight:700;color:var(--on-red);background:var(--red);border-radius:6px;padding:3px 6px">NEW</span>}
             {last && <Icon name="play" size={18} style="color:var(--red)" />}
         </button>
     );
 }
 
 export function FilesScreen() {
-    const [src, setSrc] = useState<StorageId>("sd");
     const [path, setPath] = useState<string[]>([]);
     const [page, setPage] = useState(0);
     const touchX = useRef<number | null>(null);
 
-    let items = printer.storage[src];
+    useEffect(() => printer.listFiles(), []);
+
+    let items = printer.files ?? [];
     for (const name of path) items = items.find((f) => f.type === "folder" && f.name === name)?.children ?? [];
     const pages = Math.max(1, Math.ceil(items.length / PER_PAGE));
     const p = Math.min(page, pages - 1);
@@ -67,20 +69,22 @@ export function FilesScreen() {
     };
 
     let list;
-    if (src === "sd" && !printer.sdInserted) {
+    if (printer.sdInserted === false) {
         list = (
-            <Empty icon="sdCard" title="SD card removed">
-                Insert a card to see its files
+            <Empty icon="sdCard" title="No SD card">
+                Insert a card in the printer to see its files
             </Empty>
         );
+    } else if (printer.files === null) {
+        list = <Empty icon="sdCard" title="Reading the SD card…" />;
     } else if (!items.length) {
-        list = <Empty title="This folder is empty" />;
+        list = <Empty title={path.length ? "This folder is empty" : "No files on the SD card"} />;
     } else {
         const rows = items.slice(p * PER_PAGE, (p + 1) * PER_PAGE);
         list = (
             <div class="fill" style={`display:grid;grid-template-rows:repeat(${PER_PAGE},minmax(0,1fr));gap:8px`}>
                 {rows.map((f) => (
-                    <Row key={f.name} f={f} onOpen={() => open(f)} />
+                    <Row key={f.path} f={f} onOpen={() => open(f)} />
                 ))}
             </div>
         );
@@ -115,40 +119,13 @@ export function FilesScreen() {
                     </a>
                 )}
                 <h1>{path.length ? path[path.length - 1] : "Print"}</h1>
-                <a href={link("recovery", { back: "files" })} class="icon-btn" aria-label="Last job">
+                <button class="icon-btn" aria-label="Refresh" onClick={() => printer.listFiles()}>
+                    <Icon name="refresh" size={20} />
+                </button>
+                <a href={link("recovery", { back: "files" })} class="icon-btn" aria-label="Power-loss recovery">
                     <Icon name="history" size={20} />
                 </a>
             </div>
-
-            <Seg
-                items={[
-                    {
-                        value: "sd",
-                        label: (
-                            <>
-                                <Icon name="sdCard" size={18} />
-                                SD card
-                            </>
-                        ),
-                    },
-                    {
-                        value: "usb",
-                        label: (
-                            <>
-                                <Icon name="usb" size={18} />
-                                USB drive
-                            </>
-                        ),
-                    },
-                ]}
-                value={src}
-                onPick={(v) => {
-                    setSrc(v);
-                    setPath([]);
-                    setPage(0);
-                }}
-                style="border-radius:14px;--seg-h:44px;--seg-fs:14px;--seg-r:11px"
-            />
 
             {list}
 

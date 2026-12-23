@@ -1,5 +1,5 @@
 import { backOf, confirm, go, ScreenProps, toast } from "@generic/core/app";
-import { duration, fileSize } from "@generic/core/html";
+import { fileSize } from "@generic/core/html";
 import { Icon } from "../core/icons";
 import { FileEntry, printer } from "../core/printer";
 import { Empty, Header, ModelPreview, Stat, Toggle } from "../core/ui";
@@ -50,10 +50,9 @@ export function ConfirmScreen({ params }: ScreenProps) {
                 <span class="ellipsis" style="font-size:20px;font-weight:700">
                     {f.name}
                 </span>
-                <div class="grid-3">
-                    <Stat k="Est. time" v={duration(f.duration ?? 0)} />
-                    <Stat k="Filament" v={`${f.filament ?? 0} m`} />
+                <div class="grid-2">
                     <Stat k="Size" v={fileSize(f.size ?? 0)} />
+                    <Stat k="On the card" v={f.path} />
                 </div>
             </div>
 

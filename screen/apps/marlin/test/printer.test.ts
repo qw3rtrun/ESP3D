@@ -1,12 +1,12 @@
 /*
  * The printer model: the console log fed by the printer link, state changes,
- * the G-code each action emits, and the one-second simulation (heaters, print
- * progress) the pages not yet wired still use.
+ * the G-code each action emits, the SD card and the print job as the printer
+ * reports them.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { link, QUEUE_MAX } from "../src/core/link";
-import { FileEntry, HISTORY_LENGTH, parsePosition, parseTemps, Printer, TEMP_INTERVAL } from "../src/core/printer";
-import { connectPrinter, printerSays, refusePrinter, sentLines } from "./helpers";
+import { FileEntry, HISTORY_LENGTH, parseFileList, parsePosition, parseTemps, Printer, TEMP_INTERVAL } from "../src/core/printer";
+import { CARD, connectPrinter, printerSays, refusePrinter, sentLines } from "./helpers";
 import { FakeSocket } from "./mocks";
 
 let p: Printer;
@@ -21,7 +21,20 @@ beforeEach(() => {
 const sec = (n = 1) => vi.advanceTimersByTime(n * 1000);
 /** n-th newest console line */
 const last = (n = 1) => p.log[p.log.length - n];
-const file = (name: string) => p.storage.sd.find((f) => f.name === name)!;
+/** A file of p's card by its shown name, folders included. */
+const file = (name: string, list = p.files ?? []): FileEntry => {
+    for (const f of list) {
+        if (f.name === name) return f;
+        const inner = f.children && file(name, f.children);
+        if (inner) return inner;
+    }
+    return undefined as unknown as FileEntry;
+};
+/** p's card as listed by M20 L. */
+const insertCard = () => {
+    p.files = parseFileList(CARD);
+    p.sdInserted = true;
+};
 
 describe("console log", () => {
     // The shared link, played by FakeSocket; this printer listens to it.
@@ -414,6 +427,7 @@ describe("filament", () => {
         printerSays("  M211 S1 ; ON", "  Min:  X0.00 Y0.00 Z0.00   Max:  X200.00 Y210.00 Z180.00", "ok P15 B3");
         expect(p.machine.buildSize).toEqual({ x: 200, y: 210, z: 180 });
         expect(p.log).toEqual([]);
+        printerSays("Not SD printing", "ok"); // M27
         // the same query typed in the console is logged
         p.send("M302 P1");
         printerSays("echo:Cold extrudes are enabled (min temp 170C)", "ok P15 B3");
@@ -506,52 +520,85 @@ describe("settings from M503", () => {
     });
 });
 
-describe("files", () => {
-    it("has two pages and a half of SD files and a USB drive", () => {
-        expect(p.storage.sd).toHaveLength(16);
-        expect(p.storage.usb).toHaveLength(3);
-        expect(p.storage.sd[0].children).toHaveLength(14);
+describe("the SD card", () => {
+    it("parses M20 L: 8.3 paths, sizes, long names, folders first", () => {
+        const list = parseFileList(["/BENCHY~1.GCO 1566720 benchy.gcode", "MODELS/A~1.GCO 10 a.gcode", "MODELS/DEEP/B.GCO 20", "OLD.GCO 1024", "junk"]);
+        expect(list.map((f) => [f.type, f.name, f.path])).toEqual([
+            ["folder", "MODELS", "MODELS"],
+            ["file", "benchy.gcode", "BENCHY~1.GCO"],
+            ["file", "OLD.GCO", "OLD.GCO"],
+        ]);
+        expect(list[1].size).toBe(1566720);
+        expect(list[0].children!.map((f) => f.name)).toEqual(["DEEP", "a.gcode"]);
+        expect(list[0].children![0].children).toEqual([{ name: "B.GCO", path: "MODELS/DEEP/B.GCO", type: "file", size: 20 }]);
     });
 
-    it("deletes a file with M30, also inside folders, and unselects it", () => {
+    describe("from the printer", () => {
+        let off: () => void;
+        beforeEach(async () => {
+            off = p.attachLink();
+            await connectPrinter();
+        });
+        afterEach(() => off());
+
+        it("lists the card with M20 L, quietly", () => {
+            p.listFiles();
+            expect(FakeSocket.last().sent.slice(-1)[0]).toBe("M20 L\n");
+            printerSays("Begin file list", ...CARD, "End file list", "ok");
+            expect(p.sdInserted).toBe(true);
+            expect(p.files!.map((f) => f.name)).toContain("benchy.gcode");
+            expect(p.log.some((l) => l.text.includes("BENCHY"))).toBe(false);
+        });
+
+        it("knows when there is no card, and lists it again when one is inserted", () => {
+            printerSays("echo:No media", "ok");
+            expect(p.sdInserted).toBe(false);
+            expect(p.files).toEqual([]);
+            const list = vi.spyOn(p, "listFiles");
+            printerSays("echo:SD card ok");
+            expect(p.sdInserted).toBe(true);
+            expect(list).toHaveBeenCalledTimes(1);
+            printerSays("echo:Media removed");
+            expect(p.sdInserted).toBe(false);
+        });
+    });
+
+    it("deletes a file with M30 and its 8.3 path, also inside folders, unselects it and lists again", () => {
+        insertCard();
         const f = file("benchy.gcode");
         p.selectedFile = f;
         p.deleteFile(f);
-        expect(sent()).toEqual(["M30 benchy.gcode"]);
-        expect(p.storage.sd.map((x) => x.name)).not.toContain("benchy.gcode");
+        expect(sent()).toEqual(["M30 BENCHY~1.GCO"]); // and M20 L, quietly
+        expect(p.files!.map((x) => x.name)).not.toContain("benchy.gcode");
         expect(p.selectedFile).toBeNull();
 
-        const nested = p.storage.sd[0].children![0];
-        p.deleteFile(nested);
-        expect(p.storage.sd[0].children).toHaveLength(13);
-    });
-
-    it("tracks the SD card being removed", () => {
-        p.setSdInserted(false);
-        expect(p.sdInserted).toBe(false);
+        p.deleteFile(file("gear_set.gcode"));
+        expect(sent()).toContain("M30 MODELS/GEARSE~1.GCO");
+        expect(file("MODELS").children).toHaveLength(1);
     });
 });
 
 describe("print jobs", () => {
-    it("starts a print: selects the file, heats from memory, resets rates", () => {
-        const f = file("Soldering Fingers.gcode");
+    beforeEach(insertCard);
+
+    it("starts a print: selects the file by path, asks for reports, heats from memory, resets rates", () => {
+        const f = file("gear_set.gcode");
         p.rates.speed = 150;
         p.startPrint(f);
-        expect(sent()).toEqual(["M23 Soldering Fingers.gcode", "M24", "M104 S200 T0", "M140 S60"]);
-        expect(p.job).toMatchObject({ file: f, status: "printing", progress: 0, elapsed: 0, startTargets: { e0: 200, bed: 60 } });
-        expect(f.isNew).toBe(false);
-        expect(p.lastPrinted).toBe(f.name);
+        expect(sent()).toEqual(["M23 MODELS/GEARSE~1.GCO", "M24", "M104 S200 T0", "M140 S60"]); // and M27 S2, quietly
+        expect(p.job).toMatchObject({ file: f, status: "printing", progress: 0, elapsed: 0, reported: false, startTargets: { e0: 200, bed: 60 } });
+        expect(p.lastPrinted).toBe("MODELS/GEARSE~1.GCO");
         expect(p.rates).toEqual({ speed: 100, flow: 100, fan: 100 });
     });
 
     it("keeps heater targets that are already set", () => {
         p.setTarget("e0", 230);
-        p.startPrint(file("model.gcode"));
+        p.startPrint(file("benchy.gcode"));
         expect(p.job!.startTargets.e0).toBe(230);
     });
 
     it("pauses with M25, resumes with M24 and stops with M524", () => {
-        p.startPrint(file("model.gcode"));
+        p.startPrint(file("benchy.gcode"));
         p.pause();
         expect(p.job!.status).toBe("paused");
         p.resume();
@@ -569,33 +616,91 @@ describe("print jobs", () => {
         expect(sent()).toEqual([]);
     });
 
-    it("advances while printing, not while paused", () => {
-        p.startPrint(file("model.gcode")); // 38 min, 48 layers
-        sec(60);
+    it("estimates the time left from the progress so far", () => {
+        p.startPrint(file("benchy.gcode"));
         const job = p.job!;
-        expect(job.elapsed).toBe(60);
-        expect(job.progress).toBeCloseTo(60 / (38 * 60), 5);
-        expect(p.layerOf(job)).toBe(2);
-        expect(p.pos.z).toBeCloseTo(0.4, 5);
-        expect(p.remaining(job)).toBeCloseTo(37 * 60, 5);
-        p.pause();
-        sec(60);
-        expect(job.elapsed).toBe(60);
+        expect(p.remaining(job)).toBeNull();
+        job.elapsed = 600;
+        job.progress = 0.25;
+        expect(p.remaining(job)).toBe(1800);
     });
 
-    it("print speed scales progress and the remaining time", () => {
-        p.startPrint(file("model.gcode"));
-        p.setRate("speed", 200);
-        sec(60);
-        expect(p.job!.progress).toBeCloseTo(120 / (38 * 60), 5);
-        expect(p.remaining(p.job!)).toBeCloseTo((38 * 60 - 120) / 2, 5);
-    });
+    describe("from the printer", () => {
+        let off: () => void;
+        let ws: FakeSocket;
+        beforeEach(async () => {
+            off = p.attachLink();
+            ws = await connectPrinter();
+        });
+        afterEach(() => off());
 
-    it("finishes when progress reaches 100 %", () => {
-        p.startPrint(file("hinge_test.gcode"), 0.99); // 11 min
-        sec(10);
-        expect(p.job).toBeNull();
-        expect(p.lastJob).toMatchObject({ status: "finished", progress: 1 });
+        it("takes the progress from M27's reports, keeps them out of the log, counts time while printing", () => {
+            p.startPrint(file("benchy.gcode"));
+            sec(5);
+            printerSays("SD printing byte 391680/1566720");
+            sec(25);
+            const job = p.job!;
+            expect(job).toMatchObject({ reported: true, progress: 0.25, elapsed: 30 });
+            expect(p.log.some((l) => l.text.startsWith("SD printing"))).toBe(false);
+            p.pause();
+            sec(30);
+            expect(job.elapsed).toBe(30);
+        });
+
+        it("polls M27 when no report comes", () => {
+            p.startPrint(file("benchy.gcode"));
+            printerSays("ok", "ok", "ok", "ok", "ok"); // M23, M24, M27 S2, M104, M140
+            ws.sent.length = 0;
+            sec(2);
+            expect(ws.sent).not.toContain("M27\n"); // the auto-report may still come
+            sec(2);
+            printerSays("ok"); // M105, the temperature poll
+            sec(1);
+            expect(ws.sent).toContain("M27\n");
+        });
+
+        it("finishes on Done printing file", () => {
+            p.startPrint(file("benchy.gcode"));
+            printerSays("SD printing byte 100/1566720", "Done printing file");
+            expect(p.job).toBeNull();
+            expect(p.lastJob).toMatchObject({ status: "finished", progress: 1 });
+        });
+
+        it("ends a reported job when the printer is no longer printing", () => {
+            p.startPrint(file("benchy.gcode"));
+            printerSays("Not SD printing"); // before its first report: still starting
+            expect(p.job).not.toBeNull();
+            printerSays("SD printing byte 783360/1566720", "Not SD printing");
+            expect(p.lastJob).toMatchObject({ status: "stopped", progress: 0.5 });
+        });
+
+        it("drops a job the printer could not open, or never started", () => {
+            p.startPrint(file("benchy.gcode"));
+            printerSays("echo:open failed, File: BENCHY~1.GCO.");
+            expect(p.job).toBeNull();
+            p.startPrint(file("benchy.gcode"));
+            sec(11);
+            expect(p.job).toBeNull();
+            expect(p.log[p.log.length - 1].text).toBe("Not printing: the printer did not start benchy.gcode");
+        });
+
+        it("picks up a print already running, its file from M27 C", () => {
+            printerSays("SD printing byte 500/1000");
+            expect(p.job).toMatchObject({ progress: 0.5, reported: true, file: { size: 1000 } });
+            expect(ws.sent[ws.sent.length - 1]).toBe("M27 C\n");
+            printerSays("Current file: MODELS/GEARSE~1.GCO gear_set.gcode", "ok");
+            expect(p.job!.file).toMatchObject({ name: "gear_set.gcode", path: "MODELS/GEARSE~1.GCO" });
+        });
+
+        it("follows the printer's own pause, resume and cancel (host actions)", () => {
+            p.startPrint(file("benchy.gcode"));
+            printerSays("//action:paused");
+            expect(p.job!.status).toBe("paused");
+            printerSays("//action:resumed");
+            expect(p.job!.status).toBe("printing");
+            printerSays("//action:cancel");
+            expect(p.lastJob!.status).toBe("stopped");
+        });
     });
 
     it("tunes speed, flow and fan with M220 / M221 / M106", () => {
@@ -621,24 +726,16 @@ describe("print jobs", () => {
 });
 
 describe("power-loss recovery", () => {
-    it("starts with a saved job", () => {
-        expect(p.recovery).toMatchObject({ progress: 0.62, z: 4.2 });
-    });
-
-    it("resumes with M1000 from the saved position and progress", () => {
-        const r = p.recovery!;
+    it("resumes with M1000 and asks which file", () => {
         p.resumeRecovery();
-        expect(sent()[0]).toBe("M1000");
-        expect(p.recovery).toBeNull();
-        expect(p.job).toMatchObject({ file: r.file, progress: 0.62, elapsed: r.elapsed });
-        expect(p.pos).toEqual({ x: r.x, y: r.y, z: r.z });
+        expect(sent()).toEqual(["M1000"]); // and M27 S2, M27 C, quietly
+        expect(p.job).toMatchObject({ status: "printing", reported: false, file: { name: "Resumed print" } });
+        p.resumeRecovery(); // a job runs: nothing more
+        expect(sent()).toHaveLength(1);
     });
 
     it("discards with M1000 C", () => {
         p.discardRecovery();
-        expect(sent()).toEqual(["M1000 C"]);
-        expect(p.recovery).toBeNull();
-        p.resumeRecovery(); // nothing left to resume
         expect(sent()).toEqual(["M1000 C"]);
     });
 });
@@ -649,9 +746,4 @@ describe("settings", () => {
         p.setOption("language", "Deutsch");
         expect(p.options).toMatchObject({ warnSound: false, language: "Deutsch" });
     });
-});
-
-it("model files carry size, time, filament and layers", () => {
-    const f: FileEntry = file("model.gcode");
-    expect(f).toMatchObject({ type: "file", size: 890 * 1024, duration: 38 * 60, filament: 3.2, layers: 48 });
 });

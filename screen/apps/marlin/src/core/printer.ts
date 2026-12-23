@@ -6,8 +6,16 @@
  * Heater temperatures come from the printer: Marlin's auto-report (M155 S2,
  * asked for on every connect) or, if it has none, M105 every 2 seconds.
  * The position comes from M114, asked for quietly when Motion opens and after
- * every move; the endstops from M119, polled while Endstops is open. Print
- * progress is still simulated until its pages are wired.
+ * every move; the endstops from M119, polled while Endstops is open.
+ *
+ * Printing is from the printer's SD card: M20 L lists it (8.3 paths, sizes,
+ * long names), M23 + M24 start a file, M25 / M24 pause and resume, M524
+ * stops, M30 deletes. The job follows the printer: its progress is M27's
+ * bytes read (auto-reported with M27 S2, polled with M27 otherwise),
+ * "Done printing file" or "Not SD printing" end it, and on connect M27 finds
+ * a print already running (M27 C names its file). Marlin does not say the
+ * print time, filament or layers of a file; elapsed time is counted here and
+ * the remaining time estimated from it.
  *
  * G-code lives here when the screen reads the answer or sends a sequence;
  * single commands it only fires (M84, M500, M600, M701...) are sent by
@@ -20,7 +28,6 @@ export type HeaterId = "e0" | "e1" | "bed";
 export type Axis = "x" | "y" | "z";
 export type JobStatus = "printing" | "paused" | "finished" | "stopped";
 export type LogKind = "cmd" | "ok" | "warn";
-export type StorageId = "sd" | "usb";
 
 export interface Heater {
     current: number;
@@ -28,42 +35,27 @@ export interface Heater {
 }
 
 export interface FileEntry {
+    /** Shown: the long name when the printer gives it (M20 L), else its 8.3 name. */
     name: string;
+    /** What M23 and M30 take: the 8.3 path on the card, "MODELS/GEARSE~1.GCO". */
+    path: string;
     type: "file" | "folder";
     /** bytes */
     size?: number;
-    /** estimated print time, seconds */
-    duration?: number;
-    /** metres */
-    filament?: number;
-    layers?: number;
-    isNew?: boolean;
     children?: FileEntry[];
 }
 
 export interface Job {
     file: FileEntry;
     status: JobStatus;
-    /** 0..1 */
+    /** 0..1: the bytes the printer has read of the file (M27) */
     progress: number;
-    /** seconds */
+    /** seconds printing, counted here (not while paused) */
     elapsed: number;
+    /** A progress report came from the printer for this job: it really runs. */
+    reported: boolean;
     /** targets when the job started, used by Tuning > Reset */
     startTargets: { e0: number; bed: number };
-}
-
-export interface RecoveryInfo {
-    file: FileEntry;
-    progress: number;
-    x: number;
-    y: number;
-    z: number;
-    nozzle: number;
-    bed: number;
-    fan: number;
-    speed: number;
-    flow: number;
-    elapsed: number;
 }
 
 export interface LogLine {
@@ -93,54 +85,40 @@ export const PRESETS: readonly Preset[] = [
 export const HISTORY_LENGTH = 300;
 const LOG_LENGTH = 18;
 
-function gfile(name: string, sizeKb: number, minutes: number, extra: Partial<FileEntry> = {}): FileEntry {
-    return {
-        name,
-        type: "file",
-        size: sizeKb * 1024,
-        duration: minutes * 60,
-        filament: round(minutes * 0.085, 1),
-        layers: Math.max(10, Math.round(minutes * 1.25)),
-        ...extra,
-    };
-}
-
-function folder(name: string, count: number, prefix: string): FileEntry {
-    const children: FileEntry[] = [];
-    for (let i = 1; i <= count; i++) {
-        children.push(gfile(`${prefix}_${String(i).padStart(2, "0")}.gcode`, 300 + ((i * 137) % 900), 12 + ((i * 29) % 90)));
+/**
+ * The card from an M20 listing (the lines between "Begin file list" and
+ * "End file list"): "PATH SIZE [LONG NAME]" each, paths with "/" in folders.
+ * Folders come first, then the files, in the printer's order.
+ */
+export function parseFileList(lines: string[]): FileEntry[] {
+    const root: FileEntry[] = [];
+    for (const line of lines) {
+        const m = /^\/?(\S+)\s+(\d+)(?:\s+(.+?))?\s*$/.exec(line);
+        if (!m) continue;
+        const parts = m[1].split("/");
+        let dir = root;
+        for (let i = 0; i < parts.length - 1; i++) {
+            const path = parts.slice(0, i + 1).join("/");
+            let f = dir.find((e) => e.type === "folder" && e.path === path);
+            if (!f) dir.push((f = { name: parts[i], path, type: "folder", children: [] }));
+            dir = f.children!;
+        }
+        const long = m[3]?.split("/").pop();
+        dir.push({ name: long || parts[parts.length - 1], path: m[1], type: "file", size: Number(m[2]) });
     }
-    return { name, type: "folder", children };
+    const sort = (list: FileEntry[]): FileEntry[] => {
+        list.forEach((f) => f.children && sort(f.children));
+        return list.sort((a, b) => (a.type === b.type ? 0 : a.type === "folder" ? -1 : 1));
+    };
+    return sort(root);
 }
 
-const MODEL_GCODE = gfile("model.gcode", 890, 38, { filament: 3.2, layers: 48 });
+/** Seconds between SD progress reports (M27 S) or polls (M27). */
+export const SD_INTERVAL = 2;
+/** A job the printer has not reported on after this long did not start (open failed, nothing to resume). */
+const START_TIMEOUT = 10;
 
-function mockSd(): FileEntry[] {
-    return [
-        folder("Marble Machine", 14, "marble_part"),
-        folder("Iron Man MK6 Suit", 38, "mk6_piece"),
-        gfile("Soldering Fingers.gcode", 2458, 112, { isNew: true }),
-        gfile("OTTO_head_v3.gcode", 5222, 250),
-        MODEL_GCODE,
-        gfile("calibration_cube.gcode", 210, 14),
-        gfile("benchy.gcode", 1530, 96, { isNew: true }),
-        gfile("phone_stand.gcode", 1210, 71),
-        gfile("cable_clip_x10.gcode", 340, 22),
-        gfile("gear_set.gcode", 2870, 143),
-        gfile("vase_spiral.gcode", 760, 64),
-        gfile("lithophane.gcode", 3980, 185),
-        gfile("tool_holder.gcode", 1890, 118),
-        gfile("spool_holder.gcode", 2240, 131),
-        gfile("hinge_test.gcode", 180, 11),
-        gfile("temp_tower.gcode", 650, 47),
-    ];
-}
-
-function mockUsb(): FileEntry[] {
-    return [gfile("drawer_handle.gcode", 420, 29), gfile("plant_pot.gcode", 2310, 166, { isNew: true }), gfile("raspberry_case.gcode", 1720, 102)];
-}
-
-/** Seconds between temperature reports (M155) or polls (M105). */
+/** Seconds between temperature reports/** Seconds between temperature reports (M155) or polls (M105). */
 export const TEMP_INTERVAL = 2;
 /** How long a target set here wins over the printer's report (the command is on its way). */
 const TARGET_HOLD_MS = 3000;
@@ -290,24 +268,17 @@ export class Printer {
     job: Job | null = null;
     /** The last job that ended, for the Finished screen. */
     lastJob: Job | null = null;
-    recovery: RecoveryInfo | null = {
-        file: MODEL_GCODE,
-        progress: 0.62,
-        x: 112.4,
-        y: 98.1,
-        z: 4.2,
-        nozzle: 205,
-        bed: 60,
-        fan: 100,
-        speed: 100,
-        flow: 100,
-        elapsed: 23 * 60 + 41,
-    };
-
-    storage: Record<StorageId, FileEntry[]> = { sd: mockSd(), usb: mockUsb() };
-    sdInserted = true;
-    lastPrinted = "model.gcode";
+    /** The card's files from the last M20, folders holding theirs; null until read. */
+    files: FileEntry[] | null = null;
+    /** A card is in and mounted; null until the printer says. */
+    sdInserted: boolean | null = null;
+    /** 8.3 path of the last file started here */
+    lastPrinted = "";
     selectedFile: FileEntry | null = null;
+    /** M20 being read: its lines so far. */
+    private listing: string[] | null = null;
+    /** When the last M27 progress report came (ms). */
+    private sdReportAt = 0;
 
     /** The printer's settings from the last M503; null until one was read. */
     eeprom: EepromSetting[] | null = null;
@@ -405,8 +376,9 @@ export class Printer {
             this.switches = this.reading = null;
             this.pollPending = false;
             this.eeprom = this.eepromReading = null;
-            // temperature reports, the cold extrusion limit, the travel limits
-            if (link.state === "online") this.ask(`M155 S${TEMP_INTERVAL}`, "M302", "M211");
+            this.listing = null;
+            // temperature reports, the cold extrusion limit, the travel limits, a print already running
+            if (link.state === "online") this.ask(`M155 S${TEMP_INTERVAL}`, "M302", "M211", "M27");
             this.changed();
         });
         return () => {
@@ -466,12 +438,82 @@ export class Printer {
         if (cold) this.machine.extrudeMinTemp = cold[1] === "en" ? 0 : Number(cold[2]);
         const ok = /^ok\b/.test(line);
         if (this.eepromReading) this.readEepromLine(line, ok);
+        if (this.readCardLine(line)) return false;
         // A report the printer sent on its own (M155): read, not logged.
         if (temps && !ok && line.includes("/")) {
             this.autoReport = true;
             return false;
         }
         return true;
+    }
+
+    /**
+     * The card and the job: M20's listing, media changes, M27's reports and
+     * file, the end of a print, host actions. True for a report to keep out
+     * of the log (M27's progress, sent every few seconds).
+     */
+    private readCardLine(line: string): boolean {
+        const text = line.replace(/^echo:\s*/, "").trim();
+        if (this.listing) {
+            if (text === "End file list") {
+                this.files = parseFileList(this.listing);
+                this.sdInserted = true;
+                this.listing = null;
+            } else this.listing.push(line);
+            return false;
+        }
+        if (text === "Begin file list") {
+            this.listing = [];
+            return false;
+        }
+        if (/^(No SD card|No media|SD init fail|SD card released|Media removed|SD card removed)/i.test(text)) {
+            this.sdInserted = false;
+            this.files = [];
+            return false;
+        }
+        if (/^(SD card ok|Media inserted|SD card inserted)/i.test(text)) {
+            const was = this.sdInserted;
+            this.sdInserted = true;
+            if (was === false) this.listFiles();
+            return false;
+        }
+        const sd = /^SD printing byte (\d+)\/(\d+)/.exec(text);
+        if (sd) {
+            this.sdReportAt = Date.now();
+            const total = Number(sd[2]);
+            if (!this.job) {
+                // a print this page did not start (or started before it opened): its file comes with M27 C
+                this.job = this.newJob({ name: "Print", path: "", type: "file", size: total });
+                this.ask("M27 C");
+            }
+            this.job.reported = true;
+            this.job.file.size ??= total;
+            if (total > 0) this.job.progress = Math.min(1, Number(sd[1]) / total);
+            return true;
+        }
+        if (text === "Not SD printing") {
+            this.sdReportAt = Date.now();
+            const job = this.job;
+            if (job?.reported) this.endJob(job.progress >= 0.99 ? "finished" : "stopped");
+            return true;
+        }
+        if (text === "Done printing file") {
+            if (this.job) this.job.progress = 1;
+            this.endJob("finished");
+            return false;
+        }
+        const current = /^Current file: (\S+)(?: (.+))?$/.exec(text);
+        if (current && this.job && current[1] !== "(no") {
+            const f = this.job.file;
+            this.job.file = { ...f, path: current[1], name: current[2] || current[1].split("/").pop()! };
+            return false;
+        }
+        if (/^open failed, File:/.test(text) && this.job && !this.job.reported) this.job = null;
+        // HOST_ACTION_COMMANDS: the printer paused, resumed or cancelled on its own (its screen, a runout)
+        if (this.job && /^\/\/action:pause(d)?\b/.test(text)) this.job.status = "paused";
+        if (this.job && /^\/\/action:resume(d)?\b/.test(text)) this.job.status = "printing";
+        if (this.job && /^\/\/action:cancel\b/.test(text)) this.endJob("stopped");
+        return false;
     }
 
     private readEepromLine(line: string, ok: boolean) {
@@ -597,36 +639,46 @@ export class Printer {
 
     // ----------------------------------------------------------------- files
 
-    deleteFile(file: FileEntry) {
-        this.send(`M30 ${file.name}`);
-        const drop = (list: FileEntry[]): FileEntry[] => list.filter((f) => f !== file).map((f) => (f.children ? { ...f, children: drop(f.children) } : f));
-        this.storage = { sd: drop(this.storage.sd), usb: drop(this.storage.usb) };
-        if (this.selectedFile === file) this.selectedFile = null;
-        this.changed();
+    /** Read the card's files (M20 L: with long names where the printer has them), quietly. */
+    listFiles() {
+        this.listing = null;
+        this.ask("M20 L");
     }
 
-    setSdInserted(inserted: boolean) {
-        this.sdInserted = inserted;
+    /** Delete a file from the card (M30), then read the card again. */
+    deleteFile(file: FileEntry) {
+        this.send(`M30 ${file.path}`);
+        const drop = (list: FileEntry[]): FileEntry[] => list.filter((f) => f !== file).map((f) => (f.children ? { ...f, children: drop(f.children) } : f));
+        if (this.files) this.files = drop(this.files);
+        if (this.selectedFile === file) this.selectedFile = null;
+        this.listFiles();
         this.changed();
     }
 
     // ------------------------------------------------------------------ jobs
 
-    startPrint(file: FileEntry, progress = 0, elapsed = 0) {
-        this.send(`M23 ${file.name}`, "M24");
-        file.isNew = false;
-        this.lastPrinted = file.name;
+    private newJob(file: FileEntry): Job {
+        this.sdReportAt = Date.now(); // the first report is due in SD_INTERVAL
+        return {
+            file,
+            status: "printing",
+            progress: 0,
+            elapsed: 0,
+            reported: false,
+            startTargets: { e0: this.heaters.e0.target, bed: this.heaters.bed.target },
+        };
+    }
+
+    /** Print a file of the card: select it (M23), start (M24), and have the printer report its progress. */
+    startPrint(file: FileEntry) {
+        this.send(`M23 ${file.path}`, "M24");
+        this.ask(`M27 S${SD_INTERVAL}`);
+        this.lastPrinted = file.path;
         if (this.heaters.e0.target === 0) this.setTarget("e0", this.heatMemory.e0);
         if (this.heaters.bed.target === 0) this.setTarget("bed", this.heatMemory.bed);
         this.rates = { speed: 100, flow: 100, fan: 100 };
         this.zOffset = 0;
-        this.job = {
-            file,
-            status: "printing",
-            progress,
-            elapsed,
-            startTargets: { e0: this.heaters.e0.target, bed: this.heaters.bed.target },
-        };
+        this.job = this.newJob(file);
         this.changed();
     }
 
@@ -693,22 +745,25 @@ export class Printer {
         this.changed();
     }
 
+    /**
+     * Power-loss recovery: resume what the printer saved (M1000). Marlin says
+     * nothing about it until it prints again; the job's file comes with M27 C.
+     */
     resumeRecovery() {
-        const r = this.recovery;
-        if (!r) return;
+        if (this.job) return;
         this.send("M1000");
-        this.recovery = null;
-        this.pos = { x: r.x, y: r.y, z: r.z };
-        this.startPrint(r.file, r.progress, r.elapsed);
-    }
-
-    discardRecovery() {
-        this.send("M1000 C");
-        this.recovery = null;
+        this.ask(`M27 S${SD_INTERVAL}`, "M27 C");
+        this.job = this.newJob({ name: "Resumed print", path: "", type: "file" });
         this.changed();
     }
 
-    // ------------------------------------------------------------ simulation
+    /** Forget what the printer saved for power-loss recovery (M1000 C). */
+    discardRecovery() {
+        this.send("M1000 C");
+        this.changed();
+    }
+
+    // ------------------------------------------------------------------ clock
 
     private tick() {
         // Temperatures: the printer's. Without auto-report, ask every TEMP_INTERVAL.
@@ -728,26 +783,24 @@ export class Printer {
         const job = this.job;
         if (job && job.status === "printing") {
             job.elapsed += 1;
-            const total = job.file.duration || 600;
-            job.progress = Math.min(1, job.progress + this.rates.speed / 100 / total);
-            this.pos.z = round(this.layerOf(job) * 0.2 + this.zOffset, 2);
-            if (job.progress >= 1) {
-                this.endJob("finished");
-                return;
+            if (!job.reported && job.elapsed > START_TIMEOUT) {
+                // the printer never said it prints this (open failed, nothing to resume): no job
+                this.job = null;
+                this.pushLog({ text: `Not printing: the printer did not start ${job.file.name}`, kind: "warn" });
             }
+        }
+        // Progress: the printer's auto-report (M27 S), else a poll when it is late.
+        if (this.job && this.attached && link.state === "online" && link.idle && Date.now() - this.sdReportAt > (SD_INTERVAL + 1) * 1000) {
+            this.sdReportAt = Date.now();
+            this.ask("M27");
         }
         this.changed();
     }
 
-    layerOf(job: Job): number {
-        const layers = job.file.layers || 1;
-        return Math.min(layers, Math.floor(job.progress * layers) + 1);
-    }
-
-    /** Remaining time estimate of a running job, seconds. */
-    remaining(job: Job): number {
-        const total = job.file.duration || 600;
-        return ((1 - job.progress) * total * 100) / this.rates.speed;
+    /** Remaining time of a running job, seconds, from its progress so far; null until it can tell. */
+    remaining(job: Job): number | null {
+        if (job.progress < 0.01 || job.elapsed < 10) return null;
+        return (job.elapsed * (1 - job.progress)) / job.progress;
     }
 }
 

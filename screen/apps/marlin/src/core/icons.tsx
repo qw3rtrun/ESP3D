@@ -19,7 +19,6 @@ const PATHS = {
     plus: '<path d="M12 5v14M5 12h14"/>',
     history: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l3 2"/>',
     sdCard: '<path d="M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V8z"/><path d="M9 6v3M12 6v3M15 6v3"/>',
-    usb: '<path d="M7 10V4h10v6M5 10h14v6a5 5 0 0 1-5 5h-4a5 5 0 0 1-5-5z"/>',
     box: '<path d="M12 2l9 5v10l-9 5-9-5V7z"/><path d="M3 7l9 5 9-5M12 12v10"/>',
     play: '<path d="M7 4l13 8-13 8z"/>',
     pause: '<path d="M8 4v16M16 4v16"/>',
