@@ -1,6 +1,6 @@
 /* The simulated firmware (config/simboard.js) answers like core/commands/ESPxxx.cpp. */
 import { describe, expect, it, vi } from "vitest";
-import { newSimBoard } from "./mocks";
+import { newSimBoard } from "../apps/generic/test/mocks";
 // @ts-expect-error: CommonJS module without type declarations
 import { cleanParam, getParam, hasTag } from "../config/simboard.js";
 

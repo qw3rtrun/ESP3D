@@ -8,7 +8,7 @@ def format_sources():
     """
     Format TypeScript, JavaScript and CSS files using Prettier.
 
-    This script locates all TypeScript, JavaScript and CSS files in the 'src' and 'config' directories
+    This script locates all TypeScript, JavaScript and CSS files in the 'apps', 'config' and 'test' directories
     (including subdirectories) and formats them using the Prettier tool. It requires Node.js
     and the Prettier package to be installed.
 
@@ -21,13 +21,12 @@ def format_sources():
     # Extract dir path
     script_dir = os.path.dirname(script_path)
 
-    # Build paths of sources dirs: ../src and ../config
-    src_dir = os.path.abspath(os.path.normpath(os.path.join(script_dir, '..', 'src')))
-    config_dir = os.path.abspath(os.path.normpath(os.path.join(script_dir, '..', 'config')))
+    # Build paths of sources dirs: ../apps (every app's src and test), ../config, ../test
+    source_dirs = [os.path.abspath(os.path.normpath(os.path.join(script_dir, '..', d))) for d in ('apps', 'config', 'test')]
 
     # Parse all c, h , cpp, js, css files in all directories and sub directories
     file_paths = []
-    for base_dir in [src_dir, config_dir]:
+    for base_dir in source_dirs:
         for root, dirs, files in os.walk(base_dir):
             for file in files:
                 if file.endswith(('.ts', '.tsx', '.mts', '.js', '.css')):

@@ -6,7 +6,7 @@ import { Account, AuthError, EspAuth, Level, Session } from "../src/core/espauth
 import { EspCommands } from "../src/core/espcmd";
 import { EspFirmware } from "../src/core/espfw";
 // @ts-expect-error: CommonJS module without type declarations
-import { SimBoard as SimBoardJs } from "../config/simboard.js";
+import { SimBoard as SimBoardJs } from "../../../config/simboard.js";
 
 export interface SimSetting {
     F: string;

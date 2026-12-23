@@ -15,7 +15,8 @@
         "esModuleInterop": true,
         "skipLibCheck": true,
         "sourceMap": true,
-        "outDir": "dist"
+        "outDir": "dist",
+        "paths": { "@generic/*": ["./apps/generic/src/*"] }
     },
-    "include": ["src/**/*.ts", "src/**/*.tsx", "test/**/*.ts", "test/**/*.tsx"]
+    "include": ["apps/*/src/**/*.ts", "apps/*/src/**/*.tsx", "apps/*/test/**/*.ts", "apps/*/test/**/*.tsx", "test/**/*.ts"]
 }

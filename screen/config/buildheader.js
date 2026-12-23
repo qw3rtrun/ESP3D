@@ -1,53 +1,48 @@
-let path = require("path");
+const path = require("path");
 const fs = require("fs");
 const chalk = require("chalk");
 
 /*
- * Converts dist/index.html.gz into a C header (dist/screen.h) and copies it
- * into the firmware sources, where handlers/handle-root.cpp serves it at /.
+ * Turns dist/<app>/index.html.gz into a C header, esp3d/src/modules/http/screens/<app>.h,
+ * for every app built (or the apps named: node config/buildheader.js marlin).
+ * Every header is committed; handlers/handle-root.cpp includes the one that
+ * ESP_SCREEN (configuration.h) selects and serves it at /.
  */
-const FIRMWARE_HEADER_PATH = path.normalize(__dirname + "/../../esp3d/src/modules/http/screen.h");
+const SCREEN_DIR = path.normalize(__dirname + "/..");
+const HEADERS_DIR = path.normalize(SCREEN_DIR + "/../esp3d/src/modules/http/screens");
+/** Every app with a page in apps/ */
+const apps = () => fs.readdirSync(path.join(SCREEN_DIR, "apps")).filter((a) => fs.existsSync(path.join(SCREEN_DIR, "apps", a, "src", "index.html")));
 
-let distPath = path.normalize(__dirname + "/../dist/");
-let srcPath = path.normalize(__dirname + "/../src/");
+const header = fs.readFileSync(path.join(__dirname, "header.txt"), "utf8");
+const footer = fs.readFileSync(path.join(__dirname, "footer.txt"), "utf8");
 
-console.log(chalk.yellow("Converting bin to text file"));
-if (fs.existsSync(distPath + "out.tmp")) fs.rmSync(distPath + "out.tmp");
-if (fs.existsSync(distPath + "screen.h")) fs.rmSync(distPath + "screen.h");
-
-if (!fs.existsSync(distPath + "index.html.gz")) {
-    console.log(chalk.red("[error]dist/index.html.gz not found, run npm run pack"));
-    process.exit(1);
+/** The bytes as a C array, 16 a line. */
+function cArray(data) {
+    let out = "#define screen_html_gz_size  " + data.length + "\n";
+    out += "const unsigned char screen_html_gz[" + data.length + "] PROGMEM = {\n   ";
+    data.forEach((byte, index) => {
+        out += " 0x" + byte.toString(16).padStart(2, "0");
+        if (index < data.length - 1) out += index % 16 === 15 ? ",\n   " : ",";
+    });
+    return out + "\n};\n";
 }
 
-const data = new Uint8Array(fs.readFileSync(distPath + "index.html.gz", { flag: "r" }));
-console.log("data size is ", data.length);
-let out = "#define screen_html_gz_size  " + data.length + "\n";
-out += "const unsigned char screen_html_gz[" + data.length + "] PROGMEM = {\n   ";
-let nb = 0;
-data.forEach((byte, index) => {
-    out += " 0x" + byte.toString(16).padStart(2, "0");
-    if (index < data.length - 1) out += ",";
-    if (nb == 15) {
-        out += "\n   ";
-        nb = 0;
-    } else {
-        nb++;
+const names = process.argv.slice(2);
+const wanted = names.length ? names : apps();
+let failed = false;
+for (const app of wanted) {
+    const gz = path.join(SCREEN_DIR, "dist", app, "index.html.gz");
+    if (!fs.existsSync(gz)) {
+        console.log(chalk.red(`[error] dist/${app}/index.html.gz not found, run npm run pack:${app}`));
+        failed = true;
+        continue;
     }
-});
-out += "\n};\n";
-fs.writeFileSync(distPath + "out.tmp", out);
-console.log(chalk.green("[ok]"));
-
-console.log(chalk.yellow("Building header"));
-fs.writeFileSync(distPath + "screen.h", fs.readFileSync(srcPath + "header.txt"));
-fs.appendFileSync(distPath + "screen.h", fs.readFileSync(distPath + "out.tmp"));
-fs.appendFileSync(distPath + "screen.h", fs.readFileSync(srcPath + "footer.txt"));
-fs.rmSync(distPath + "out.tmp");
-console.log(chalk.green("[ok] " + distPath + "screen.h"));
-
-if (FIRMWARE_HEADER_PATH) {
-    console.log(chalk.yellow("Overwriting header in sources"));
-    fs.writeFileSync(FIRMWARE_HEADER_PATH, fs.readFileSync(distPath + "screen.h"));
-    console.log(chalk.green("[ok] " + FIRMWARE_HEADER_PATH));
+    const data = new Uint8Array(fs.readFileSync(gz));
+    const text = header.replaceAll("{{app}}", app) + cArray(data) + footer.replaceAll("{{app}}", app);
+    fs.writeFileSync(path.join(SCREEN_DIR, "dist", app, "screen.h"), text);
+    fs.mkdirSync(HEADERS_DIR, { recursive: true });
+    const target = path.join(HEADERS_DIR, `${app}.h`);
+    fs.writeFileSync(target, text);
+    console.log(chalk.green(`[ok] ${app}: ${data.length} bytes -> ${path.relative(path.join(SCREEN_DIR, ".."), target)}`));
 }
+process.exit(failed ? 1 : 0);
