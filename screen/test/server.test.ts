@@ -250,3 +250,31 @@ describe("the log", () => {
         }
     });
 });
+
+describe("the UART target", () => {
+    it("is the Marlin emulator with uart: marlin, its lines back over the WebSocket", async () => {
+        await s.close();
+        s = await startSimulator({ port: 0, telnetPort: 0, wsPort: 0, uart: "marlin", log: () => {} });
+        const ws = await websocket();
+        ws.send("M104 S200\nM105\n");
+        await wait(100);
+        const text = ws.received.join("");
+        expect(text).toMatch(/^ok\n/);
+        expect(text).toMatch(/ok T:22\.0 \/200\.0 B:22\.0 \/0\.0 /);
+        expect(ws.binary.every((b) => b)).toBe(true);
+        ws.close();
+    });
+
+    it("refuses an unknown target", async () => {
+        await expect(startSimulator({ port: 0, telnetPort: 0, wsPort: 0, uart: "klipper", log: () => {} })).rejects.toThrow(/uart/);
+    });
+
+    it("picks the app [ESP800] reports: marlin with the Marlin emulator, else generic", async () => {
+        expect(JSON.parse(await cmd("[ESP800]")).data.Screen).toBe("generic");
+        await s.close();
+        s = await startSimulator({ port: 0, telnetPort: 0, wsPort: 0, uart: "marlin", log: () => {} });
+        const res = await fetch(`http://localhost:${s.ports.http}/login?USER=admin&PASSWORD=admin&SUBMIT=yes`);
+        cookie = (res.headers.get("set-cookie") || "").split(";")[0];
+        expect(JSON.parse(await cmd("[ESP800]")).data.Screen).toBe("marlin");
+    });
+});

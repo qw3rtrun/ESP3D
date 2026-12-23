@@ -5,6 +5,7 @@ const crypto = require("crypto");
 const net = require("net");
 const { WebSocketServer } = require("ws");
 const { SimBoard } = require("./simboard");
+const { Marlin } = require("./targets/marlin");
 
 /*
  * Bridge simulator for development (npm run server / npm run dev), on :8090.
@@ -23,9 +24,11 @@ const { SimBoard } = require("./simboard");
  * ([ESP110], [ESP115]); a port change applies at the restart. A refused
  * client gets the firmware's error and is closed. UART bytes go to the client
  * in batches, after 5 ms or at 512 bytes (uart_bridge.cpp).
- * The UART behind them echoes each line back ("echo: <line>"), or with
- * --uart=<host:port> (or ESP3D_UART) is a TCP connection to that address,
- * e.g. a serial-to-TCP tool or a firmware simulator.
+ * The device behind the UART (--uart=, or ESP3D_UART) is the target the web
+ * app is for: by default an echo of each line ("echo: <line>", generic);
+ * "marlin", the Marlin emulator (config/targets/marlin.js); "<host:port>", a
+ * TCP connection to that address, e.g. a serial-to-TCP tool or a firmware
+ * simulator (MarlinSimulator).
  */
 
 /** uart_bridge.cpp: BRIDGE_BATCH_MS and the size of its buffer */
@@ -64,7 +67,8 @@ function freePort() {
 
 /**
  * Starts the simulator. opts: port (HTTP), telnetPort, wsPort (0: any free
- * port), uart ("host:port" or "" for the echo), logLevel ("error", "info"
+ * port), uart ("" for the echo, "marlin" or "host:port"), screen ([ESP800]
+ * Screen, by default "marlin" with the Marlin emulator, else "generic"), logLevel ("error", "info"
  * (default) or "debug": every /command request is info, the bytes over the
  * bridges are debug), log(level, tag, text) to take the messages instead of
  * the console. Resolves with { sim, bridge, ports, restart(), close() }.
@@ -80,7 +84,9 @@ async function startSimulator(opts = {}) {
         const time = new Date().toISOString().slice(11, 23);
         console.log(chalk.gray(time) + " " + color(`${level.toUpperCase().padEnd(5)} [${tag}] ${text}`));
     };
-    const UART_TCP = opts.uart || "";
+    const UART_TARGET = opts.uart || "";
+    const UART_TCP = UART_TARGET.includes(":") ? UART_TARGET : "";
+    if (UART_TARGET && !UART_TCP && UART_TARGET !== "marlin") throw new Error(`uart: "", "marlin" or host:port, not "${UART_TARGET}"`);
 
     // ------------------------------------------------------- sessions
 
@@ -105,10 +111,11 @@ async function startSimulator(opts = {}) {
     /** modules/bridge/uart_bridge: one owner of the UART at a time. */
     const bridge = { owner: null, ws: null, telnet: null };
 
-    /** The device behind the UART: echo, or a TCP connection. */
+    /** The device behind the UART: echo, the Marlin emulator, or a TCP connection. */
     const uart = {
         socket: null,
         line: "",
+        marlin: null,
         /** bytes from the owner, who: its kind */
         write(bytes, who) {
             if (!sim.uartOn) {
@@ -125,6 +132,14 @@ async function startSimulator(opts = {}) {
             this.line += bytes.toString("latin1");
             const lines = this.line.split(/\r?\n/);
             this.line = lines.pop();
+            if (UART_TARGET === "marlin") {
+                if (!this.marlin) {
+                    this.marlin = new Marlin();
+                    this.marlin.on("line", (l) => rx.receive(Buffer.from(`${l}\n`, "latin1")));
+                }
+                for (const l of lines) this.marlin.process(l);
+                return;
+            }
             for (const l of lines) rx.receive(Buffer.from(`echo: ${l}\r\n`, "latin1"));
         },
         connect() {
@@ -137,6 +152,8 @@ async function startSimulator(opts = {}) {
         end() {
             this.socket?.destroy();
             this.socket = null;
+            this.marlin?.stop();
+            this.marlin = null;
         },
     };
 
@@ -380,6 +397,8 @@ async function startSimulator(opts = {}) {
     if (!ports.websocket) ports.websocket = await freePort();
     const sim = new SimBoard({
         ports,
+        // the app the firmware would serve: the one for the target behind the UART
+        screen: opts.screen || (UART_TARGET === "marlin" ? "marlin" : "generic"),
         bridge: () => bridge,
         onRestart: () => setTimeout(restart, 1000),
         onNetwork: () => restartBridges(),
@@ -423,7 +442,7 @@ if (require.main === module) {
     }).then(({ ports }) =>
         console.log(
             chalk.green(
-                `[express] Bridge simulator on port ${ports.http}: WebSocket ${ports.websocket}, telnet ${ports.telnet}, UART ${uart ? "on TCP " + uart : "echo"}, admin/admin and user/user, log level ${logLevel}`
+                `[express] Bridge simulator on port ${ports.http}: WebSocket ${ports.websocket}, telnet ${ports.telnet}, UART ${uart === "marlin" ? "Marlin emulator" : uart ? "on TCP " + uart : "echo"}, admin/admin and user/user, log level ${logLevel}`
             )
         )
     );

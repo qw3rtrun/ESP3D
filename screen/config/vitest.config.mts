@@ -41,7 +41,7 @@ export default defineConfig({
                 test: {
                     name: "simulator",
                     environment: "node",
-                    include: ["test/server.test.ts"],
+                    include: ["test/server.test.ts", "test/marlin.test.ts"],
                 },
             },
         ],
