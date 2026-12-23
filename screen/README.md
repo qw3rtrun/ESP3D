@@ -71,8 +71,16 @@ is not its own to it, as if the page came from the board.
   (`echo: <line>`), or with `node config/server.js --uart=<host:port>` (or
   `ESP3D_UART`) it is a TCP connection, e.g. to a serial-to-TCP tool.
 
+The log goes to the console with a level: `info` (the default) has one line
+per `/command` request (the level of its session, the command, the HTTP code
+and the answer), logins, the bridges' clients, setting changes and restarts;
+`debug` adds every byte over the bridges, both ways (`telnet -> UART 5 B:
+M105\n`, `UART -> websocket 12 B: …`, and what is dropped);
+`error` keeps only errors. Choose it with `node config/server.js --log=debug`
+or `ESP3D_LOG=debug` (`npm run server -- --log=debug`).
+
 `startSimulator()` (exported by `server.js`) runs it from code; port 0 takes
-a free one.
+a free one, `logLevel` and `log(level, tag, text)` take the log.
 
 The tests use the same `simboard.js` behind a mock `/command`
 (`test/mocks.ts`, a board already set up), so the board code runs against the

@@ -196,3 +196,57 @@ describe("the bridges", () => {
         t2.close();
     });
 });
+
+describe("the log", () => {
+    it("has every /command request at info, and the bridges' bytes at debug", async () => {
+        const lines: string[] = [];
+        const own: Simulator = await startSimulator({
+            port: 0,
+            telnetPort: 0,
+            wsPort: 0,
+            logLevel: "debug",
+            log: (level: string, tag: string, text: string) => lines.push(`${level} [${tag}] ${text}`),
+        });
+        try {
+            const res = await fetch(`http://localhost:${own.ports.http}/login?USER=admin&PASSWORD=admin&SUBMIT=yes`);
+            const admin = { cookie: (res.headers.get("set-cookie") || "").split(";")[0] };
+            await fetch(`http://localhost:${own.ports.http}/command?cmd=${encodeURIComponent("[ESP111]")}`, { headers: admin });
+            await fetch(`http://localhost:${own.ports.http}/command?cmd=G28`, { headers: admin });
+            await fetch(`http://localhost:${own.ports.http}/command?ping`, { headers: admin });
+            await fetch(`http://localhost:${own.ports.http}/command?cmd=${encodeURIComponent("[ESP800]")}`);
+            expect(lines).toContain('info [command] admin "[ESP111]" -> 200 {"cmd":"111","status":"ok","data":"192.168.1.57"}');
+            expect(lines).toContain('info [command] admin "G28" -> 400 error: only [ESPxxx] commands are accepted');
+            expect(lines).toContain("info [command] admin ping -> 200");
+            expect(lines).toContain('info [command] guest "[ESP800]" -> 401 Wrong authentication!');
+
+            const sock = net.connect(own.ports.telnet, "127.0.0.1");
+            await new Promise((r) => sock.on("connect", r));
+            await wait(30);
+            sock.write("M105\n");
+            await wait(50);
+            sock.destroy();
+            expect(lines).toContain("debug [bridge] telnet -> UART 5 B: M105\\n");
+            expect(lines).toContain("debug [bridge] UART -> telnet 12 B: echo: M105\\r\\n");
+        } finally {
+            await own.close();
+        }
+    });
+
+    it("leaves the bytes out at info", async () => {
+        const lines: string[] = [];
+        const own: Simulator = await startSimulator({ port: 0, telnetPort: 0, wsPort: 0, log: (level: string) => lines.push(level) });
+        try {
+            const sock = net.connect(own.ports.telnet, "127.0.0.1");
+            await new Promise((r) => sock.on("connect", r));
+            await wait(30);
+            sock.write("M105\n");
+            await wait(50);
+            sock.destroy();
+            await wait(30);
+            expect(lines.length).toBeGreaterThan(0);
+            expect(lines).not.toContain("debug");
+        } finally {
+            await own.close();
+        }
+    });
+});

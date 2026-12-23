@@ -34,6 +34,23 @@ const BATCH_SIZE = 512;
 
 const quiet = () => {};
 
+/** Log levels: a message is shown when its level is at most the chosen one. */
+const LEVELS = { error: 0, info: 1, debug: 2 };
+
+/** Bytes as text for the log: printable ASCII as it is, the rest escaped (\r, \n, \xNN). */
+function preview(bytes, max = 120) {
+    let out = "";
+    for (const b of bytes.subarray(0, max)) {
+        if (b === 0x0a) out += "\\n";
+        else if (b === 0x0d) out += "\\r";
+        else if (b === 0x09) out += "\\t";
+        else if (b === 0x5c) out += "\\\\";
+        else if (b >= 0x20 && b < 0x7f) out += String.fromCharCode(b);
+        else out += "\\x" + b.toString(16).padStart(2, "0");
+    }
+    return bytes.length > max ? out + "…" : out;
+}
+
 /** A TCP port nobody listens on. */
 function freePort() {
     return new Promise((resolve, reject) => {
@@ -47,11 +64,22 @@ function freePort() {
 
 /**
  * Starts the simulator. opts: port (HTTP), telnetPort, wsPort (0: any free
- * port), uart ("host:port" or "" for the echo), log(tag, color, text).
- * Resolves with { sim, bridge, ports, restart(), close() }.
+ * port), uart ("host:port" or "" for the echo), logLevel ("error", "info"
+ * (default) or "debug": every /command request is info, the bytes over the
+ * bridges are debug), log(level, tag, text) to take the messages instead of
+ * the console. Resolves with { sim, bridge, ports, restart(), close() }.
  */
 async function startSimulator(opts = {}) {
-    const log = opts.log || ((tag, color, text) => console.log(color(`[${tag}] ${text}`)));
+    const shown = LEVELS[opts.logLevel || "info"] ?? LEVELS.info;
+    const COLORS = { error: chalk.red, info: (t) => t, debug: chalk.gray };
+    /** log(level, tag, text), or log(level, tag, color, text) for the console's color */
+    const log = (level, tag, color, text) => {
+        if (text === undefined) [color, text] = [COLORS[level], color];
+        if (LEVELS[level] > shown) return;
+        if (opts.log) return opts.log(level, tag, text);
+        const time = new Date().toISOString().slice(11, 23);
+        console.log(chalk.gray(time) + " " + color(`${level.toUpperCase().padEnd(5)} [${tag}] ${text}`));
+    };
     const UART_TCP = opts.uart || "";
 
     // ------------------------------------------------------- sessions
@@ -81,8 +109,14 @@ async function startSimulator(opts = {}) {
     const uart = {
         socket: null,
         line: "",
-        write(bytes) {
-            if (!sim.uartOn) return; // [ESP900]DISABLE: nothing reaches the UART
+        /** bytes from the owner, who: its kind */
+        write(bytes, who) {
+            if (!sim.uartOn) {
+                // [ESP900]DISABLE: nothing reaches the UART
+                log("debug", "bridge", `${who} -> UART ${bytes.length} B dropped (UART off): ${preview(bytes)}`);
+                return;
+            }
+            log("debug", "bridge", `${who} -> UART ${bytes.length} B: ${preview(bytes)}`);
             sim.counters.toUart += bytes.length;
             if (UART_TCP) {
                 if (!this.socket) this.connect();
@@ -97,7 +131,7 @@ async function startSimulator(opts = {}) {
             const [host, p] = UART_TCP.split(":");
             this.socket = net.connect(Number(p), host);
             this.socket.on("data", (d) => rx.receive(d));
-            this.socket.on("error", (e) => log("uart", chalk.red, e.message));
+            this.socket.on("error", (e) => log("error", "uart", e.message));
             this.socket.on("close", () => (this.socket = null));
         },
         end() {
@@ -127,7 +161,10 @@ async function startSimulator(opts = {}) {
         flush() {
             const data = Buffer.concat(this.chunks);
             this.clear();
-            if (data.length) bridge.owner?.send(data); // no owner: dropped
+            if (!data.length) return;
+            const owner = bridge.owner;
+            log("debug", "bridge", `UART -> ${owner ? owner.kind : "nobody"} ${data.length} B${owner ? "" : " dropped"}: ${preview(data)}`);
+            owner?.send(data);
         },
         /** claim() and release(): what the UART sent before belongs to nobody */
         clear() {
@@ -147,7 +184,7 @@ async function startSimulator(opts = {}) {
         if (bridge.owner) return `error: the UART is in use by ${bridge.owner.kind}`;
         bridge.owner = { kind, ip, send, close };
         rx.clear();
-        log("bridge", chalk.green, `${kind} client ${ip} has the UART`);
+        log("info", "bridge", chalk.green, `${kind} client ${ip} has the UART`);
         return "";
     }
 
@@ -155,7 +192,7 @@ async function startSimulator(opts = {}) {
         if (bridge.owner !== owner) return;
         bridge.owner = null;
         rx.clear();
-        log("bridge", chalk.yellow, `${owner.kind} client left`);
+        log("info", "bridge", chalk.yellow, `${owner.kind} client left`);
     }
 
     const ipOf = (socket) => (socket.remoteAddress || "").replace(/^::ffff:/, "");
@@ -164,7 +201,7 @@ async function startSimulator(opts = {}) {
         return new Promise((resolve) => {
             server.once("listening", () => resolve(server.address().port));
             server.once("error", (e) => {
-                log("bridge", chalk.red, `${kind} on port ${port}: ${e.message}`);
+                log("error", "bridge", `${kind} on port ${port}: ${e.message}`);
                 resolve(0);
             });
         });
@@ -189,7 +226,7 @@ async function startSimulator(opts = {}) {
                     return socket.close();
                 }
                 const mine = bridge.owner;
-                socket.on("message", (data) => bridge.owner === mine && uart.write(Buffer.from(data)));
+                socket.on("message", (data) => bridge.owner === mine && uart.write(Buffer.from(data), "websocket"));
                 socket.on("close", () => release(mine));
             });
             started.push(listening(ws, "websocket", sim.running.websocket).then((p) => (sim.running.websocket = p)));
@@ -206,7 +243,7 @@ async function startSimulator(opts = {}) {
                 );
                 if (reason) return void sock.end(reason + "\r\n");
                 const mine = bridge.owner;
-                sock.on("data", (d) => bridge.owner === mine && uart.write(d));
+                sock.on("data", (d) => bridge.owner === mine && uart.write(d, "telnet"));
                 sock.on("close", () => release(mine));
             });
             bridge.telnet = server;
@@ -241,7 +278,7 @@ async function startSimulator(opts = {}) {
     function restart() {
         sessions.clear();
         sim.boot();
-        log("restart", chalk.green, "restarted");
+        log("info", "restart", chalk.green, "restarted");
         return restartBridges();
     }
 
@@ -258,7 +295,7 @@ async function startSimulator(opts = {}) {
         const q = req.query;
         if (q.DISCONNECT === "YES") {
             sessions.delete(sessionId(req));
-            log("login", chalk.magenta, "disconnected");
+            log("info", "login", chalk.magenta, "disconnected");
             res.set("Set-Cookie", "ESPSESSIONID=0");
             return res.status(401).json({ status: "disconnected", authentication_lvl: "guest" });
         }
@@ -276,9 +313,9 @@ async function startSimulator(opts = {}) {
                     sessions.set(id, user);
                     res.set("Set-Cookie", `ESPSESSIONID=${id}`);
                 }
-                log("login", chalk.magenta, `logged in as ${user}`);
+                log("info", "login", chalk.magenta, `logged in as ${user}`);
             } else {
-                log("login", chalk.red, `wrong password for "${user}"`);
+                log("info", "login", chalk.red, `wrong password for "${user}"`);
             }
         } else if (level !== "guest") {
             code = 200;
@@ -301,7 +338,7 @@ async function startSimulator(opts = {}) {
             const expected = Number(req.body[fw.name + "S"]);
             status = fw.size > 0 && (!expected || expected === fw.size) ? "ok" : "error";
         }
-        log("update", status === "ok" ? chalk.green : chalk.red, `${fw ? `${fw.name} (${fw.size} B)` : "no file"}: ${status}`);
+        log("info", "update", status === "ok" ? chalk.green : chalk.red, `${fw ? `${fw.name} (${fw.size} B)` : "no file"}: ${status}`);
         res.json({ status });
         if (status === "ok") setTimeout(restart, 1000);
     });
@@ -309,17 +346,25 @@ async function startSimulator(opts = {}) {
     /** handle-command.cpp */
     app.get("/command", (req, res) => {
         const level = levelOf(req);
-        if (level === "guest") return refuse(res);
-        if (req.query.cmd === undefined) {
-            if (req.query.ping !== undefined || req.query.PING !== undefined) return res.status(200).end(); // keeps the session alive
-            return res.status(400).type("text/plain").send("Invalid command");
+        const cmd = req.query.cmd === undefined ? undefined : String(req.query.cmd);
+        const ping = req.query.ping !== undefined || req.query.PING !== undefined;
+        /** one line per request: what was asked, by whom, and the answer */
+        const answered = (code, text) => {
+            const asked = cmd !== undefined ? JSON.stringify(cmd) : ping ? "ping" : "(no cmd)";
+            const shown = text.replace(/\n+$/, "");
+            const color = code === 200 ? chalk.white : chalk.yellow;
+            log("info", "command", color, `${level} ${asked} -> ${code}${shown ? " " + (shown.length > 200 ? shown.slice(0, 200) + "…" : shown) : ""}`);
+            res.status(code).type("text/plain").send(text);
+        };
+        if (level === "guest") return answered(401, "Wrong authentication!");
+        if (cmd === undefined) {
+            if (ping) return answered(200, ""); // keeps the session alive
+            return answered(400, "Invalid command");
         }
-        const cmd = String(req.query.cmd);
         const answer = sim.run(cmd, level, { logout: () => sessions.delete(sessionId(req)) });
-        if (answer === null) return res.status(400).type("text/plain").send("error: only [ESPxxx] commands are accepted");
+        if (answer === null) return answered(400, "error: only [ESPxxx] commands are accepted");
         const { code, text } = typeof answer === "string" ? { code: 200, text: answer } : answer;
-        log("command", chalk.white, `${cmd} -> ${text.split("\n")[0].slice(0, 100)}`);
-        res.status(code).type("text/plain").send(text);
+        answered(code, text);
     });
 
     // ----------------------------------------------------------- start
@@ -339,7 +384,7 @@ async function startSimulator(opts = {}) {
         onRestart: () => setTimeout(restart, 1000),
         onNetwork: () => restartBridges(),
         onClose: (kind) => bridge.owner?.kind === kind && bridge.owner.close(),
-        log: (text) => log("command", chalk.blue, text),
+        log: (text) => log("info", "setting", chalk.blue, text),
     });
     await startBridges();
 
@@ -361,16 +406,24 @@ async function startSimulator(opts = {}) {
 module.exports = { startSimulator };
 
 if (require.main === module) {
-    const uart = (process.argv.find((a) => a.startsWith("--uart=")) || "").slice("--uart=".length) || process.env.ESP3D_UART || "";
+    const arg = (name) => (process.argv.find((a) => a.startsWith(`--${name}=`)) || "").slice(name.length + 3);
+    const uart = arg("uart") || process.env.ESP3D_UART || "";
+    // --log=debug (or ESP3D_LOG=debug) shows the bytes over the bridges too
+    const logLevel = (arg("log") || process.env.ESP3D_LOG || "info").toLowerCase();
+    if (!(logLevel in LEVELS)) {
+        console.error(`--log: error, info or debug, not "${logLevel}"`);
+        process.exit(1);
+    }
     startSimulator({
         port: Number(process.env.ESP3D_PORT) || 8090,
         telnetPort: Number(process.env.ESP3D_TELNET_PORT) || 2323,
         wsPort: Number(process.env.ESP3D_WS_PORT) || 8282,
         uart,
+        logLevel,
     }).then(({ ports }) =>
         console.log(
             chalk.green(
-                `[express] Bridge simulator on port ${ports.http}: WebSocket ${ports.websocket}, telnet ${ports.telnet}, UART ${uart ? "on TCP " + uart : "echo"}, admin/admin and user/user`
+                `[express] Bridge simulator on port ${ports.http}: WebSocket ${ports.websocket}, telnet ${ports.telnet}, UART ${uart ? "on TCP " + uart : "echo"}, admin/admin and user/user, log level ${logLevel}`
             )
         )
     );
