@@ -174,6 +174,11 @@ export class PrinterLink {
 
     // ------------------------------------------------------------- queue
 
+    /** The command the printer is answering (sent, its ok not yet back); null when none. */
+    get current(): string | null {
+        return this.inFlight?.cmd ?? null;
+    }
+
     /** Nothing waiting and nothing on its way: a good moment for a poll. */
     get idle(): boolean {
         return this.state === "online" && !this.inFlight && !this.queue.length;

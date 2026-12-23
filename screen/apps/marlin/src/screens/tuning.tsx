@@ -14,7 +14,12 @@ interface Row {
     dp: number;
     get: () => number;
     set: (v: number) => void;
+    /** Why the printer cannot do it, or null when it can. */
+    off?: () => string | null;
 }
+
+/** What the sub line says of a feature the firmware does not have. */
+export const NOT_IN_FIRMWARE = "Not in this firmware";
 
 const ROWS: Row[] = [
     {
@@ -88,35 +93,37 @@ const ROWS: Row[] = [
         dp: 2,
         get: () => printer.zOffset,
         set: (v) => printer.babystep(v),
+        off: () => (printer.supports("BABYSTEPPING") ? null : NOT_IN_FIRMWARE),
     },
 ];
 
 function Stepper({ r }: { r: Row }) {
     const v = r.get();
     const set = (d: number) => r.set(round(clamp(v + d * r.step, r.min, r.max), 2));
+    const off = r.off?.() ?? null;
     return (
         <div class="tune-row">
             <span class="dot" style={`background:var(--${r.color})`} />
             <span class="col" style="flex:1;gap:1px">
                 <span style="font-size:15px;font-weight:600">{r.label}</span>
-                <span class="micro opt">{r.sub()}</span>
+                <span class="micro opt">{off ?? r.sub()}</span>
             </span>
-            <button class="step-btn sm" aria-label={`Lower ${r.label}`} disabled={v <= r.min} onClick={() => set(-1)}>
+            <button class="step-btn sm" aria-label={`Lower ${r.label}`} disabled={off !== null || v <= r.min} onClick={() => set(-1)}>
                 <Icon name="minus" size={18} />
             </button>
             <span class="mono" style="width:78px;text-align:center;font-size:18px">
                 {(r.dp && v > 0 ? "+" : "") + v.toFixed(r.dp) + r.unit}
             </span>
-            <button class="step-btn sm" aria-label={`Raise ${r.label}`} disabled={v >= r.max} onClick={() => set(1)}>
+            <button class="step-btn sm" aria-label={`Raise ${r.label}`} disabled={off !== null || v >= r.max} onClick={() => set(1)}>
                 <Icon name="plus" size={18} />
             </button>
         </div>
     );
 }
 
-function SwitchTile({ label, sub, on, onClick }: { label: string; sub: string; on: boolean; onClick: () => void }) {
+function SwitchTile({ label, sub, on, onClick, disabled = false }: { label: string; sub: string; on: boolean; onClick: () => void; disabled?: boolean }) {
     return (
-        <button class="tune-tile bg-surface" role="switch" aria-checked={on} style="justify-content:space-between" onClick={onClick}>
+        <button class="tune-tile bg-surface" role="switch" aria-checked={on} disabled={disabled} style="justify-content:space-between" onClick={onClick}>
             <span class="col">
                 <span style="font-size:14px;font-weight:600">{label}</span>
                 <span class="micro">{sub}</span>
@@ -189,8 +196,20 @@ export function TuningScreen({ params }: ScreenProps) {
                         <span class="micro">Send a command</span>
                     </span>
                 </a>
-                <SwitchTile label="Auto-off" sub="M81 after the print" on={o.autoOff} onClick={() => printer.setOption("autoOff", !o.autoOff)} />
-                <SwitchTile label="Autosave" sub="Resume after outage" on={o.autosave} onClick={() => printer.setAutosave(!o.autosave)} />
+                <SwitchTile
+                    label="Auto-off"
+                    sub={printer.supports("SOFTWARE_POWER") ? "M81 after the print" : NOT_IN_FIRMWARE}
+                    on={o.autoOff && printer.supports("SOFTWARE_POWER")}
+                    disabled={!printer.supports("SOFTWARE_POWER")}
+                    onClick={() => printer.setOption("autoOff", !o.autoOff)}
+                />
+                <SwitchTile
+                    label="Autosave"
+                    sub={printer.machine.recovery === false ? NOT_IN_FIRMWARE : "Resume after outage"}
+                    on={o.autosave}
+                    disabled={printer.machine.recovery === false}
+                    onClick={() => printer.setAutosave(!o.autosave)}
+                />
             </div>
         </div>
     );

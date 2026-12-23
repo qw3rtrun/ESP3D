@@ -7,7 +7,7 @@
 import { backOf, confirm, go, link, ScreenProps } from "@generic/core/app";
 import { Icon } from "../core/icons";
 import { printer } from "../core/printer";
-import { Header } from "../core/ui";
+import { Empty, Header } from "../core/ui";
 
 async function discard() {
     const ok = await confirm({
@@ -24,6 +24,16 @@ async function discard() {
 export function RecoveryScreen({ params }: ScreenProps) {
     const back = backOf(params, "main");
     const on = printer.options.autosave;
+    if (printer.machine.recovery === false) {
+        return (
+            <div class="screen">
+                <Header title="Recovery" back={back} />
+                <Empty icon="zap" title="No power-loss recovery">
+                    This printer's firmware is built without it (POWER_LOSS_RECOVERY)
+                </Empty>
+            </div>
+        );
+    }
     return (
         <div class="screen">
             <Header title="Recovery" back={back} />

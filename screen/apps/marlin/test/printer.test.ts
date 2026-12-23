@@ -429,6 +429,7 @@ describe("filament", () => {
         expect(p.machine.buildSize).toEqual({ x: 200, y: 210, z: 180 });
         expect(p.log).toEqual([]);
         printerSays("Not SD printing", "ok"); // M27
+        printerSays("ok", "ok"); // M115, M413
         // the same query typed in the console is logged
         p.send("M302 P1");
         printerSays("echo:Cold extrudes are enabled (min temp 170C)", "ok P15 B3");
@@ -455,8 +456,9 @@ describe("settings from M503", () => {
     it("reads the known settings under their titles; an earlier ok does not end it", async () => {
         const off = p.attachLink();
         await connectPrinter();
+        p.send("G28");
         p.readEeprom();
-        printerSays("ok"); // the ok of a command sent before M503
+        printerSays("echo:  M413 S1", "ok"); // G28's answer and ok: M503 not sent yet
         expect(p.eeprom).toBeNull();
         printerSays(
             "echo:; Steps per unit:",

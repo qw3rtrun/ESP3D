@@ -122,9 +122,11 @@ export function FilesScreen() {
                 <button class="icon-btn" aria-label="Refresh" onClick={() => printer.listFiles()}>
                     <Icon name="refresh" size={20} />
                 </button>
-                <a href={link("recovery", { back: "files" })} class="icon-btn" aria-label="Power-loss recovery">
-                    <Icon name="history" size={20} />
-                </a>
+                {printer.machine.recovery !== false && (
+                    <a href={link("recovery", { back: "files" })} class="icon-btn" aria-label="Power-loss recovery">
+                        <Icon name="history" size={20} />
+                    </a>
+                )}
             </div>
 
             {list}

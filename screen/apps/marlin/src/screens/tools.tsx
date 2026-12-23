@@ -30,9 +30,11 @@ export function ToolsScreen() {
         ["G-code", "Console & echo", "terminal", "blue", "console"],
         ["G-code groups", "Saved macros", "layers", "orange", () => toast("G-code groups are not designed yet")],
         ["Printer settings", "EEPROM values", "sliders", "green", "eeprom"],
-        printer.powerOffPending
-            ? ["Cancel power off", `Waiting for ${POWER_OFF_BELOW}°`, "power", "orange", cancelPowerOff]
-            : ["Power off", "After heaters cool", "power", "red", powerOff],
+        !printer.supports("SOFTWARE_POWER")
+            ? ["Power off", "Not in this firmware", "power", "", () => toast("This firmware cannot switch the power (PSU_CONTROL)")]
+            : printer.powerOffPending
+              ? ["Cancel power off", `Waiting for ${POWER_OFF_BELOW}°`, "power", "orange", cancelPowerOff]
+              : ["Power off", "After heaters cool", "power", "red", powerOff],
     ];
     return (
         <div class="screen">

@@ -33,7 +33,7 @@ describe("Home", () => {
         await printerOnline();
         expect(h1()).toBe("Ready to print");
         expect(screen.getByText("26°")).toBeTruthy();
-        expect(screen.getByText("esp3d · Marlin")).toBeTruthy(); // the board's hostname, from [ESP800]
+        expect(screen.getByText("esp3d · Marlin 2.1.2.5")).toBeTruthy(); // the board's hostname ([ESP800]), the firmware (M115)
         expect(screen.getAllByText("target off")).toHaveLength(3);
         for (const t of ["Preheat", "Motion", "Filament", "Tools", "ESP3D", "Printer settings"]) {
             expect(screen.getByText(t, { selector: ".tile-label" })).toBeTruthy();

@@ -21,7 +21,11 @@ describe("Marlin emulator", () => {
     it("answers M105 on the ok line and M114 before ok", () => {
         m.process("M105");
         m.process("M114");
-        expect(out).toEqual(["ok T:22.0 /0.0 B:22.0 /0.0 T0:22.0 /0.0 T1:22.0 /0.0 @:0 B@:0 @0:0 @1:0", "X:0.00 Y:0.00 Z:0.00 E:0.00 Count X:0 Y:0 Z:0", "ok"]);
+        expect(out).toEqual([
+            "ok T:22.00 /0.00 B:22.00 /0.00 T0:22.00 /0.00 T1:22.00 /0.00 @:0 B@:0 @0:0 @1:0",
+            "X:0.00 Y:0.00 Z:0.00 E:0.00 Count X:0 Y:0 Z:0",
+            "ok",
+        ]);
     });
 
     it("drops line numbers, checksums and comments, and ignores blank lines", () => {
@@ -52,11 +56,11 @@ describe("Marlin emulator", () => {
         m.process("M109 S30");
         await vi.advanceTimersByTimeAsync(30000);
         expect(out).toContain("ok");
-        expect(out.some((l: string) => /^T:\d+\.\d E:0 W:\?$/.test(l))).toBe(true);
-        expect(out.some((l: string) => /^ T:\d+\.\d \/30\.0 B:/.test(l))).toBe(true);
+        expect(out.some((l: string) => /^T:\d+\.\d\d E:0 W:\?$/.test(l))).toBe(true);
+        expect(out.some((l: string) => /^ T:\d+\.\d\d \/30\.00 B:/.test(l))).toBe(true);
         out = [];
         m.process("M105");
-        expect(out[0]).toMatch(/^ok T:(29|30)\.\d \/30\.0/);
+        expect(out[0]).toMatch(/^ok T:(29|30)\.\d\d \/30\.00/);
     });
 
     it("prevents cold extrusion", () => {

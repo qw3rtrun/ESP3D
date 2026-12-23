@@ -40,7 +40,8 @@ const EEPROM = () => [
     ["Hotend PID", "M301", null, { P: 22.2, I: 1.08, D: 114 }],
     ["Power-Loss Recovery", "M413", null, { S: 1 }],
 ];
-const t1 = (n) => n.toFixed(1);
+/** Temperatures as Marlin 2.1 prints them: "T:25.00 /0.00". */
+const t1 = (n) => n.toFixed(2);
 
 /** About how long the emulator takes to "print" a file at 100% speed, seconds. */
 const PRINT_SECONDS = 120;
@@ -351,6 +352,13 @@ class Marlin extends EventEmitter {
             }
             case "M1000":
                 return null;
+            case "M413": {
+                // power-loss recovery (an M503 setting): S sets it, alone it reports like Marlin
+                const plr = this.eeprom.find(([, c]) => c === "M413");
+                if (has("S")) plr[3].S = word("S") ? 1 : 0;
+                else this.say("echo:; Power-loss recovery:", `echo:  M413 S${plr[3].S}`);
+                return null;
+            }
             case "M300": // a beep: the emulator has no speaker
                 return null;
             case "M81":

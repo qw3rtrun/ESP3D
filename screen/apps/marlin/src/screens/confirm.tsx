@@ -62,11 +62,13 @@ export function ConfirmScreen({ params }: ScreenProps) {
                     <span style="flex:1">Sound when finished</span>
                     <Toggle on={o.finishSound} label="Sound when finished" onClick={() => printer.setOption("finishSound", !o.finishSound)} />
                 </div>
-                <div class="list-row" style="height:56px">
-                    <Icon name="power" size={20} style="color:var(--muted)" />
-                    <span style="flex:1">Power off after cool-down</span>
-                    <Toggle on={o.autoOff} label="Power off after cool-down" onClick={() => printer.setOption("autoOff", !o.autoOff)} />
-                </div>
+                {printer.supports("SOFTWARE_POWER") && (
+                    <div class="list-row" style="height:56px">
+                        <Icon name="power" size={20} style="color:var(--muted)" />
+                        <span style="flex:1">Power off after cool-down</span>
+                        <Toggle on={o.autoOff} label="Power off after cool-down" onClick={() => printer.setOption("autoOff", !o.autoOff)} />
+                    </div>
+                )}
             </div>
 
             <div style="display:flex;gap:8px">

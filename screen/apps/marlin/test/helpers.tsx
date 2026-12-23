@@ -89,12 +89,12 @@ export function tick(seconds = 1) {
  * commands the screen sends by itself on connect (M155) are answered "ok" and
  * taken out of ws.sent, so tests see only what they caused.
  */
-export async function connectPrinter(): Promise<FakeSocket> {
+export async function connectPrinter(answers: Record<string, string> = {}): Promise<FakeSocket> {
     link.start();
     await flush(); // the [ESP800] port request
     const ws = FakeSocket.last();
     act(() => ws.accept());
-    answerSetup(ws);
+    answerSetup(ws, answers);
     return ws;
 }
 
@@ -117,6 +117,27 @@ export async function printerOnline(): Promise<FakeSocket> {
     return ws;
 }
 
+/** M115 of a printer with every feature the app uses. */
+export const M115_FULL =
+    "FIRMWARE_NAME:Marlin 2.1.2.5 (Jan 1 2026 00:00:00) SOURCE_CODE_URL:github.com/MarlinFirmware/Marlin PROTOCOL_VERSION:1.0 MACHINE_TYPE:Test Printer KINEMATICS:Cartesian EXTRUDER_COUNT:2 UUID:00000000-0000-0000-0000-000000000000\n" +
+    ["AUTOREPORT_TEMP", "AUTOREPORT_SD_STATUS", "BABYSTEPPING", "SOFTWARE_POWER", "SDCARD", "LONG_FILENAME"].map((c) => `Cap:${c}:1\n`).join("") +
+    "ok\n";
+
+/**
+ * M115 of the MarlinSimulator as it answered (bugfix-2.1.x, one extruder, an
+ * SD card without long names or auto-report, no babystepping, no PSU control).
+ */
+export const M115_SIM =
+    "FIRMWARE_NAME:Marlin bugfix-2.1.x (Nov 18 2026 11:55:10) SOURCE_CODE_URL:github.com/MarlinFirmware/Marlin PROTOCOL_VERSION:1.0 MACHINE_TYPE:MarlinSim KINEMATICS:Cartesian EXTRUDER_COUNT:1 UUID:00000000-0000-0000-0000-000000000000\n" +
+    "Cap:AUTOREPORT_TEMP:1\nCap:SDCARD:1\nCap:AUTOREPORT_SD_STATUS:0\nCap:LONG_FILENAME:0\nCap:SOFTWARE_POWER:0\nCap:BABYSTEPPING:0\nok\n";
+
+/** The MarlinSimulator's answers to the connect queries that differ: connectPrinter(SIM). */
+export const SIM: Record<string, string> = {
+    M115: M115_SIM,
+    M413: 'echo:Unknown command: "M413"\nok P15 B3\n',
+    M105: "ok T:25.00 /0.00 B:25.00 /0.00 @:0 B@:0\n",
+};
+
 /** What Marlin answers to the queries the screen sends by itself (the rest: "ok"). */
 const SETUP_ANSWERS: Record<string, string> = {
     M302: "echo:Cold extrudes are disabled (min temp 170C)\nok\n",
@@ -124,11 +145,13 @@ const SETUP_ANSWERS: Record<string, string> = {
     M119: "Reporting endstop status\nx_min: open\ny_min: open\nz_min: open\nok\n",
     M211: "  M211 S1 ; ON\n  Min:  X0.00 Y0.00 Z0.00   Max:  X220.00 Y220.00 Z250.00\nok\n",
     M27: "Not SD printing\nok\n",
+    M115: M115_FULL,
+    M413: "echo:; Power-loss recovery:\necho:  M413 S1\nok\n",
 };
 
 /**
  * A page opened before the printer connects: connect, answer the screen's own
- * queries (M155, M302, M211, M27) as Marlin would, and stop at the first command
+ * queries (M155, M302, M211, M27, M115, M413) as Marlin would, and stop at the first command
  * the page itself sends (it opens once the printer is online). Returns the
  * socket with that command and the rest unanswered in ws.sent.
  */
@@ -137,7 +160,7 @@ export async function connectBehindPage(): Promise<FakeSocket> {
     await flush();
     const ws = FakeSocket.last();
     act(() => ws.accept());
-    for (const own of ["M155 S2", "M302", "M211", "M27"]) {
+    for (const own of ["M155 S2", "M302", "M211", "M27", "M115", "M413"]) {
         if (ws.sent[0]?.trim() !== own) throw new Error(`expected ${own}, got ${ws.sent[0]}`);
         ws.sent.shift();
         act(() => ws.receive(SETUP_ANSWERS[own] ?? "ok\n"));
@@ -146,12 +169,12 @@ export async function connectBehindPage(): Promise<FakeSocket> {
 }
 
 /** Answer everything sent so far as Marlin would, then forget it. */
-export function answerSetup(ws = FakeSocket.last()) {
+export function answerSetup(ws = FakeSocket.last(), answers: Record<string, string> = {}) {
     let answered = 0;
     while (ws.sent.length > answered) {
         const cmd = ws.sent[answered].trim();
         answered++;
-        act(() => ws.receive(SETUP_ANSWERS[cmd] ?? "ok\n"));
+        act(() => ws.receive(answers[cmd] ?? SETUP_ANSWERS[cmd] ?? "ok\n"));
     }
     ws.sent.length = 0;
 }

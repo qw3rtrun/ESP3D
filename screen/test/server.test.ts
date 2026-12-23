@@ -260,7 +260,7 @@ describe("the UART target", () => {
         await wait(100);
         const text = ws.received.join("");
         expect(text).toMatch(/^ok\n/);
-        expect(text).toMatch(/ok T:22\.0 \/200\.0 B:22\.0 \/0\.0 /);
+        expect(text).toMatch(/ok T:22\.00 \/200\.00 B:22\.00 \/0\.00 /);
         expect(ws.binary.every((b) => b)).toBe(true);
         ws.close();
     });

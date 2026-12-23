@@ -256,7 +256,17 @@ const RATE_CODES = { speed: "M220 S", flow: "M221 S", fan: "M106 S" } as const;
 
 export class Printer {
     readonly machine = {
+        /** FIRMWARE_NAME of M115, asked for on connect */
         firmware: "Marlin",
+        /** MACHINE_TYPE of M115 */
+        type: "",
+        /**
+         * M115's "Cap:NAME:0|1" lines. A capability not (yet) reported counts
+         * as there (supports()): the page offers what it did before M115 came.
+         */
+        caps: {} as Record<string, boolean>,
+        /** Power-loss recovery: true / false once M413 answered (or was unknown), null until. */
+        recovery: null as boolean | null,
         /** EXTRUDE_MINTEMP of the firmware: Marlin's default until M302 says (0: cold extrusion allowed) */
         extrudeMinTemp: 170,
         /** Travel limits: the soft endstop maxima from M211, asked for on connect (220×220×250 until then) */
@@ -406,8 +416,11 @@ export class Printer {
             this.pollPending = false;
             this.eeprom = this.eepromReading = null;
             this.listing = null;
-            // temperature reports, the cold extrusion limit, the travel limits, a print already running
-            if (link.state === "online") this.ask(`M155 S${TEMP_INTERVAL}`, "M302", "M211", "M27");
+            this.machine.caps = {}; // the printer may be another one: it says again
+            this.machine.recovery = null;
+            // temperature reports, the cold extrusion limit, the travel limits, a print already running,
+            // what the firmware can do, power-loss recovery
+            if (link.state === "online") this.ask(`M155 S${TEMP_INTERVAL}`, "M302", "M211", "M27", "M115", "M413");
             this.changed();
         });
         return () => {
@@ -466,14 +479,52 @@ export class Printer {
         const cold = /Cold extrudes are (en|dis)abled \(min temp (\d+)C\)/.exec(line);
         if (cold) this.machine.extrudeMinTemp = cold[1] === "en" ? 0 : Number(cold[2]);
         const ok = /^ok\b/.test(line);
-        if (this.eepromReading) this.readEepromLine(line, ok);
+        // only M503's own answer: another query's lines (M413's report) can look the same
+        if (this.eepromReading && link.current === "M503") this.readEepromLine(line, ok);
         if (this.readCardLine(line)) return false;
+        this.readFirmwareLine(line);
         // A report the printer sent on its own (M155): read, not logged.
         if (temps && !ok && line.includes("/")) {
             this.autoReport = true;
             return false;
         }
         return true;
+    }
+
+    /** The firmware: M115's identity and capabilities, M413's power-loss recovery. */
+    private readFirmwareLine(line: string) {
+        const text = line.replace(/^echo:\s*/, "").trim();
+        const id = /^FIRMWARE_NAME:(.+?)\s+(?:SOURCE_CODE_URL|PROTOCOL_VERSION|MACHINE_TYPE):/.exec(text);
+        if (id) {
+            const m = this.machine;
+            m.firmware = id[1].replace(/\s*\(.*\)$/, ""); // without its build date
+            m.type = /MACHINE_TYPE:(.+?)(?:\s+[A-Z_]+:|$)/.exec(text)?.[1] ?? "";
+            m.kinematics = /KINEMATICS:(\S+)/.exec(text)?.[1] ?? m.kinematics;
+            const n = /EXTRUDER_COUNT:(\d+)/.exec(text);
+            if (n) this.extruders = Number(n[1]) >= 2 ? 2 : 1;
+            return;
+        }
+        const cap = /^Cap:([A-Z0-9_]+):([01])$/.exec(text);
+        if (cap) {
+            this.machine.caps[cap[1]] = cap[2] === "1";
+            return;
+        }
+        // M413's report ("M413 S1 ; ON", "M413 S0 B0") or M503's line of it
+        const plr = /^M413 S([01])\b/.exec(text);
+        if (plr) {
+            this.machine.recovery = true;
+            this.options.autosave = plr[1] === "1";
+            return;
+        }
+        if (/^Unknown command: "M413/.test(text)) {
+            this.machine.recovery = false;
+            this.options.autosave = false;
+        }
+    }
+
+    /** The firmware has this M115 capability, or has not said it lacks it. */
+    supports(cap: "AUTOREPORT_SD_STATUS" | "BABYSTEPPING" | "SOFTWARE_POWER" | "LONG_FILENAME" | "SDCARD"): boolean {
+        return this.machine.caps[cap] !== false;
     }
 
     /**
@@ -701,7 +752,7 @@ export class Printer {
     /** Print a file of the card: select it (M23), start (M24), and have the printer report its progress. */
     startPrint(file: FileEntry) {
         this.send(`M23 ${file.path}`, "M24");
-        this.ask(`M27 S${SD_INTERVAL}`);
+        if (this.supports("AUTOREPORT_SD_STATUS")) this.ask(`M27 S${SD_INTERVAL}`);
         this.lastPrinted = file.path;
         if (this.heaters.e0.target === 0) this.setTarget("e0", this.heatMemory.e0);
         if (this.heaters.bed.target === 0) this.setTarget("bed", this.heatMemory.bed);
@@ -738,7 +789,7 @@ export class Printer {
         this.job = null;
         if (status === "finished") {
             if (this.options.finishSound) this.send(FINISH_TONE);
-            if (this.options.autoOff) this.powerOffWhenCool();
+            if (this.options.autoOff && this.supports("SOFTWARE_POWER")) this.powerOffWhenCool();
         }
         this.changed();
     }
@@ -749,6 +800,7 @@ export class Printer {
     }
 
     babystep(newOffset: number) {
+        if (!this.supports("BABYSTEPPING")) return;
         const delta = round(newOffset - this.zOffset, 2);
         this.zOffset = round(newOffset, 2);
         if (delta !== 0) this.send(`M290 Z${delta}`);
@@ -807,9 +859,10 @@ export class Printer {
      * nothing about it until it prints again; the job's file comes with M27 C.
      */
     resumeRecovery() {
-        if (this.job) return;
+        if (this.job || this.machine.recovery === false) return;
         this.send("M1000");
-        this.ask(`M27 S${SD_INTERVAL}`, "M27 C");
+        if (this.supports("AUTOREPORT_SD_STATUS")) this.ask(`M27 S${SD_INTERVAL}`);
+        this.ask("M27 C");
         this.job = this.newJob({ name: "Resumed print", path: "", type: "file" });
         this.changed();
     }

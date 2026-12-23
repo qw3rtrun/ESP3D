@@ -89,14 +89,18 @@ export function PrintingScreen() {
                     <span style={`font-size:13px;font-weight:600;color:${accent}`}>{paused ? "Paused" : "Printing"}</span>
                     <h1 class="ellipsis">{job.file.name}</h1>
                 </div>
-                <span class={`pill${o.autosave ? " on" : ""}`}>
-                    <Icon name="save" size={14} />
-                    Autosave
-                </span>
-                <span class={`pill${o.autoOff ? " on" : ""}`}>
-                    <Icon name="power" size={14} />
-                    Auto-off
-                </span>
+                {printer.machine.recovery !== false && (
+                    <span class={`pill${o.autosave ? " on" : ""}`}>
+                        <Icon name="save" size={14} />
+                        Autosave
+                    </span>
+                )}
+                {printer.supports("SOFTWARE_POWER") && (
+                    <span class={`pill${o.autoOff ? " on" : ""}`}>
+                        <Icon name="power" size={14} />
+                        Auto-off
+                    </span>
+                )}
             </div>
 
             <div
