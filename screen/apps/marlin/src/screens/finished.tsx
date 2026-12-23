@@ -2,7 +2,7 @@ import { useState } from "preact/hooks";
 import { go } from "@generic/core/app";
 import { fileSize, hms } from "@generic/core/html";
 import { Icon } from "../core/icons";
-import { printer } from "../core/printer";
+import { POWER_OFF_BELOW, printer } from "../core/printer";
 import { Empty, Header, Stat, Toggle } from "../core/ui";
 import { deleteFile } from "./confirm";
 
@@ -48,20 +48,34 @@ export function FinishedScreen() {
                 <Stat k="Size" v={fileSize(f.size ?? 0)} />
             </div>
 
-            <div class="card" style="flex-direction:row;align-items:center;gap:12px;height:64px;padding:0 16px">
-                <Icon name="thermometer" size={20} style="color:var(--orange)" />
-                <span class="col" style="flex:1">
-                    <span style="font-size:15px">Keep heaters on</span>
-                    <span class="cap">Ready for the next print</span>
-                </span>
-                <Toggle on={keep} label="Keep heaters on" onClick={() => setKeep(!keep)} />
-            </div>
+            {printer.powerOffPending ? (
+                <div class="card" style="flex-direction:row;align-items:center;gap:12px;height:64px;padding:0 16px">
+                    <Icon name="power" size={20} style="color:var(--red)" />
+                    <span class="col" style="flex:1">
+                        <span style="font-size:15px">Powering off</span>
+                        <span class="cap">Once the heaters are below {POWER_OFF_BELOW}°</span>
+                    </span>
+                    <button class="btn btn-sm btn-secondary" onClick={() => printer.cancelPowerOff()}>
+                        Cancel
+                    </button>
+                </div>
+            ) : (
+                <div class="card" style="flex-direction:row;align-items:center;gap:12px;height:64px;padding:0 16px">
+                    <Icon name="thermometer" size={20} style="color:var(--orange)" />
+                    <span class="col" style="flex:1">
+                        <span style="font-size:15px">Keep heaters on</span>
+                        <span class="cap">Ready for the next print</span>
+                    </span>
+                    <Toggle on={keep} label="Keep heaters on" onClick={() => setKeep(!keep)} />
+                </div>
+            )}
 
             <div class="row-2">
                 <button
                     class="btn btn-outline"
                     style="font-size:16px"
                     onClick={() => {
+                        printer.cancelPowerOff();
                         printer.startPrint(f);
                         go("printing");
                     }}
@@ -73,7 +87,7 @@ export function FinishedScreen() {
                     class="btn btn-green"
                     style="font-size:16px"
                     onClick={() => {
-                        if (!keep) printer.coolDown();
+                        if (!keep && !printer.powerOffPending) printer.coolDown();
                         go("main");
                     }}
                 >

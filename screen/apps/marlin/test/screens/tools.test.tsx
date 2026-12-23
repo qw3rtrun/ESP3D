@@ -9,6 +9,7 @@ import {
     connectPrinter,
     h1,
     printer,
+    printerOnline,
     printerSays,
     refusePrinter,
     renderApp,
@@ -18,6 +19,8 @@ import {
     tick,
 } from "../helpers";
 
+const HOT = " T:180.0 /0.0 B:60.0 /0.0 T0:180.0 /0.0 T1:25.0 /0.0 @:0 B@:0 @0:0 @1:0";
+const COOL = " T:49.0 /0.0 B:40.0 /0.0 T0:49.0 /0.0 T1:25.0 /0.0 @:0 B@:0 @0:0 @1:0";
 const toastText = () => screen.getByRole("status").textContent;
 const confirmSheet = () => fireEvent.click(document.querySelector(".sheet .btn-red, .sheet .btn-green")!);
 
@@ -36,16 +39,39 @@ describe("Tools", () => {
         expect(toastText()).toBe("G-code groups are not designed yet");
     });
 
-    it("powers off after confirmation: cool down then M81", async () => {
+    it("powers off after confirmation: heaters off now, M81 once they are below 50°", async () => {
         renderApp("tools");
+        await printerOnline();
+        printerSays(HOT);
         const sent = spySend();
         fireEvent.click(button(/^Power off/));
         expect(screen.getByRole("alertdialog", { name: "Power off the printer?" })).toBeTruthy();
         confirmSheet();
         await Promise.resolve();
         settle();
-        expect(sent()).toEqual(["M104 S0 T0", "M104 S0 T1", "M140 S0", "M81"]);
+        expect(sent()).toEqual(["M104 S0 T0", "M104 S0 T1", "M140 S0"]);
         expect(toastText()).toBe("Powering off after cool-down");
+        expect(button(/^Cancel power off/).textContent).toContain("Waiting for 50°");
+        tick(3);
+        expect(sent()).not.toContain("M81");
+        printerSays(COOL);
+        tick(1);
+        expect(sent().slice(-1)).toEqual(["M81"]);
+        expect(button(/^Power off/)).toBeTruthy();
+    });
+
+    it("cancels a pending power off", async () => {
+        renderApp("tools");
+        await printerOnline();
+        printerSays(HOT);
+        printer.powerOffWhenCool();
+        settle();
+        const sent = spySend();
+        fireEvent.click(button(/^Cancel power off/));
+        expect(toastText()).toBe("Power off cancelled");
+        printerSays(COOL);
+        tick(2);
+        expect(sent()).not.toContain("M81");
     });
 });
 

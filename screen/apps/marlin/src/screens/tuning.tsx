@@ -189,7 +189,7 @@ export function TuningScreen({ params }: ScreenProps) {
                         <span class="micro">Send a command</span>
                     </span>
                 </a>
-                <SwitchTile label="Auto-off" sub="Needs power module" on={o.autoOff} onClick={() => printer.setOption("autoOff", !o.autoOff)} />
+                <SwitchTile label="Auto-off" sub="M81 after the print" on={o.autoOff} onClick={() => printer.setOption("autoOff", !o.autoOff)} />
                 <SwitchTile label="Autosave" sub="Resume after outage" on={o.autosave} onClick={() => printer.setAutosave(!o.autosave)} />
             </div>
         </div>

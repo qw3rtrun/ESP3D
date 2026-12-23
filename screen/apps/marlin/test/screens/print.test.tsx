@@ -339,6 +339,22 @@ describe("Finished", () => {
         expect(screen.getByText("50%")).toBeTruthy();
     });
 
+    it("says it powers off after cool-down with auto-off, and cancels it", async () => {
+        setCard();
+        printer.setOption("autoOff", true);
+        renderApp("main");
+        await connectPrinter();
+        update(() => printer.startPrint(benchy()));
+        printerSays("Done printing file");
+        nav("finished");
+        expect(screen.getByText("Powering off")).toBeTruthy();
+        expect(screen.getByText("Once the heaters are below 50°")).toBeTruthy();
+        expect(screen.queryByRole("switch", { name: "Keep heaters on" })).toBeNull();
+        fireEvent.click(button("Cancel"));
+        expect(printer.powerOffPending).toBe(false);
+        expect(screen.getByRole("switch", { name: "Keep heaters on" })).toBeTruthy();
+    });
+
     it("Done turns heaters off unless Keep heaters on", () => {
         setCard();
         printer.startPrint(benchy());

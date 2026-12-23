@@ -113,6 +113,35 @@ export function parseFileList(lines: string[]): FileEntry[] {
     return sort(root);
 }
 
+/** The printer powers off (M81) once every heater is below this, °C. */
+export const POWER_OFF_BELOW = 50;
+/** M300 when a print finishes: 880 Hz for 400 ms. */
+export const FINISH_TONE = "M300 S880 P400";
+
+export interface Options {
+    /** Beep (M300) when a print finishes. */
+    finishSound: boolean;
+    /** Power off (M81) after a finished print has cooled down. */
+    autoOff: boolean;
+    /** Power-loss recovery (M413), the printer's. */
+    autosave: boolean;
+}
+
+const OPTIONS_KEY = "marlin.options";
+type StoredOptions = Pick<Options, "finishSound" | "autoOff">;
+
+function loadOptions(): StoredOptions {
+    const o: StoredOptions = { finishSound: true, autoOff: false };
+    try {
+        const saved = JSON.parse(localStorage.getItem(OPTIONS_KEY) || "{}");
+        if (typeof saved.finishSound === "boolean") o.finishSound = saved.finishSound;
+        if (typeof saved.autoOff === "boolean") o.autoOff = saved.autoOff;
+    } catch {
+        // unreadable: the defaults
+    }
+    return o;
+}
+
 /** Seconds between SD progress reports (M27 S) or polls (M27). */
 export const SD_INTERVAL = 2;
 /** A job the printer has not reported on after this long did not start (open failed, nothing to resume). */
@@ -257,13 +286,13 @@ export class Printer {
     zOffset = 0;
     extrudedSession = 0;
 
-    options = {
-        warnSound: true,
-        finishSound: true,
-        autosave: true,
-        autoOff: false,
-        language: "English",
-    };
+    /**
+     * finishSound and autoOff are this page's, kept in the browser
+     * (localStorage); autosave is the printer's power-loss recovery (M413).
+     */
+    options: Options = { ...loadOptions(), autosave: true };
+    /** M81 goes out once every heater is below POWER_OFF_BELOW. */
+    powerOffPending = false;
 
     job: Job | null = null;
     /** The last job that ended, for the Finished screen. */
@@ -707,6 +736,10 @@ export class Printer {
         this.job.status = status;
         this.lastJob = this.job;
         this.job = null;
+        if (status === "finished") {
+            if (this.options.finishSound) this.send(FINISH_TONE);
+            if (this.options.autoOff) this.powerOffWhenCool();
+        }
         this.changed();
     }
 
@@ -740,9 +773,33 @@ export class Printer {
         this.readEeprom();
     }
 
-    setOption<K extends keyof Printer["options"]>(key: K, value: Printer["options"][K]) {
+    /** Set a page option and keep it for the next visit. */
+    setOption(key: keyof StoredOptions, value: boolean) {
         this.options[key] = value;
+        const { finishSound, autoOff } = this.options;
+        try {
+            localStorage.setItem(OPTIONS_KEY, JSON.stringify({ finishSound, autoOff }));
+        } catch {
+            // private mode or full: only for this visit
+        }
         this.changed();
+    }
+
+    /** Turn the heaters off and power off (M81) once they are all below POWER_OFF_BELOW. */
+    powerOffWhenCool() {
+        this.coolDown();
+        this.powerOffPending = true;
+        this.changed();
+    }
+
+    cancelPowerOff() {
+        this.powerOffPending = false;
+        this.changed();
+    }
+
+    /** Every heater is known and below POWER_OFF_BELOW. */
+    isCool(): boolean {
+        return this.tempsKnown && (Object.keys(this.heaters) as HeaterId[]).every((id) => this.heaters[id].current < POWER_OFF_BELOW);
     }
 
     /**
@@ -771,6 +828,10 @@ export class Printer {
             this.onlineSeconds++;
             const due = this.onlineSeconds > TEMP_INTERVAL + 1 && this.onlineSeconds % TEMP_INTERVAL === 0;
             if (due && !this.autoReport && link.idle) this.ask("M105");
+            if (this.powerOffPending && this.isCool()) {
+                this.powerOffPending = false;
+                this.send("M81");
+            }
         }
         if (this.tempsKnown) {
             (Object.keys(this.heaters) as HeaterId[]).forEach((id) => {

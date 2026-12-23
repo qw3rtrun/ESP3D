@@ -351,6 +351,8 @@ class Marlin extends EventEmitter {
             }
             case "M1000":
                 return null;
+            case "M300": // a beep: the emulator has no speaker
+                return null;
             case "M81":
                 this.say("echo:Power off (simulated)");
                 return null;

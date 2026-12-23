@@ -1,19 +1,23 @@
 import { confirm, link, toast } from "@generic/core/app";
 import { Icon, IconName } from "../core/icons";
-import { printer } from "../core/printer";
+import { POWER_OFF_BELOW, printer } from "../core/printer";
 import { Header } from "../core/ui";
 
 async function powerOff() {
     const ok = await confirm({
         title: "Power off the printer?",
-        body: "It turns off once the nozzle has cooled below 50°.",
+        body: `The heaters turn off now and the printer powers off (M81) once they are below ${POWER_OFF_BELOW}°.`,
         confirmLabel: "Power off",
         danger: true,
     });
     if (!ok) return;
-    printer.coolDown();
-    printer.send("M81");
+    printer.powerOffWhenCool();
     toast("Powering off after cool-down");
+}
+
+function cancelPowerOff() {
+    printer.cancelPowerOff();
+    toast("Power off cancelled");
 }
 
 /** [label, sub, icon, accent, route or action] */
@@ -26,7 +30,9 @@ export function ToolsScreen() {
         ["G-code", "Console & echo", "terminal", "blue", "console"],
         ["G-code groups", "Saved macros", "layers", "orange", () => toast("G-code groups are not designed yet")],
         ["Printer settings", "EEPROM values", "sliders", "green", "eeprom"],
-        ["Power off", "After nozzle cools", "power", "red", powerOff],
+        printer.powerOffPending
+            ? ["Cancel power off", `Waiting for ${POWER_OFF_BELOW}°`, "power", "orange", cancelPowerOff]
+            : ["Power off", "After heaters cool", "power", "red", powerOff],
     ];
     return (
         <div class="screen">

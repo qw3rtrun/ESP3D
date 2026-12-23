@@ -32,6 +32,7 @@ export function resetApp() {
     link.reset();
     uart.reset();
     vi.clearAllTimers();
+    localStorage.clear(); // the page's options
     const fresh = new Printer();
     vi.clearAllTimers(); // drop the interval the throwaway instance started
     Object.assign(printer, fresh);

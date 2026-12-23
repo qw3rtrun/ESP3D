@@ -153,4 +153,6 @@ The marlin app prints from the printer's SD card: `M20 L` lists it, `M23` +
 where the printer can, polled otherwise), and `M1000` / `M1000 C` resume or
 forget a print after a power loss. Marlin does not say a file's print time,
 filament or layers, so the app shows its size and estimates the time left
-from the progress so far.
+from the progress so far. When a print finishes it beeps (`M300`) and, with
+auto-off, turns the heaters off and powers the printer off (`M81`) once they
+are all below 50°; both options are kept in the browser (`localStorage`).

@@ -13,6 +13,7 @@ let p: Printer;
 let sent: () => string[];
 
 beforeEach(() => {
+    localStorage.clear();
     p = new Printer();
     const spy = vi.spyOn(p, "send");
     sent = () => sentLines(spy.mock.calls);
@@ -740,10 +741,83 @@ describe("power-loss recovery", () => {
     });
 });
 
-describe("settings", () => {
-    it("sets screen options", () => {
-        p.setOption("warnSound", false);
-        p.setOption("language", "Deutsch");
-        expect(p.options).toMatchObject({ warnSound: false, language: "Deutsch" });
+describe("page options", () => {
+    it("keeps the finish sound and auto-off for the next visit, not the printer's autosave", () => {
+        expect(p.options).toEqual({ finishSound: true, autoOff: false, autosave: true });
+        p.setOption("finishSound", false);
+        p.setOption("autoOff", true);
+        p.setAutosave(false);
+        expect(JSON.parse(localStorage.getItem("marlin.options")!)).toEqual({ finishSound: false, autoOff: true });
+        expect(new Printer().options).toEqual({ finishSound: false, autoOff: true, autosave: true });
+    });
+
+    it("falls back to the defaults when the stored options are unreadable", () => {
+        localStorage.setItem("marlin.options", "{oops");
+        expect(new Printer().options).toMatchObject({ finishSound: true, autoOff: false });
+        localStorage.setItem("marlin.options", '{"finishSound":"yes"}');
+        expect(new Printer().options.finishSound).toBe(true);
+    });
+});
+
+describe("the end of a print", () => {
+    let off: () => void;
+    const hot = " T:200.0 /200.0 B:60.0 /60.0 T0:200.0 /200.0 T1:25.0 /0.0 @:0 B@:0 @0:0 @1:0";
+    const cool = " T:45.0 /0.0 B:35.0 /0.0 T0:45.0 /0.0 T1:25.0 /0.0 @:0 B@:0 @0:0 @1:0";
+    beforeEach(async () => {
+        off = p.attachLink();
+        await connectPrinter();
+        p.files = parseFileList(CARD);
+        printerSays(hot);
+        p.startPrint(file("benchy.gcode"));
+    });
+    afterEach(() => off());
+
+    it("beeps (M300) when a print finishes, not when it is stopped", () => {
+        printerSays("Done printing file");
+        expect(sent()).toContain("M300 S880 P400");
+        p.startPrint(file("benchy.gcode"));
+        p.stop();
+        expect(sent().filter((l) => l.startsWith("M300"))).toHaveLength(1);
+    });
+
+    it("stays quiet without the finish sound", () => {
+        p.setOption("finishSound", false);
+        printerSays("Done printing file");
+        expect(sent().some((l) => l.startsWith("M300"))).toBe(false);
+    });
+
+    it("with auto-off: heaters off, then M81 once every heater is below 50°", () => {
+        p.setOption("autoOff", true);
+        printerSays("Done printing file");
+        expect(p.powerOffPending).toBe(true);
+        expect(sent()).toEqual(expect.arrayContaining(["M104 S0 T0", "M140 S0"]));
+        sec(5);
+        expect(sent()).not.toContain("M81");
+        printerSays(cool);
+        sec(1);
+        expect(sent().slice(-1)).toEqual(["M81"]);
+        expect(p.powerOffPending).toBe(false);
+    });
+
+    it("does not power off after a stopped print, nor without auto-off", () => {
+        p.setOption("autoOff", true);
+        p.stop();
+        expect(p.powerOffPending).toBe(false);
+        p.setOption("autoOff", false);
+        p.startPrint(file("benchy.gcode"));
+        printerSays("Done printing file");
+        expect(p.powerOffPending).toBe(false);
+    });
+
+    it("waits for a connection to power off, and can be cancelled", () => {
+        p.powerOffWhenCool();
+        printerSays(cool);
+        off(); // not listening to the link: no M81
+        sec(2);
+        expect(sent()).not.toContain("M81");
+        off = p.attachLink();
+        p.cancelPowerOff();
+        sec(2);
+        expect(sent()).not.toContain("M81");
     });
 });
