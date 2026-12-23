@@ -11,7 +11,8 @@ business: bytes go both ways as they are.
 - One client has the UART at a time, over either bridge. A second client is
   told who has it and disconnected. The bridges have no login.
 - **Web app** at `/`: Wi-Fi, ports, UART speed / framing / pins, passwords,
-  a serial terminal, `[ESPxxx]` commands, firmware update. See
+  a serial terminal, `[ESPxxx]` commands, firmware update. A build can carry
+  the Marlin 3D-printer app instead, with the same board pages. See
   [`screen/`](screen/README.md).
 - **`/command`** runs `[ESPxxx]` commands ([docs/Commands.md](docs/Commands.md)).
 - **Setup access point** with a captive portal on first boot, **mDNS**
@@ -69,8 +70,14 @@ On boards with a USB serial chip on GPIO1/3, the swapped pins (TX GPIO15,
 RX GPIO13) keep the bridge off it. Other options (station to join on first
 boot, debug log) are in [`esp3d/configuration.h`](esp3d/configuration.h).
 
-The web app is built into the firmware as `esp3d/src/modules/http/screen.h`;
-see [`screen/README.md`](screen/README.md) to change it.
+The web app depends on what is behind the UART, and one is built into the
+firmware: `ESP_SCREEN` in [`esp3d/configuration.h`](esp3d/configuration.h)
+picks `SCREEN_GENERIC` (the default, any device) or `SCREEN_MARLIN` (a Marlin
+3D printer: temperatures, motion, filament, leveling, G-code console, plus the
+board pages; about 40 KB more flash). Without editing the file:
+`PLATFORMIO_BUILD_FLAGS=-DESP_SCREEN=SCREEN_MARLIN pio run -e esp01_1m`.
+The pages are committed as headers in `esp3d/src/modules/http/screens/`;
+see [`screen/README.md`](screen/README.md) to change them.
 
 ## Credits
 
