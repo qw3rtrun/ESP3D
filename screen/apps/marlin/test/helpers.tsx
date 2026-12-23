@@ -1,0 +1,197 @@
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/preact";
+import { vi } from "vitest";
+import { App, toast } from "@generic/core/app";
+import { Board, board, setBoard } from "@generic/core/board";
+import { resetSession, setEspAuth } from "@generic/core/espauth";
+import { setEspCommands } from "@generic/core/espcmd";
+import { setEspFirmware } from "@generic/core/espfw";
+import { uart } from "@generic/core/uart";
+import { resetTerminal } from "@generic/screens/espterm";
+import { FakeSocket, MockEspAuth, MockEspCommands, MockEspFirmware, newSimBoard } from "./mocks";
+import { link } from "../src/core/link";
+import { Printer, printer } from "../src/core/printer";
+import { HOME, routes, watchJobEnd } from "../src/routes";
+
+let unwatch: (() => void) | null = null;
+let detach: (() => void) | null = null;
+
+/** Fresh printer state, no route, no overlay, nothing mounted. */
+export function resetApp() {
+    cleanup();
+    unwatch?.();
+    unwatch = null;
+    detach?.();
+    detach = null;
+    // Close a leftover confirm sheet / toast from a previous test.
+    act(() => {
+        location.hash = "";
+        window.dispatchEvent(new HashChangeEvent("hashchange"));
+        toast("");
+    });
+    vi.restoreAllMocks(); // spies are own properties of the singleton
+    link.reset();
+    uart.reset();
+    vi.clearAllTimers();
+    const fresh = new Printer();
+    vi.clearAllTimers(); // drop the interval the throwaway instance started
+    Object.assign(printer, fresh);
+    // The board: the simulated firmware behind /command, logged out.
+    setEspFirmware(new MockEspFirmware());
+    setEspAuth(new MockEspAuth());
+    setEspCommands(new MockEspCommands(newSimBoard()));
+    setBoard(new Board());
+    resetTerminal();
+    resetSession();
+    // The singleton's own clock, as started by its constructor.
+    setInterval(() => (printer as unknown as { tick(): void }).tick(), 1000);
+}
+
+/**
+ * Render the whole app (router, overlays) at a route, like the real page.
+ * The printer counts as connected (link "online", no socket: what is sent goes
+ * nowhere), so the printer pages open; offline: true keeps the page as it
+ * starts, in offline mode. connectPrinter() plays a real connection instead.
+ */
+export function renderApp(route = HOME, { offline = false } = {}) {
+    location.hash = `#/${route}`;
+    if (!offline) link.state = "online";
+    unwatch = watchJobEnd(printer);
+    detach = printer.attachLink();
+    return render(<App routes={routes} home={HOME} models={[board, printer]} />);
+}
+
+/** Navigate like a link click. */
+export function nav(route: string) {
+    act(() => {
+        location.hash = `#/${route}`;
+        window.dispatchEvent(new HashChangeEvent("hashchange"));
+    });
+}
+
+/** Let the app react to a hash change made by app code (go()). */
+export function settle() {
+    act(() => {
+        window.dispatchEvent(new HashChangeEvent("hashchange"));
+    });
+}
+
+/** Advance the printer clock by n seconds and re-render. */
+export function tick(seconds = 1) {
+    act(() => {
+        vi.advanceTimersByTime(seconds * 1000);
+    });
+}
+
+/**
+ * Start the printer link and play the board's side up to "online": the
+ * [ESP800] port request, then the socket gets the UART. Once online, the
+ * commands the screen sends by itself on connect (M155) are answered "ok" and
+ * taken out of ws.sent, so tests see only what they caused.
+ */
+export async function connectPrinter(): Promise<FakeSocket> {
+    link.start();
+    await flush(); // the [ESP800] port request
+    const ws = FakeSocket.last();
+    act(() => ws.accept());
+    answerSetup(ws);
+    return ws;
+}
+
+/** Start the printer link and have the board refuse it: another client has the UART. */
+export async function refusePrinter(reason?: string): Promise<FakeSocket> {
+    link.start();
+    await flush();
+    const ws = FakeSocket.last();
+    act(() => ws.refuse(reason));
+    return ws;
+}
+
+/** A Marlin temperature report matching the fresh printer's heaters. */
+export const REPORT = " T:26.0 /0.0 B:24.0 /0.0 T0:26.0 /0.0 T1:25.0 /0.0 @:0 B@:0 @0:0 @1:0";
+
+/** Printer connected and its temperatures read: Home and friends as on a live printer. */
+export async function printerOnline(): Promise<FakeSocket> {
+    const ws = await connectPrinter();
+    printerSays(REPORT);
+    return ws;
+}
+
+/** What Marlin answers to the queries the screen sends by itself (the rest: "ok"). */
+const SETUP_ANSWERS: Record<string, string> = {
+    M302: "echo:Cold extrudes are disabled (min temp 170C)\nok\n",
+    M114: "X:0.00 Y:0.00 Z:0.00 E:0.00 Count X:0 Y:0 Z:0\nok\n",
+    M119: "Reporting endstop status\nx_min: open\ny_min: open\nz_min: open\nok\n",
+    M211: "  M211 S1 ; ON\n  Min:  X0.00 Y0.00 Z0.00   Max:  X220.00 Y220.00 Z250.00\nok\n",
+};
+
+/**
+ * A page opened before the printer connects: connect, answer the screen's own
+ * queries (M155, M302, M211) as Marlin would, and stop at the first command
+ * the page itself sends (it opens once the printer is online). Returns the
+ * socket with that command and the rest unanswered in ws.sent.
+ */
+export async function connectBehindPage(): Promise<FakeSocket> {
+    link.start();
+    await flush();
+    const ws = FakeSocket.last();
+    act(() => ws.accept());
+    for (const own of ["M155 S2", "M302", "M211"]) {
+        if (ws.sent[0]?.trim() !== own) throw new Error(`expected ${own}, got ${ws.sent[0]}`);
+        ws.sent.shift();
+        act(() => ws.receive(SETUP_ANSWERS[own] ?? "ok\n"));
+    }
+    return ws;
+}
+
+/** Answer everything sent so far as Marlin would, then forget it. */
+export function answerSetup(ws = FakeSocket.last()) {
+    let answered = 0;
+    while (ws.sent.length > answered) {
+        const cmd = ws.sent[answered].trim();
+        answered++;
+        act(() => ws.receive(SETUP_ANSWERS[cmd] ?? "ok\n"));
+    }
+    ws.sent.length = 0;
+}
+
+/** The printer prints these lines on the link. */
+export function printerSays(...lines: string[]) {
+    act(() => FakeSocket.last().receive(lines.map((l) => l + "\n").join("")));
+}
+
+/** Let pending promises (and timers up to ms) settle, then re-render. */
+export async function flush(ms = 0) {
+    await act(async () => {
+        await vi.advanceTimersByTimeAsync(ms);
+    });
+}
+
+/** Change the model outside of a UI event and re-render. */
+export function update(fn: () => void) {
+    act(fn);
+}
+
+export function click(el: Element) {
+    fireEvent.click(el);
+}
+
+export const byLabel = (label: string | RegExp) => screen.getByLabelText(label);
+export const button = (name: string | RegExp) => screen.getByRole("button", { name });
+export const h1 = () => screen.getByRole("heading", { level: 1 }).textContent;
+export const route = () => location.hash.replace(/^#\/?/, "").split("?")[0];
+
+/** G-code sent to the printer since the spy was created. */
+export function spySend() {
+    const spy = vi.spyOn(printer, "send");
+    spy.mockClear();
+    return () => sentLines(spy.mock.calls);
+}
+
+/** The lines printer.send() was asked for, one per command (send takes several; "" sends nothing). */
+export const sentLines = (calls: string[][]) =>
+    calls
+        .flat()
+        .map((c) => c.trim())
+        .filter(Boolean);
+
+export { printer, screen };

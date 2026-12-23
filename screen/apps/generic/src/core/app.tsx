@@ -2,8 +2,8 @@
  * App shell: hash router, app-wide toast, confirm and ask sheets.
  *
  * Screens are components that receive the route's query string as `params`.
- * The whole tree re-renders whenever the board model or the UART link
- * changes; Preact's diff keeps that cheap and preserves focus and taps.
+ * The whole tree re-renders whenever one of its models changes (the board
+ * model and the UART link by default); Preact's diff keeps that cheap and preserves focus and taps.
  */
 import { ComponentType } from "preact";
 import { useEffect, useReducer, useState } from "preact/hooks";
@@ -144,7 +144,13 @@ function Sheet({ d }: { d: Dialog }) {
 
 // --------------------------------------------------------------- shell
 
-export function App({ routes, home }: { routes: Record<string, ScreenComponent>; home: string }) {
+/** What the shell re-renders on: anything with subscribe(fn) returning an unsubscribe. */
+export interface Model {
+    subscribe(fn: () => void): () => void;
+}
+
+/** models: what to re-render on, by default the board and the UART link (another app adds its own). */
+export function App({ routes, home, models = [board, uart] }: { routes: Record<string, ScreenComponent>; home: string; models?: Model[] }) {
     const [route, setRoute] = useState(currentRoute);
     const [, bump] = useReducer((n: number) => n + 1, 0);
     const rerender = () => bump(0);
@@ -156,13 +162,11 @@ export function App({ routes, home }: { routes: Record<string, ScreenComponent>;
         };
         addEventListener("hashchange", onHash);
         overlayListeners.add(rerender);
-        const offBoard = board.subscribe(rerender);
-        const offUart = uart.subscribe(rerender);
+        const offs = models.map((m) => m.subscribe(rerender));
         return () => {
             removeEventListener("hashchange", onHash);
             overlayListeners.delete(rerender);
-            offBoard();
-            offUart();
+            offs.forEach((off) => off());
         };
     }, []);
 

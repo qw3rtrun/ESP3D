@@ -3,7 +3,7 @@
  * joins come from the global `svg` rule in style.css; colour is currentColor.
  * Paths are kept as markup strings: smaller than one vnode per path.
  */
-const PATHS = {
+export const PATHS = {
     back: '<path d="M15 18l-6-6 6-6"/>',
     chevronRight: '<path d="M9 18l6-6-6-6"/>',
     close: '<path d="M6 6l12 12M18 6L6 18"/>',

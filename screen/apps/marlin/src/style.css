@@ -1,0 +1,312 @@
+/*
+ * The printer's styles on top of generic's style.css (loaded first, same TS35
+ * tokens: design/ts35-mobile/tokens.css, spec: DESIGN.md): the embedded fonts
+ * and what only the printer's pages use.
+ */
+
+/* Fonts are embedded in the page (no internet on the printer's network).
+   Subsets made by tools/subset_fonts.py; SIL Open Font License, see src/fonts/. */
+@font-face {
+    font-family: Inter;
+    src: url("./fonts/inter.woff2") format("woff2");
+    font-weight: 400 700;
+    font-style: normal;
+}
+@font-face {
+    font-family: "JetBrains Mono";
+    src: url("./fonts/jetbrains-mono.woff2") format("woff2");
+    font-weight: 500 700;
+    font-style: normal;
+}
+
+:root {
+    --font-ui: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --font-mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
+    --pad-top: max(52px, env(safe-area-inset-top));
+}
+
+@media (min-width: 700px) and (min-height: 900px) {
+    #app {
+        width: 390px;
+        height: 844px;
+        margin-top: calc((100dvh - 844px) / 2);
+        border-radius: 48px;
+        box-shadow:
+            0 0 0 10px #1b1e24,
+            0 0 0 11px #2a2e36,
+            0 40px 90px rgba(0, 0, 0, 0.6);
+    }
+}
+
+.grid-2,
+.grid-3,
+.grid-4 {
+    display: grid;
+    gap: 8px;
+}
+
+.grid-4 {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.spacer {
+    flex: 1;
+}
+
+.muted {
+    color: var(--muted);
+}
+
+.c-green {
+    color: var(--green);
+}
+
+.c-orange {
+    color: var(--orange);
+}
+
+.c-blue {
+    color: var(--blue);
+}
+
+.c-red {
+    color: var(--red);
+}
+
+.card-title {
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.temps3 {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.temps3 > * + * {
+    border-left: 1px solid var(--line);
+    padding-left: 12px;
+}
+
+.bg-red-tint {
+    background: var(--red-tint);
+}
+
+.bg-surface {
+    background: var(--surface);
+}
+
+.fill-red {
+    background: var(--red);
+    color: var(--on-red);
+}
+
+.fill-neutral {
+    background: var(--surface-3);
+    color: var(--text);
+}
+
+.btn-outline {
+    border: 1px solid var(--line-strong);
+    background: transparent;
+    font-size: 15px;
+    font-weight: 600;
+}
+
+.btn-danger {
+    background: var(--red-tint);
+    color: var(--red);
+    font-size: 15px;
+    font-weight: 600;
+}
+
+.quick-btn {
+    height: 48px;
+    border-radius: 14px;
+    background: var(--surface-2);
+    font-size: 14px;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+}
+
+.step-btn {
+    width: 48px;
+    height: 48px;
+    flex: none;
+    border-radius: 14px;
+    background: var(--surface-3);
+    color: var(--text);
+    display: grid;
+    place-items: center;
+}
+
+.step-btn.sm {
+    width: 46px;
+    height: 46px;
+    border-radius: 13px;
+}
+
+.jog {
+    border-radius: 18px;
+    font-size: 16px;
+    font-weight: 700;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    min-height: 0;
+}
+
+.file-row {
+    border-radius: 18px;
+    background: var(--surface);
+    border: 1px solid transparent;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 0 14px;
+    text-align: left;
+    min-height: 0;
+    overflow: hidden;
+}
+
+.file-row.last {
+    background: var(--surface-selected);
+    border-color: var(--red);
+}
+
+.ring {
+    position: relative;
+    flex: 0 1 200px;
+    min-height: 0;
+    aspect-ratio: 1;
+}
+
+.ring svg {
+    width: 100%;
+    height: 100%;
+}
+
+.ring circle {
+    transition: stroke-dasharray 0.6s ease;
+}
+
+.ring-label {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+}
+
+.tune-tile {
+    border-radius: 18px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 0 14px;
+    text-align: left;
+    min-height: 0;
+}
+
+.bed-wrap {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    container-type: size;
+}
+
+.bed {
+    position: relative;
+    width: min(100cqw, 100cqh);
+    height: min(100cqw, 100cqh);
+    background: var(--surface);
+    border-radius: 24px;
+    border: 1px solid var(--line);
+}
+
+.es {
+    flex: 1;
+    height: 48px;
+    border-radius: 14px;
+    background: var(--bg);
+    border: 1px solid var(--line-strong);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--muted);
+}
+
+.es-none {
+    border-style: dashed;
+    border-color: var(--line);
+    font-weight: 500;
+    opacity: 0.6;
+}
+
+.es-on {
+    background: var(--orange);
+    border-color: var(--orange);
+    color: var(--on-orange);
+    font-weight: 700;
+}
+
+.legend {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+}
+
+.legend > span {
+    width: 10px;
+    height: 3px;
+    border-radius: 2px;
+}
+
+.big-btn {
+    border-radius: 24px;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: space-between;
+    padding: 18px;
+    text-align: left;
+    min-height: 0;
+}
+
+.big-icon {
+    width: 52px;
+    height: 52px;
+    border-radius: 16px;
+    display: grid;
+    place-items: center;
+}
+
+.ctl {
+    width: 64px;
+    height: 64px;
+    flex: none;
+    border-radius: 20px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.tune-row {
+    height: 62px;
+    background: var(--surface);
+    border-radius: 18px;
+    padding: 0 8px 0 14px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}

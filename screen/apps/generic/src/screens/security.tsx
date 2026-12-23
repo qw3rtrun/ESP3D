@@ -30,7 +30,7 @@ export function SecurityScreen({ params }: ScreenProps) {
     return (
         <div class="screen">
             <Header title="Security" back={backOf(params, "main")} />
-            <a href={link("login", { back: "security" })} class="list" style="padding:0 16px">
+            <a href={link("login", { back: params.has("back") ? `security?${params}` : "security" })} class="list" style="padding:0 16px">
                 <span class="list-row">
                     <Icon name="lock" size={20} style="color:var(--muted)" />
                     <span style="flex:1">Account</span>
