@@ -15,6 +15,33 @@ const path = require("path");
  */
 const VERSION = "3.0.0-minimal";
 
+// ----------------------------------------------------------- flash
+
+/** esp3d_string::formatBytes */
+function formatBytes(bytes) {
+    if (bytes < 1024) return `${bytes} B`;
+    const [unit, div] = bytes >= 1024 ** 3 ? ["GB", 1024 ** 3] : bytes >= 1024 ** 2 ? ["MB", 1024 ** 2] : ["KB", 1024];
+    const hundredths = Math.floor((bytes * 100 + div / 2) / div);
+    return `${Math.floor(hundredths / 100)}.${String(hundredths % 100).padStart(2, "0")} ${unit}`;
+}
+
+/*
+ * The simulated board is always a 1 MB one (eagle.flash.1m.ld: the sketch
+ * space ends at _FS_start, 0xFB000) running the generic app's image, about
+ * 402 KB.
+ */
+const FLASH_SIZE = 1024 * 1024;
+const SKETCH_SPACE = 0xfb000;
+const SKETCH_SIZE = 402 * 1024;
+const SECTOR = 0x1000;
+
+/** ESP3DHal::maxUpdateSize, over ESP.getFreeSketchSpace() */
+function maxUpdateSize() {
+    const free = SKETCH_SPACE - Math.ceil(SKETCH_SIZE / SECTOR) * SECTOR;
+    const size = free > SECTOR ? Math.floor((free - SECTOR) / SECTOR) * SECTOR : 0;
+    return size >= SKETCH_SIZE ? size : 0;
+}
+
 // ----------------------------------------------------------- settings
 
 const yesNo = [{ no: "0" }, { yes: "1" }];
@@ -354,7 +381,8 @@ class SimBoard {
      * opts.bridge(): { owner: null | { kind, ip } }; opts.onRestart() (default:
      * boot() at once); opts.onClose(kind): [ESP130]/[ESP160]CLOSE;
      * opts.onNetwork(): the network and its services restarted or stopped
-     * ([ESP110], [ESP115]), see this.running; opts.log(text)
+     * ([ESP110], [ESP115]), see this.running; opts.log(text); opts.webUpdate:
+     * the board can take an update over HTTP (default: no)
      */
     constructor(opts = {}) {
         this.ports = { http: 80, telnet: 23, websocket: 8282, ...opts.ports };
@@ -365,6 +393,8 @@ class SimBoard {
         this.log = opts.log || (() => {});
         /** the web app the firmware was built with (ESP_SCREEN): "generic" or "marlin" */
         this.screen = opts.screen || "generic";
+        /** ESP3DHal::maxUpdateSize(): 0 when updates are off, as on a board with no room for one */
+        this.updateSize = opts.webUpdate ? maxUpdateSize() : 0;
         this.counters = { toUart: 0, fromUart: 0 };
         this.resetSettings();
         this.boot();
@@ -441,8 +471,8 @@ class SimBoard {
             ["SDK", "2.2.2-dev(38a443e)"],
             ["Arduino", "3.1.2"],
             ["log", "none"],
-            ["flash size", "1.00 MB"],
-            ["size for update", "536.00 KB"],
+            ["flash size", formatBytes(FLASH_SIZE)],
+            ["size for update", formatBytes(this.updateSize)],
             ["UART", uart],
             ["UART client", owner ? owner.kind : "none"],
             ["UART bytes", `${this.counters.toUart} sent / ${this.counters.fromUart} received`],
@@ -707,7 +737,7 @@ class SimBoard {
                     keyValue("Hostname", this.value(P.hostname)),
                 ];
                 if (this.running.wifi) info.push(keyValue("WiFiMode", this.running.wifi === "ap" ? "AP" : "STA"));
-                info.push(keyValue("WebUpdate", "Enabled"), keyValue("Screen", this.screen));
+                info.push(keyValue("WebUpdate", this.updateSize ? "Enabled" : "Disabled"), keyValue("Screen", this.screen));
                 return { text: list(800, info, "}") };
             }
             case 900: {

@@ -353,7 +353,8 @@ async function startSimulator(opts = {}) {
         let status = "no file";
         if (fw) {
             const expected = Number(req.body[fw.name + "S"]);
-            status = fw.size > 0 && (!expected || expected === fw.size) ? "ok" : "error";
+            // upload-updatefw.cpp: no bigger than ESP3DHal::maxUpdateSize()
+            status = fw.size > 0 && fw.size <= sim.updateSize && (!expected || expected === fw.size) ? "ok" : "error";
         }
         log("info", "update", status === "ok" ? chalk.green : chalk.red, `${fw ? `${fw.name} (${fw.size} B)` : "no file"}: ${status}`);
         res.json({ status });

@@ -46,6 +46,8 @@ export function newSimBoard(
             sim.boot();
         },
         onClose: opts.onClose,
+        // the tests' board takes updates; the dev simulator's does not
+        webUpdate: true,
     });
     sim.setupDone = !opts.firstStart;
     return sim;
