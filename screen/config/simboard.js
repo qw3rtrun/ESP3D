@@ -363,6 +363,8 @@ class SimBoard {
         this.onClose = opts.onClose || (() => {});
         this.onNetwork = opts.onNetwork || (() => {});
         this.log = opts.log || (() => {});
+        /** the web app the firmware was built with (ESP_SCREEN): "generic" or "marlin" */
+        this.screen = opts.screen || "generic";
         this.counters = { toUart: 0, fromUart: 0 };
         this.resetSettings();
         this.boot();
@@ -705,7 +707,7 @@ class SimBoard {
                     keyValue("Hostname", this.value(P.hostname)),
                 ];
                 if (this.running.wifi) info.push(keyValue("WiFiMode", this.running.wifi === "ap" ? "AP" : "STA"));
-                info.push(keyValue("WebUpdate", "Enabled"));
+                info.push(keyValue("WebUpdate", "Enabled"), keyValue("Screen", this.screen));
                 return { text: list(800, info, "}") };
             }
             case 900: {

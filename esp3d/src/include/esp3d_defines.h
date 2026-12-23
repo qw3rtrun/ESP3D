@@ -75,6 +75,10 @@ typedef uint ESP3DSettingIndex;
 #define ESP_SERIAL_PINS_SWAPPED 1  // TX GPIO15, RX GPIO13 (Serial.swap())
 #define ESP_SERIAL_PINS_TX2 2      // TX GPIO2, RX GPIO3
 
+// Web app served at / (ESP_SCREEN): one header per app in modules/http/screens
+#define SCREEN_GENERIC 1  // any device on the UART
+#define SCREEN_MARLIN 2   // Marlin 3D printer
+
 // IP mode
 #define DHCP_MODE 1
 #define STATIC_IP_MODE 0

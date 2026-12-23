@@ -112,6 +112,15 @@ void ESP3DCommands::ESP800(int cmd_params_pos, ESP3DMessage* msg) {
   if (!dispatchKeyValue("WebUpdate", tmpstr.c_str(), target, requestId)) {
     return;
   }
+  // Web app served at / (ESP_SCREEN)
+#if ESP_SCREEN == SCREEN_MARLIN
+  tmpstr = "marlin";
+#else
+  tmpstr = "generic";
+#endif
+  if (!dispatchKeyValue("Screen", tmpstr.c_str(), target, requestId)) {
+    return;
+  }
 
   // end of list
   if (!dispatch("}}", target, requestId, ESP3DMessageType::tail)) {

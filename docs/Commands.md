@@ -122,7 +122,7 @@ connected.
 |---|---|---|
 | `[ESP420]` | user | Status: chip, memory, flash, room for an update, UART settings, UART client and byte counts, Wi-Fi, services, clients |
 | `[ESP444](RESTART/RESET)` | admin | Restart; `RESET` also puts every setting back to its default |
-| `[ESP800](setup=0/1)` | user | Firmware information for the web app: version, setup state, authentication, telnet and WebSocket ports, UART client, hostname, Wi-Fi mode, update over HTTP. `setup=` stores the setup state |
+| `[ESP800](setup=0/1)` | user | Firmware information for the web app: version, setup state, authentication, telnet and WebSocket ports, UART client, hostname, Wi-Fi mode, update over HTTP, the web app built in (`Screen`: `generic` or `marlin`, `ESP_SCREEN` in `configuration.h`). `setup=` stores the setup state |
 
 ### Login and passwords
 

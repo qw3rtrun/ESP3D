@@ -29,6 +29,14 @@
  */
 #define SERIAL_RX_BUFFER_SIZE 512
 
+/* Web app served at / (built in screen/apps/<app>, header in modules/http/screens)
+ * SCREEN_GENERIC: any device on the UART (terminal and board settings)
+ * SCREEN_MARLIN: Marlin 3D printer (the generic app plus printer screens)
+ */
+#ifndef ESP_SCREEN
+#define ESP_SCREEN SCREEN_GENERIC
+#endif
+
 /* Model description (mDNS TXT records, [ESP800])
  */
 #define ESP_MODEL_NAME "ESP Board"

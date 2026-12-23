@@ -22,6 +22,10 @@
 #error This firmware is for ESP8266 / ESP8285 only
 #endif
 
+#if ESP_SCREEN != SCREEN_GENERIC && ESP_SCREEN != SCREEN_MARLIN
+#error ESP_SCREEN must be SCREEN_GENERIC or SCREEN_MARLIN
+#endif
+
 #if defined(ESP_LOG_FEATURE)
 // always displayed: a log build must not be deployed
 #warning ESP_LOG_FEATURE is enabled: development build, do not deploy
